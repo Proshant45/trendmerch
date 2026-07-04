@@ -2,6 +2,10 @@
 
 One Paragraph of project description goes here
 
+## Engineering Guidelines
+
+This project follows a domain-driven modular monolith architecture with clean repository seams. Read [docs/architecture-guidelines.md](docs/architecture-guidelines.md) before adding new modules, repositories, handlers, or workflows.
+
 ## Getting Started
 
 These instructions will get you a copy of the project up and running on your local machine for development and testing purposes. See deployment for notes on how to deploy the project on a live system.

@@ -40,6 +40,19 @@ Run the application
 ```bash
 make run
 ```
+
+Seed local admin users after database migrations have been applied:
+```bash
+make seed
+```
+
+The local seed command creates missing users only and leaves existing rows unchanged:
+
+| Email | Password | Role |
+|---|---|---|
+| `admin@example.com` | `SecurePass123` | `admin` |
+| `manager@example.com` | `SecurePass123` | `manager` |
+
 Create DB container
 ```bash
 make docker-run

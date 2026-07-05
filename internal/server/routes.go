@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"trendmerch-api/internal/admin"
 	"trendmerch-api/internal/auth"
 )
 
@@ -34,6 +35,15 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 	adminRoutes := v1.Group("/admin", s.authMiddleware())
 	adminRoutes.GET("/me", s.adminHandler.Me)
+
+	// Admin Users
+	adminUserRoutes := adminRoutes.Group("/users", auth.RequireRoles(admin.UserRoleAdmin))
+	adminUserRoutes.POST("", s.adminHandler.CreateUser)
+	adminUserRoutes.GET("", s.adminHandler.ListUsers)
+	adminUserRoutes.GET("/:id", s.adminHandler.GetUser)
+	adminUserRoutes.PUT("/:id", s.adminHandler.UpdateUser)
+	adminUserRoutes.PUT("/:id/password", s.adminHandler.UpdateUserPassword)
+	adminUserRoutes.DELETE("/:id", s.adminHandler.DeleteUser)
 
 	// Catalog Categories
 	adminRoutes.POST("/categories", s.catalogHandler.CreateCategory)

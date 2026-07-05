@@ -15,7 +15,9 @@ type Repository interface {
 	WithTx(tx *gorm.DB) Repository
 	FindByEmail(ctx context.Context, email string) (*User, error)
 	FindByID(ctx context.Context, id string) (*User, error)
+	List(ctx context.Context, filter UserFilter) ([]User, error)
 	Create(ctx context.Context, user *User) error
+	Update(ctx context.Context, user *User) error
 	MarkLogin(ctx context.Context, id string, at time.Time) error
 }
 
@@ -59,12 +61,52 @@ func (r *SQLRepository) FindByID(ctx context.Context, id string) (*User, error) 
 	return &user, nil
 }
 
+func (r *SQLRepository) List(ctx context.Context, filter UserFilter) ([]User, error) {
+	query := r.db.WithContext(ctx).Model(&User{})
+	if filter.Role != "" {
+		query = query.Where("role = ?", filter.Role)
+	}
+	if filter.Status != "" {
+		query = query.Where("status = ?", filter.Status)
+	}
+
+	var users []User
+	if err := query.Order("created_at DESC").Find(&users).Error; err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
 func (r *SQLRepository) Create(ctx context.Context, user *User) error {
 	if err := r.db.WithContext(ctx).Create(user).Error; err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicateUser
 		}
 		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) Update(ctx context.Context, user *User) error {
+	result := r.db.WithContext(ctx).
+		Model(&User{}).
+		Where("id = ?", user.ID).
+		Updates(map[string]interface{}{
+			"name":          strings.TrimSpace(user.Name),
+			"email":         strings.ToLower(strings.TrimSpace(user.Email)),
+			"password_hash": user.PasswordHash,
+			"role":          user.Role,
+			"status":        user.Status,
+			"updated_at":    gorm.Expr("now()"),
+		})
+	if result.Error != nil {
+		if isUniqueViolation(result.Error) {
+			return ErrDuplicateUser
+		}
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrUserNotFound
 	}
 	return nil
 }

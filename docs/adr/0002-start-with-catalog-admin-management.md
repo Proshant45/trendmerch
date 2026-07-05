@@ -50,7 +50,7 @@ Catalog prices will be stored as integer BDT values, including base price, compa
 
 Database schema changes will be managed with goose migrations. GORM `AutoMigrate` will not be the source of truth for catalog or auth schema, and the application will not run migrations on startup.
 
-The first implementation will not include an application seeder. Local development data can be created through admin workflows or direct database setup when needed.
+Local development will include an explicit seed command for staff bootstrap users. The seeder is not startup behavior and does not run migrations; it only creates missing default admin users for local development and leaves existing users unchanged.
 
 Implementation order will be minimal admin auth first, then Product Catalog. This keeps catalog write endpoints protected from the start instead of adding authorization after the write workflow already exists.
 

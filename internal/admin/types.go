@@ -56,6 +56,35 @@ type UserResponse struct {
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 }
 
+type Actor struct {
+	UserID string
+	Role   string
+}
+
+type UserFilter struct {
+	Role   string
+	Status string
+}
+
+type CreateUserRequest struct {
+	Name     string `json:"name" binding:"required"`
+	Email    string `json:"email" binding:"required"`
+	Password string `json:"password" binding:"required"`
+	Role     string `json:"role" binding:"required"`
+	Status   string `json:"status,omitempty"`
+}
+
+type UpdateUserRequest struct {
+	Name   *string `json:"name,omitempty"`
+	Email  *string `json:"email,omitempty"`
+	Role   *string `json:"role,omitempty"`
+	Status *string `json:"status,omitempty"`
+}
+
+type UpdateUserPasswordRequest struct {
+	Password string `json:"password" binding:"required"`
+}
+
 func ToUserResponse(user *User) UserResponse {
 	return UserResponse{
 		ID:          user.ID,

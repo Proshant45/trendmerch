@@ -13,9 +13,9 @@ type JWTManager struct {
 }
 
 type jwtClaims struct {
-	AdminID string `json:"admin_id"`
-	Email   string `json:"email"`
-	Role    string `json:"role"`
+	UserID string `json:"user_id"`
+	Email  string `json:"email"`
+	Role   string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -26,14 +26,14 @@ func NewJWTManager(secret string, ttl time.Duration) (*JWTManager, error) {
 	return &JWTManager{secret: []byte(secret), ttl: ttl}, nil
 }
 
-func (m *JWTManager) Generate(admin *AdminUser) (string, error) {
+func (m *JWTManager) Generate(principal Principal) (string, error) {
 	now := time.Now()
 	claims := jwtClaims{
-		AdminID: admin.ID,
-		Email:   admin.Email,
-		Role:    admin.Role,
+		UserID: principal.UserID,
+		Email:  principal.Email,
+		Role:   principal.Role,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   admin.ID,
+			Subject:   principal.UserID,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(m.ttl)),
 		},
@@ -60,8 +60,8 @@ func (m *JWTManager) Parse(tokenString string) (Claims, error) {
 	}
 
 	return Claims{
-		AdminID: claims.AdminID,
-		Email:   claims.Email,
-		Role:    claims.Role,
+		UserID: claims.UserID,
+		Email:  claims.Email,
+		Role:   claims.Role,
 	}, nil
 }

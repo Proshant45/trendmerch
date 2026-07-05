@@ -31,26 +31,11 @@ func (h *Handler) Login(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-func (h *Handler) Me(c *gin.Context) {
-	adminID, ok := GetAdminID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
-
-	resp, err := h.svc.Me(c.Request.Context(), adminID)
-	if err != nil {
-		h.writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, resp)
-}
-
 func (h *Handler) writeError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrEmailRequired), errors.Is(err, ErrPasswordRequired):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidCredentials), errors.Is(err, ErrUnauthorized), errors.Is(err, ErrAdminInactive):
+	case errors.Is(err, ErrInvalidCredentials), errors.Is(err, ErrUnauthorized), errors.Is(err, ErrUserInactive):
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
 	case errors.Is(err, ErrForbidden):
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
@@ -79,17 +64,26 @@ func Middleware(jwtManager *JWTManager) gin.HandlerFunc {
 			return
 		}
 
-		c.Set("admin_id", claims.AdminID)
-		c.Set("admin_email", claims.Email)
-		c.Set("admin_role", claims.Role)
+		c.Set("user_id", claims.UserID)
+		c.Set("user_email", claims.Email)
+		c.Set("user_role", claims.Role)
 		c.Next()
 	}
 }
 
-func RequireOwnerOrAdmin() gin.HandlerFunc {
+func RequireRoles(allowedRoles ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(allowedRoles))
+	for _, role := range allowedRoles {
+		allowed[role] = struct{}{}
+	}
+
 	return func(c *gin.Context) {
-		role, ok := GetAdminRole(c)
-		if !ok || (role != AdminRoleOwner && role != AdminRoleAdmin) {
+		role, ok := GetUserRole(c)
+		if !ok {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+			return
+		}
+		if _, ok := allowed[role]; !ok {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 			return
 		}
@@ -97,17 +91,17 @@ func RequireOwnerOrAdmin() gin.HandlerFunc {
 	}
 }
 
-func GetAdminID(c *gin.Context) (string, bool) {
-	value, ok := c.Get("admin_id")
+func GetUserID(c *gin.Context) (string, bool) {
+	value, ok := c.Get("user_id")
 	if !ok {
 		return "", false
 	}
-	adminID, ok := value.(string)
-	return adminID, ok && adminID != ""
+	userID, ok := value.(string)
+	return userID, ok && userID != ""
 }
 
-func GetAdminRole(c *gin.Context) (string, bool) {
-	value, ok := c.Get("admin_role")
+func GetUserRole(c *gin.Context) (string, bool) {
+	value, ok := c.Get("user_role")
 	if !ok {
 		return "", false
 	}

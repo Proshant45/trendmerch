@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"trendmerch-api/internal/admin"
 	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/database"
@@ -14,12 +15,13 @@ import (
 type Server struct {
 	port int
 
-	db          database.Service
-	authHandler *auth.Handler
-	jwtManager  *auth.JWTManager
+	db           database.Service
+	authHandler  *auth.Handler
+	adminHandler *admin.Handler
+	jwtManager   *auth.JWTManager
 }
 
-func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
+func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
 	if cfg.Port <= 0 {
 		return nil, fmt.Errorf("server port must be positive: %d", cfg.Port)
 	}
@@ -29,15 +31,19 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 	if authHandler == nil {
 		return nil, errors.New("auth handler is required")
 	}
+	if adminHandler == nil {
+		return nil, errors.New("admin handler is required")
+	}
 	if jwtManager == nil {
 		return nil, errors.New("jwt manager is required")
 	}
 
 	api := &Server{
-		port:        cfg.Port,
-		db:          db,
-		authHandler: authHandler,
-		jwtManager:  jwtManager,
+		port:         cfg.Port,
+		db:           db,
+		authHandler:  authHandler,
+		adminHandler: adminHandler,
+		jwtManager:   jwtManager,
 	}
 
 	server := &http.Server{

@@ -54,7 +54,7 @@ Preorder rules:
 - Customer must see preorder close date before checkout.
 - Customer must see estimated production/delivery window before checkout.
 - Preorders require advance or full payment.
-- Unpaid preorders are not included in production unless owner approves.
+- Unpaid preorders are not included in production unless an admin approves.
 - After a drop closes, admin exports paid size/color breakdown for production.
 - Production starts after the drop closes, not when each customer orders.
 
@@ -234,7 +234,7 @@ cancelled
 Every operational row should have:
 
 - status
-- owner/assigned admin where useful
+- assigned staff user where useful
 - next action visible in admin UI
 
 Admin must be able to filter by:
@@ -287,3 +287,4 @@ Build the core commerce foundation first:
 ```text
 products + variants + drops + orders + payments + deliveries + custom/bulk requests + production batches
 ```
+

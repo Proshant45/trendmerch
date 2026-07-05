@@ -1,5 +1,5 @@
 -- +goose Up
-CREATE TABLE IF NOT EXISTS admin_users (
+CREATE TABLE IF NOT EXISTS users (
 	id uuid PRIMARY KEY,
 	name text NOT NULL,
 	email text NOT NULL UNIQUE,
@@ -11,10 +11,10 @@ CREATE TABLE IF NOT EXISTS admin_users (
 	updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_admin_users_role ON admin_users (role);
-CREATE INDEX IF NOT EXISTS idx_admin_users_status ON admin_users (status);
+CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
+CREATE INDEX IF NOT EXISTS idx_users_status ON users (status);
 
 -- +goose Down
-DROP INDEX IF EXISTS idx_admin_users_status;
-DROP INDEX IF EXISTS idx_admin_users_role;
-DROP TABLE IF EXISTS admin_users;
+DROP INDEX IF EXISTS idx_users_status;
+DROP INDEX IF EXISTS idx_users_role;
+DROP TABLE IF EXISTS users;

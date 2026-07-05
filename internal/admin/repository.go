@@ -1,4 +1,4 @@
-package auth
+package admin
 
 import (
 	"context"
@@ -13,9 +13,9 @@ import (
 type Repository interface {
 	DB() *gorm.DB
 	WithTx(tx *gorm.DB) Repository
-	GetAdminByEmail(ctx context.Context, email string) (*AdminUser, error)
-	GetAdminByID(ctx context.Context, id string) (*AdminUser, error)
-	CreateAdmin(ctx context.Context, admin *AdminUser) error
+	FindByEmail(ctx context.Context, email string) (*User, error)
+	FindByID(ctx context.Context, id string) (*User, error)
+	Create(ctx context.Context, user *User) error
 	MarkLogin(ctx context.Context, id string, at time.Time) error
 }
 
@@ -35,34 +35,34 @@ func (r *SQLRepository) WithTx(tx *gorm.DB) Repository {
 	return &SQLRepository{db: tx}
 }
 
-func (r *SQLRepository) GetAdminByEmail(ctx context.Context, email string) (*AdminUser, error) {
-	var admin AdminUser
+func (r *SQLRepository) FindByEmail(ctx context.Context, email string) (*User, error) {
+	var user User
 	if err := r.db.WithContext(ctx).
 		Where("LOWER(email) = ?", strings.ToLower(strings.TrimSpace(email))).
-		First(&admin).Error; err != nil {
+		First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrAdminNotFound
+			return nil, ErrUserNotFound
 		}
 		return nil, err
 	}
-	return &admin, nil
+	return &user, nil
 }
 
-func (r *SQLRepository) GetAdminByID(ctx context.Context, id string) (*AdminUser, error) {
-	var admin AdminUser
-	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&admin).Error; err != nil {
+func (r *SQLRepository) FindByID(ctx context.Context, id string) (*User, error) {
+	var user User
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrAdminNotFound
+			return nil, ErrUserNotFound
 		}
 		return nil, err
 	}
-	return &admin, nil
+	return &user, nil
 }
 
-func (r *SQLRepository) CreateAdmin(ctx context.Context, admin *AdminUser) error {
-	if err := r.db.WithContext(ctx).Create(admin).Error; err != nil {
+func (r *SQLRepository) Create(ctx context.Context, user *User) error {
+	if err := r.db.WithContext(ctx).Create(user).Error; err != nil {
 		if isUniqueViolation(err) {
-			return ErrDuplicateAdmin
+			return ErrDuplicateUser
 		}
 		return err
 	}
@@ -70,11 +70,17 @@ func (r *SQLRepository) CreateAdmin(ctx context.Context, admin *AdminUser) error
 }
 
 func (r *SQLRepository) MarkLogin(ctx context.Context, id string, at time.Time) error {
-	return r.db.WithContext(ctx).
-		Model(&AdminUser{}).
+	result := r.db.WithContext(ctx).
+		Model(&User{}).
 		Where("id = ?", id).
-		Update("last_login_at", at).
-		Error
+		Update("last_login_at", at)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrUserNotFound
+	}
+	return nil
 }
 
 func isUniqueViolation(err error) bool {

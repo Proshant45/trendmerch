@@ -9,18 +9,22 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+type UserStore interface {
+	FindCredentialsByEmail(ctx context.Context, email string) (*UserCredentials, error)
+	MarkLogin(ctx context.Context, userID string, at time.Time) error
+}
+
 type Service interface {
 	Login(ctx context.Context, req LoginRequest) (*AuthResponse, error)
-	Me(ctx context.Context, adminID string) (*AdminResponse, error)
 }
 
 type service struct {
-	repo Repository
-	jwt  *JWTManager
+	users UserStore
+	jwt   *JWTManager
 }
 
-func NewService(repo Repository, jwt *JWTManager) Service {
-	return &service{repo: repo, jwt: jwt}
+func NewService(users UserStore, jwt *JWTManager) Service {
+	return &service{users: users, jwt: jwt}
 }
 
 func (s *service) Login(ctx context.Context, req LoginRequest) (*AuthResponse, error) {
@@ -33,46 +37,34 @@ func (s *service) Login(ctx context.Context, req LoginRequest) (*AuthResponse, e
 		return nil, ErrPasswordRequired
 	}
 
-	admin, err := s.repo.GetAdminByEmail(ctx, email)
+	user, err := s.users.FindCredentialsByEmail(ctx, email)
 	if err != nil {
-		if errors.Is(err, ErrAdminNotFound) {
+		if errors.Is(err, ErrUserNotFound) {
 			return nil, ErrInvalidCredentials
 		}
 		return nil, err
 	}
-	if admin.Status != AdminStatusActive {
-		return nil, ErrAdminInactive
+	if !user.CanAuthenticate {
+		return nil, ErrUserInactive
 	}
-	if bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte(password)) != nil {
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
 		return nil, ErrInvalidCredentials
 	}
 
 	now := time.Now()
-	if err := s.repo.MarkLogin(ctx, admin.ID, now); err != nil {
+	if err := s.users.MarkLogin(ctx, user.ID, now); err != nil {
 		return nil, err
 	}
-	admin.LastLoginAt = &now
+	user.LastLoginAt = &now
 
-	token, err := s.jwt.Generate(admin)
+	token, err := s.jwt.Generate(user.Principal())
 	if err != nil {
 		return nil, err
 	}
 	return &AuthResponse{
 		Token: token,
-		Admin: ToAdminResponse(admin),
+		User:  ToUserResponse(user),
 	}, nil
-}
-
-func (s *service) Me(ctx context.Context, adminID string) (*AdminResponse, error) {
-	admin, err := s.repo.GetAdminByID(ctx, adminID)
-	if err != nil {
-		return nil, err
-	}
-	if admin.Status != AdminStatusActive {
-		return nil, ErrAdminInactive
-	}
-	resp := ToAdminResponse(admin)
-	return &resp, nil
 }
 
 func hashPassword(password string) (string, error) {

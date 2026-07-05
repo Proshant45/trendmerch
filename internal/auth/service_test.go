@@ -5,78 +5,46 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"gorm.io/gorm"
 )
 
-type fakeRepository struct {
-	admins map[string]*AdminUser
+type fakeUserStore struct {
+	users map[string]*UserCredentials
 }
 
-func newFakeRepository() *fakeRepository {
-	return &fakeRepository{admins: map[string]*AdminUser{}}
+func newFakeUserStore() *fakeUserStore {
+	return &fakeUserStore{users: map[string]*UserCredentials{}}
 }
 
-func (r *fakeRepository) DB() *gorm.DB {
-	return nil
-}
-
-func (r *fakeRepository) WithTx(tx *gorm.DB) Repository {
-	return r
-}
-
-func (r *fakeRepository) GetAdminByEmail(ctx context.Context, email string) (*AdminUser, error) {
-	admin, ok := r.admins[normalizeEmail(email)]
+func (s *fakeUserStore) FindCredentialsByEmail(ctx context.Context, email string) (*UserCredentials, error) {
+	user, ok := s.users[normalizeEmail(email)]
 	if !ok {
-		return nil, ErrAdminNotFound
+		return nil, ErrUserNotFound
 	}
-	return admin, nil
+	return user, nil
 }
 
-func (r *fakeRepository) GetAdminByID(ctx context.Context, id string) (*AdminUser, error) {
-	for _, admin := range r.admins {
-		if admin.ID == id {
-			return admin, nil
-		}
-	}
-	return nil, ErrAdminNotFound
-}
-
-func (r *fakeRepository) CreateAdmin(ctx context.Context, admin *AdminUser) error {
-	email := normalizeEmail(admin.Email)
-	if _, ok := r.admins[email]; ok {
-		return ErrDuplicateAdmin
-	}
-	if admin.ID == "" {
-		admin.ID = "admin-1"
-	}
-	admin.Email = email
-	r.admins[email] = admin
-	return nil
-}
-
-func (r *fakeRepository) MarkLogin(ctx context.Context, id string, at time.Time) error {
-	for _, admin := range r.admins {
-		if admin.ID == id {
-			admin.LastLoginAt = &at
+func (s *fakeUserStore) MarkLogin(ctx context.Context, userID string, at time.Time) error {
+	for _, user := range s.users {
+		if user.ID == userID {
+			user.LastLoginAt = &at
 			return nil
 		}
 	}
-	return ErrAdminNotFound
+	return ErrUserNotFound
 }
 
-func TestLoginReturnsTokenForActiveAdmin(t *testing.T) {
-	repo := newFakeRepository()
+func TestLoginReturnsTokenForActiveUser(t *testing.T) {
+	users := newFakeUserStore()
 	jwtManager, err := NewJWTManager("test-secret", time.Hour)
 	if err != nil {
 		t.Fatalf("NewJWTManager() error = %v", err)
 	}
-	svc := NewService(repo, jwtManager)
+	svc := NewService(users, jwtManager)
 
-	addTestAdmin(t, repo, "Owner@TrendMerch.Local", "correct-password", AdminStatusActive)
+	addTestUser(t, users, "Admin@TrendMerch.Local", "correct-password", "active")
 
 	resp, err := svc.Login(context.Background(), LoginRequest{
-		Email:    "owner@trendmerch.local",
+		Email:    "admin@trendmerch.local",
 		Password: "correct-password",
 	})
 	if err != nil {
@@ -85,31 +53,34 @@ func TestLoginReturnsTokenForActiveAdmin(t *testing.T) {
 	if resp.Token == "" {
 		t.Fatal("expected token")
 	}
-	if resp.Admin.Email != "owner@trendmerch.local" {
-		t.Fatalf("expected normalized email, got %s", resp.Admin.Email)
+	if resp.User.Email != "admin@trendmerch.local" {
+		t.Fatalf("expected normalized email, got %s", resp.User.Email)
 	}
 
 	claims, err := jwtManager.Parse(resp.Token)
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if claims.Role != AdminRoleOwner {
-		t.Fatalf("expected owner role, got %s", claims.Role)
+	if claims.UserID != "user-1" {
+		t.Fatalf("expected user ID, got %s", claims.UserID)
+	}
+	if claims.Role != "admin" {
+		t.Fatalf("expected admin role, got %s", claims.Role)
 	}
 }
 
 func TestLoginRejectsWrongPassword(t *testing.T) {
-	repo := newFakeRepository()
+	users := newFakeUserStore()
 	jwtManager, err := NewJWTManager("test-secret", time.Hour)
 	if err != nil {
 		t.Fatalf("NewJWTManager() error = %v", err)
 	}
-	svc := NewService(repo, jwtManager)
+	svc := NewService(users, jwtManager)
 
-	addTestAdmin(t, repo, "owner@trendmerch.local", "correct-password", AdminStatusActive)
+	addTestUser(t, users, "admin@trendmerch.local", "correct-password", "active")
 
 	_, err = svc.Login(context.Background(), LoginRequest{
-		Email:    "owner@trendmerch.local",
+		Email:    "admin@trendmerch.local",
 		Password: "wrong-password",
 	})
 	if !errors.Is(err, ErrInvalidCredentials) {
@@ -117,20 +88,21 @@ func TestLoginRejectsWrongPassword(t *testing.T) {
 	}
 }
 
-func addTestAdmin(t *testing.T, repo *fakeRepository, email, password, status string) {
+func addTestUser(t *testing.T, users *fakeUserStore, email, password, status string) {
 	t.Helper()
 
 	hash, err := hashPassword(password)
 	if err != nil {
 		t.Fatalf("hashPassword() error = %v", err)
 	}
-	if err := repo.CreateAdmin(context.Background(), &AdminUser{
-		Name:         "Owner",
-		Email:        email,
-		PasswordHash: hash,
-		Role:         AdminRoleOwner,
-		Status:       status,
-	}); err != nil {
-		t.Fatalf("CreateAdmin() error = %v", err)
+	normalizedEmail := normalizeEmail(email)
+	users.users[normalizedEmail] = &UserCredentials{
+		ID:              "user-1",
+		Name:            "Admin",
+		Email:           normalizedEmail,
+		PasswordHash:    hash,
+		Role:            "admin",
+		Status:          status,
+		CanAuthenticate: status == "active",
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"trendmerch-api/internal/admin"
 	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/database"
@@ -56,11 +57,14 @@ func main() {
 		log.Fatalf("configure jwt: %v", err)
 	}
 
-	authRepo := auth.NewRepository(db.DB())
-	authSvc := auth.NewService(authRepo, jwtManager)
+	adminRepo := admin.NewRepository(db.DB())
+	adminSvc := admin.NewService(adminRepo)
+	adminHandler := admin.NewHandler(adminSvc)
+
+	authSvc := auth.NewService(admin.NewAuthUserStore(adminRepo), jwtManager)
 	authHandler := auth.NewHandler(authSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, jwtManager)
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, jwtManager)
 	if err != nil {
 		log.Fatalf("configure server: %v", err)
 	}

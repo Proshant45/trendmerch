@@ -25,7 +25,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 	authRoutes := r.Group("/auth")
 	authRoutes.POST("/login", s.authHandler.Login)
-	authRoutes.GET("/me", s.authMiddleware(), s.authHandler.Me)
+
+	adminRoutes := r.Group("/admin", s.authMiddleware())
+	adminRoutes.GET("/me", s.adminHandler.Me)
 
 	return r
 }

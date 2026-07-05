@@ -12,7 +12,7 @@ The schema is optimized for:
 - COD tracking
 - manual courier delivery
 - production batches
-- admin operations
+- staff operations
 
 ## 1. Conventions
 
@@ -34,9 +34,9 @@ updated_at timestamptz not null default now()
 
 ## 2. Core Tables
 
-### `admin_users`
+### `users`
 
-Admin accounts.
+Internal staff users.
 
 ```sql
 id uuid pk
@@ -44,7 +44,7 @@ name text not null
 email text not null unique
 phone text null
 password_hash text not null
-role text not null -- owner, operations, designer, social_operator, finance
+role text not null -- admin, manager
 status text not null default 'active'
 last_login_at timestamptz null
 created_at timestamptz
@@ -56,6 +56,8 @@ Indexes:
 - `email` unique
 - `role`
 - `status`
+
+Allowed roles for MVP: `admin`, `manager`.
 
 ---
 
@@ -111,8 +113,8 @@ risk_notes text null
 artwork_url text null
 mockup_url text null
 status text not null default 'idea' -- idea, review, approved, rejected, archived
-created_by_admin_id uuid null references admin_users(id) on delete set null
-approved_by_admin_id uuid null references admin_users(id) on delete set null
+created_by_user_id uuid null references users(id) on delete set null
+approved_by_user_id uuid null references users(id) on delete set null
 approved_at timestamptz null
 created_at timestamptz
 updated_at timestamptz
@@ -445,7 +447,7 @@ sender_number_normalized text null
 transaction_id text null
 screenshot_url text null
 gateway_reference text null
-verified_by_admin_id uuid null references admin_users(id) on delete set null
+verified_by_user_id uuid null references users(id) on delete set null
 verified_at timestamptz null
 rejected_reason text null
 notes text null
@@ -545,7 +547,7 @@ quote_amount_bdt int null check (quote_amount_bdt is null or quote_amount_bdt >=
 advance_required_bdt int null check (advance_required_bdt is null or advance_required_bdt >= 0)
 proof_url text null
 converted_order_id uuid null references orders(id) on delete set null
-assigned_admin_id uuid null references admin_users(id) on delete set null
+assigned_user_id uuid null references users(id) on delete set null
 notes_admin text null
 created_at timestamptz
 updated_at timestamptz
@@ -577,7 +579,7 @@ status text not null default 'inquiry_submitted'
 quote_amount_bdt int null check (quote_amount_bdt is null or quote_amount_bdt >= 0)
 advance_required_bdt int null check (advance_required_bdt is null or advance_required_bdt >= 0)
 converted_order_id uuid null references orders(id) on delete set null
-assigned_admin_id uuid null references admin_users(id) on delete set null
+assigned_user_id uuid null references users(id) on delete set null
 notes_admin text null
 created_at timestamptz
 updated_at timestamptz
@@ -621,7 +623,7 @@ actual_completion_date date null
 total_quantity int not null default 0 check (total_quantity >= 0)
 total_cost_bdt int null check (total_cost_bdt is null or total_cost_bdt >= 0)
 notes text null
-created_by_admin_id uuid null references admin_users(id) on delete set null
+created_by_user_id uuid null references users(id) on delete set null
 created_at timestamptz
 updated_at timestamptz
 ```
@@ -677,7 +679,7 @@ entity_id uuid not null
 from_status text null
 to_status text not null
 reason text null
-changed_by_admin_id uuid null references admin_users(id) on delete set null
+changed_by_user_id uuid null references users(id) on delete set null
 created_at timestamptz
 ```
 
@@ -689,7 +691,7 @@ Sensitive admin action log.
 
 ```sql
 id uuid pk
-admin_user_id uuid null references admin_users(id) on delete set null
+user_id uuid null references users(id) on delete set null
 action text not null
 entity_type text not null
 entity_id uuid null
@@ -721,7 +723,7 @@ status text not null default 'new'
 converted_order_id uuid null references orders(id) on delete set null
 converted_custom_request_id uuid null references custom_requests(id) on delete set null
 converted_bulk_request_id uuid null references bulk_requests(id) on delete set null
-assigned_admin_id uuid null references admin_users(id) on delete set null
+assigned_user_id uuid null references users(id) on delete set null
 notes text null
 created_at timestamptz
 updated_at timestamptz
@@ -740,7 +742,7 @@ category text not null -- price, delivery, cod, preorder, custom, bulk, exchange
 body text not null
 language_style text not null -- bangla, english, banglish
 active boolean not null default true
-created_by_admin_id uuid null references admin_users(id) on delete set null
+created_by_user_id uuid null references users(id) on delete set null
 created_at timestamptz
 updated_at timestamptz
 ```
@@ -759,38 +761,16 @@ quantity_delta int not null
 reference_type text null
 reference_id uuid null
 notes text null
-created_by_admin_id uuid null references admin_users(id) on delete set null
+created_by_user_id uuid null references users(id) on delete set null
 created_at timestamptz
 ```
 
-## 10. Migration Order
 
-Recommended Goose migration sequence:
-
-```text
-00001_enable_extensions.sql
-00002_admin_users.sql
-00003_catalog.sql
-00004_drops.sql
-00005_customers.sql
-00006_orders.sql
-00007_payments_deliveries.sql
-00008_requests.sql
-00009_production.sql
-00010_history_audit.sql
-00011_social_ops.sql
-00012_inventory_movements.sql
-```
-
-Important dependency:
-
-- `order_items.production_batch_id` should get its foreign key after `production_batches` exists.
-
-## 11. MVP Build Cut
+## 10. MVP Build Cut
 
 First migration/build cut should include:
 
-- admin users
+- users
 - catalog/products/variants
 - drops
 - customers
@@ -809,3 +789,4 @@ Before the first serious preorder fulfillment, add:
 - audit logs
 
 Social lead and inventory movement tables can come after core commerce works.
+

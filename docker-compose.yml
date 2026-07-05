@@ -10,8 +10,8 @@ services:
     environment:
       APP_ENV: ${APP_ENV}
       PORT: ${PORT}
-      TRENDMERCH_DB_HOST: ${TRENDMERCH_DB_HOST}
-      TRENDMERCH_DB_PORT: ${TRENDMERCH_DB_PORT}
+      TRENDMERCH_DB_HOST: psql_trendmerch
+      TRENDMERCH_DB_PORT: 5432
       TRENDMERCH_DB_DATABASE: ${TRENDMERCH_DB_DATABASE}
       TRENDMERCH_DB_USERNAME: ${TRENDMERCH_DB_USERNAME}
       TRENDMERCH_DB_PASSWORD: ${TRENDMERCH_DB_PASSWORD}
@@ -24,7 +24,7 @@ services:
     networks:
       - trendmerch
   psql_trendmerch:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${TRENDMERCH_DB_DATABASE}

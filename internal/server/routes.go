@@ -35,6 +35,26 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes := v1.Group("/admin", s.authMiddleware())
 	adminRoutes.GET("/me", s.adminHandler.Me)
 
+	// Catalog Categories
+	adminRoutes.POST("/categories", s.catalogHandler.CreateCategory)
+	adminRoutes.GET("/categories", s.catalogHandler.ListCategories)
+	adminRoutes.GET("/categories/:id", s.catalogHandler.GetCategory)
+	adminRoutes.PUT("/categories/:id", s.catalogHandler.UpdateCategory)
+	adminRoutes.DELETE("/categories/:id", s.catalogHandler.DeleteCategory)
+
+	// Catalog Products
+	adminRoutes.POST("/products", s.catalogHandler.CreateProduct)
+	adminRoutes.GET("/products", s.catalogHandler.ListProducts)
+	adminRoutes.GET("/products/:id", s.catalogHandler.GetProduct)
+	adminRoutes.PUT("/products/:id", s.catalogHandler.UpdateProduct)
+	adminRoutes.DELETE("/products/:id", s.catalogHandler.DeleteProduct)
+
+	// Catalog Variants
+	adminRoutes.POST("/products/:id/variants", s.catalogHandler.CreateVariant)
+	adminRoutes.GET("/products/:id/variants", s.catalogHandler.ListVariants)
+	adminRoutes.PUT("/variants/:id", s.catalogHandler.UpdateVariant)
+	adminRoutes.DELETE("/variants/:id", s.catalogHandler.DeleteVariant)
+
 	return r
 }
 

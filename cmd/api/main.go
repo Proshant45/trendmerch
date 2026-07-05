@@ -12,6 +12,7 @@ import (
 
 	"trendmerch-api/internal/admin"
 	"trendmerch-api/internal/auth"
+	"trendmerch-api/internal/catalog"
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/server"
@@ -74,7 +75,11 @@ func main() {
 	authSvc := auth.NewService(admin.NewAuthUserStore(adminRepo), jwtManager)
 	authHandler := auth.NewHandler(authSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, jwtManager)
+	catalogRepo := catalog.NewRepository(db.DB())
+	catalogSvc := catalog.NewService(catalogRepo)
+	catalogHandler := catalog.NewHandler(catalogSvc)
+
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, jwtManager)
 	if err != nil {
 		slog.Error("configure server", "error", err)
 		os.Exit(1)

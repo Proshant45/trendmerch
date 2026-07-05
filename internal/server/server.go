@@ -8,6 +8,7 @@ import (
 
 	"trendmerch-api/internal/admin"
 	"trendmerch-api/internal/auth"
+	"trendmerch-api/internal/catalog"
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/database"
 )
@@ -16,13 +17,14 @@ type Server struct {
 	port         int
 	corsOrigins  []string
 
-	db           database.Service
-	authHandler  *auth.Handler
-	adminHandler *admin.Handler
-	jwtManager   *auth.JWTManager
+	db             database.Service
+	authHandler    *auth.Handler
+	adminHandler   *admin.Handler
+	catalogHandler *catalog.Handler
+	jwtManager     *auth.JWTManager
 }
 
-func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
+func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
 	if cfg.Port <= 0 {
 		return nil, fmt.Errorf("server port must be positive: %d", cfg.Port)
 	}
@@ -35,17 +37,21 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 	if adminHandler == nil {
 		return nil, errors.New("admin handler is required")
 	}
+	if catalogHandler == nil {
+		return nil, errors.New("catalog handler is required")
+	}
 	if jwtManager == nil {
 		return nil, errors.New("jwt manager is required")
 	}
 
 	api := &Server{
-		port:         cfg.Port,
-		corsOrigins:  cfg.CORSAllowedOrigins,
-		db:           db,
-		authHandler:  authHandler,
-		adminHandler: adminHandler,
-		jwtManager:   jwtManager,
+		port:           cfg.Port,
+		corsOrigins:    cfg.CORSAllowedOrigins,
+		db:             db,
+		authHandler:    authHandler,
+		adminHandler:   adminHandler,
+		catalogHandler: catalogHandler,
+		jwtManager:     jwtManager,
 	}
 
 	server := &http.Server{

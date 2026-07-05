@@ -1,0 +1,263 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
+)
+
+type Repository interface {
+	DB() *gorm.DB
+	WithTx(tx *gorm.DB) Repository
+
+	// Categories
+	CreateCategory(ctx context.Context, cat *Category) error
+	FindCategoryByID(ctx context.Context, id string) (*Category, error)
+	FindCategoryBySlug(ctx context.Context, slug string) (*Category, error)
+	ListCategories(ctx context.Context) ([]Category, error)
+	UpdateCategory(ctx context.Context, cat *Category) error
+	DeleteCategory(ctx context.Context, id string) error
+	HasProducts(ctx context.Context, categoryID string) (bool, error)
+
+	// Products
+	CreateProduct(ctx context.Context, p *Product) error
+	FindProductByID(ctx context.Context, id string) (*Product, error)
+	FindProductBySlug(ctx context.Context, slug string) (*Product, error)
+	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
+	UpdateProduct(ctx context.Context, p *Product) error
+	DeleteProduct(ctx context.Context, id string) error
+
+	// Variants
+	CreateVariant(ctx context.Context, v *ProductVariant) error
+	FindVariantByID(ctx context.Context, id string) (*ProductVariant, error)
+	ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error)
+	UpdateVariant(ctx context.Context, v *ProductVariant) error
+	DeleteVariant(ctx context.Context, id string) error
+}
+
+type SQLRepository struct {
+	db *gorm.DB
+}
+
+func NewRepository(db *gorm.DB) Repository {
+	return &SQLRepository{db: db}
+}
+
+func (r *SQLRepository) DB() *gorm.DB {
+	return r.db
+}
+
+func (r *SQLRepository) WithTx(tx *gorm.DB) Repository {
+	return &SQLRepository{db: tx}
+}
+
+// --- Categories ---
+
+func (r *SQLRepository) CreateCategory(ctx context.Context, cat *Category) error {
+	if err := r.db.WithContext(ctx).Create(cat).Error; err != nil {
+		if isUniqueViolation(err) {
+			return ErrDuplicateSlug
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) FindCategoryByID(ctx context.Context, id string) (*Category, error) {
+	var cat Category
+	if err := r.db.WithContext(ctx).Where("id = ? AND deleted_at IS NULL", id).First(&cat).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrCategoryNotFound
+		}
+		return nil, err
+	}
+	return &cat, nil
+}
+
+func (r *SQLRepository) FindCategoryBySlug(ctx context.Context, slug string) (*Category, error) {
+	var cat Category
+	if err := r.db.WithContext(ctx).Where("slug = ? AND deleted_at IS NULL", strings.ToLower(strings.TrimSpace(slug))).First(&cat).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrCategoryNotFound
+		}
+		return nil, err
+	}
+	return &cat, nil
+}
+
+func (r *SQLRepository) ListCategories(ctx context.Context) ([]Category, error) {
+	var categories []Category
+	if err := r.db.WithContext(ctx).Where("deleted_at IS NULL").Order("sort_order asc, name asc").Find(&categories).Error; err != nil {
+		return nil, err
+	}
+	return categories, nil
+}
+
+func (r *SQLRepository) UpdateCategory(ctx context.Context, cat *Category) error {
+	if err := r.db.WithContext(ctx).Save(cat).Error; err != nil {
+		if isUniqueViolation(err) {
+			return ErrDuplicateSlug
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) DeleteCategory(ctx context.Context, id string) error {
+	result := r.db.WithContext(ctx).
+		Model(&Category{}).
+		Where("id = ? AND deleted_at IS NULL", id).
+		Updates(map[string]any{
+			"status":     CategoryStatusInactive,
+			"deleted_at": gorm.Expr("now()"),
+			"updated_at": gorm.Expr("now()"),
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrCategoryNotFound
+	}
+	return nil
+}
+
+func (r *SQLRepository) HasProducts(ctx context.Context, categoryID string) (bool, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&Product{}).Where("category_id = ? AND status != ?", categoryID, ProductStatusArchived).Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// --- Products ---
+
+func (r *SQLRepository) CreateProduct(ctx context.Context, p *Product) error {
+	if err := r.db.WithContext(ctx).Create(p).Error; err != nil {
+		if isUniqueViolation(err) {
+			return ErrDuplicateSlug
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) FindProductByID(ctx context.Context, id string) (*Product, error) {
+	var p Product
+	if err := r.db.WithContext(ctx).Preload("Variants").Where("id = ? AND status != ?", id, ProductStatusArchived).First(&p).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProductNotFound
+		}
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (r *SQLRepository) FindProductBySlug(ctx context.Context, slug string) (*Product, error) {
+	var p Product
+	if err := r.db.WithContext(ctx).Preload("Variants").Where("slug = ? AND status != ?", strings.ToLower(strings.TrimSpace(slug)), ProductStatusArchived).First(&p).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProductNotFound
+		}
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (r *SQLRepository) ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error) {
+	var products []Product
+	query := r.db.WithContext(ctx).Preload("Variants").Where("status != ?", ProductStatusArchived)
+
+	if filter.CategoryID != "" {
+		query = query.Where("category_id = ?", filter.CategoryID)
+	}
+	if filter.Status != "" {
+		query = query.Where("status = ?", filter.Status)
+	}
+
+	if err := query.Order("created_at desc").Find(&products).Error; err != nil {
+		return nil, err
+	}
+	return products, nil
+}
+
+func (r *SQLRepository) UpdateProduct(ctx context.Context, p *Product) error {
+	if err := r.db.WithContext(ctx).Save(p).Error; err != nil {
+		if isUniqueViolation(err) {
+			return ErrDuplicateSlug
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) DeleteProduct(ctx context.Context, id string) error {
+	// Soft delete / Archive
+	result := r.db.WithContext(ctx).Model(&Product{}).Where("id = ?", id).Update("status", ProductStatusArchived)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrProductNotFound
+	}
+	return nil
+}
+
+// --- Variants ---
+
+func (r *SQLRepository) CreateVariant(ctx context.Context, v *ProductVariant) error {
+	if err := r.db.WithContext(ctx).Create(v).Error; err != nil {
+		if isUniqueViolation(err) {
+			return ErrDuplicateVariant
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) FindVariantByID(ctx context.Context, id string) (*ProductVariant, error) {
+	var v ProductVariant
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&v).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrVariantNotFound
+		}
+		return nil, err
+	}
+	return &v, nil
+}
+
+func (r *SQLRepository) ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error) {
+	var variants []ProductVariant
+	if err := r.db.WithContext(ctx).Where("product_id = ?", productID).Order("size asc, color_name asc").Find(&variants).Error; err != nil {
+		return nil, err
+	}
+	return variants, nil
+}
+
+func (r *SQLRepository) UpdateVariant(ctx context.Context, v *ProductVariant) error {
+	if err := r.db.WithContext(ctx).Save(v).Error; err != nil {
+		if isUniqueViolation(err) {
+			return ErrDuplicateVariant
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) DeleteVariant(ctx context.Context, id string) error {
+	result := r.db.WithContext(ctx).Model(&ProductVariant{}).Where("id = ?", id).Update("active", false)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrVariantNotFound
+	}
+	return nil
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}

@@ -71,7 +71,7 @@ name text not null
 slug text not null unique
 description text null
 sort_order int not null default 0
-active boolean not null default true
+status text not null default 'active' -- active, inactive
 created_at timestamptz
 updated_at timestamptz
 deleted_at timestamptz null
@@ -134,7 +134,7 @@ Public sellable products.
 
 ```sql
 id uuid pk
-category_id uuid null references categories(id) on delete set null
+category_id uuid not null references categories(id)
 design_id uuid null references product_designs(id) on delete set null
 size_chart_id uuid null references size_charts(id) on delete set null
 name text not null
@@ -144,7 +144,7 @@ description_long text null
 product_kind text not null default 'standard' -- standard, custom_template, bulk_template
 default_fulfillment_type text not null default 'stock' -- stock, preorder
 status text not null default 'draft' -- draft, active, paused, archived
-base_price_bdt int not null check (base_price_bdt >= 0)
+base_price int not null check (base_price >= 0)
 compare_at_price_bdt int null check (compare_at_price_bdt is null or compare_at_price_bdt >= 0)
 fabric_type text null
 gsm int null check (gsm is null or gsm > 0)
@@ -210,7 +210,7 @@ tshirt_type text not null -- regular, oversized, drop_shoulder
 size text not null -- S, M, L, XL, XXL
 color_name text not null
 color_hex text null
-price_override_bdt int null check (price_override_bdt is null or price_override_bdt >= 0)
+price_override int null check (price_override is null or price_override >= 0)
 stock_quantity int not null default 0 check (stock_quantity >= 0)
 reserved_quantity int not null default 0 check (reserved_quantity >= 0)
 active boolean not null default true
@@ -789,4 +789,3 @@ Before the first serious preorder fulfillment, add:
 - audit logs
 
 Social lead and inventory movement tables can come after core commerce works.
-

@@ -16,7 +16,7 @@ The frontend will be a separate Next.js repository. That makes the HTTP API cont
 
 Build the backend as one Go deployable using a domain-driven modular monolith.
 
-Each business capability will live in an `internal/<module>` package following the same flat four-file pattern used by `go-logistic`:
+Each business capability will live in an `internal/<module>` package following a flat four-file pattern:
 
 - `types.go`
 - `repository.go`

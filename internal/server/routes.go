@@ -5,6 +5,8 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+
+	"trendmerch-api/internal/auth"
 )
 
 func (s *Server) RegisterRoutes() http.Handler {
@@ -21,6 +23,10 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 	r.GET("/health", s.healthHandler)
 
+	authRoutes := r.Group("/auth")
+	authRoutes.POST("/login", s.authHandler.Login)
+	authRoutes.GET("/me", s.authMiddleware(), s.authHandler.Me)
+
 	return r
 }
 
@@ -33,4 +39,12 @@ func (s *Server) HelloWorldHandler(c *gin.Context) {
 
 func (s *Server) healthHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, s.db.Health())
+}
+
+func (s *Server) authMiddleware() gin.HandlerFunc {
+	return s.jwtAuthMiddleware()
+}
+
+func (s *Server) jwtAuthMiddleware() gin.HandlerFunc {
+	return auth.Middleware(s.jwtManager)
 }

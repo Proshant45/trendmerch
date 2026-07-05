@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"log"
+	"strconv"
 	"testing"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-func mustStartPostgresContainer() (func(context.Context, ...testcontainers.TerminateOption) error, error) {
+func mustStartPostgresContainer() (Config, func(context.Context, ...testcontainers.TerminateOption) error, error) {
 	var (
 		dbName = "database"
 		dbPwd  = "password"
@@ -27,37 +28,50 @@ func mustStartPostgresContainer() (func(context.Context, ...testcontainers.Termi
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).
-				WithStartupTimeout(5*time.Second)),
+				WithStartupTimeout(30*time.Second)),
 	)
 	if err != nil {
-		return nil, err
+		return Config{}, nil, err
 	}
-
-	database = dbName
-	password = dbPwd
-	username = dbUser
 
 	dbHost, err := dbContainer.Host(context.Background())
 	if err != nil {
-		return dbContainer.Terminate, err
+		return Config{}, dbContainer.Terminate, err
 	}
 
 	dbPort, err := dbContainer.MappedPort(context.Background(), "5432/tcp")
 	if err != nil {
-		return dbContainer.Terminate, err
+		return Config{}, dbContainer.Terminate, err
 	}
 
-	host = dbHost
-	port = dbPort.Port()
+	port, err := strconv.Atoi(dbPort.Port())
+	if err != nil {
+		return Config{}, dbContainer.Terminate, err
+	}
 
-	return dbContainer.Terminate, err
+	return Config{
+		Host:            dbHost,
+		Port:            port,
+		Name:            dbName,
+		Username:        dbUser,
+		Password:        dbPwd,
+		Schema:          "public",
+		SSLMode:         "disable",
+		MaxOpenConns:    5,
+		MaxIdleConns:    2,
+		ConnMaxLifetime: time.Hour,
+		ConnMaxIdleTime: 30 * time.Minute,
+	}, dbContainer.Terminate, nil
 }
 
+var testConfig Config
+
 func TestMain(m *testing.M) {
-	teardown, err := mustStartPostgresContainer()
+	cfg, teardown, err := mustStartPostgresContainer()
 	if err != nil {
 		log.Fatalf("could not start postgres container: %v", err)
 	}
+	testConfig = cfg
 
 	m.Run()
 
@@ -67,14 +81,24 @@ func TestMain(m *testing.M) {
 }
 
 func TestNew(t *testing.T) {
-	srv := New()
-	if srv == nil {
-		t.Fatal("New() returned nil")
+	ResetForTest()
+	srv, err := NewWithConfig(testConfig)
+	if err != nil {
+		t.Fatalf("NewWithConfig() error = %v", err)
 	}
+	if srv == nil {
+		t.Fatal("NewWithConfig() returned nil")
+	}
+	_ = srv.Close()
 }
 
 func TestHealth(t *testing.T) {
-	srv := New()
+	ResetForTest()
+	srv, err := NewWithConfig(testConfig)
+	if err != nil {
+		t.Fatalf("NewWithConfig() error = %v", err)
+	}
+	defer srv.Close()
 
 	stats := srv.Health()
 
@@ -92,7 +116,11 @@ func TestHealth(t *testing.T) {
 }
 
 func TestClose(t *testing.T) {
-	srv := New()
+	ResetForTest()
+	srv, err := NewWithConfig(testConfig)
+	if err != nil {
+		t.Fatalf("NewWithConfig() error = %v", err)
+	}
 
 	if srv.Close() != nil {
 		t.Fatalf("expected Close() to return nil")

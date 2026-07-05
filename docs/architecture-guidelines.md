@@ -1,6 +1,6 @@
 # Architecture Guidelines
 
-TrendMerch will be built as a domain-driven modular monolith using the same flat module pattern as `go-logistic`: `types.go`, `repository.go`, `service.go`, and `handler.go` per module. The goal is to keep the system simple to run today while preserving clear module boundaries so high-growth workflows can scale without a rewrite.
+TrendMerch will be built as a domain-driven modular monolith using a flat module pattern: `types.go`, `repository.go`, `service.go`, and `handler.go` per module. The goal is to keep the system simple to run today while preserving clear module boundaries so high-growth workflows can scale without a rewrite.
 
 ## 1. Architecture Direction
 
@@ -9,6 +9,7 @@ TrendMerch will be built as a domain-driven modular monolith using the same flat
 - Organize code by business capability, not technical layer first.
 - Keep each domain module responsible for its own types, rules, state transitions, repository interface, service, and HTTP handler.
 - Use repositories as module-owned seams. Services depend on repository interfaces, not SQL details.
+- Use GORM as the project ORM for PostgreSQL repositories.
 - Keep infrastructure replaceable: PostgreSQL, HTTP, background jobs, payment integrations, courier integrations, and external storage must sit behind adapters.
 - Scale inside the monolith first with better module boundaries, indexes, queues, caching, and worker processes before extracting services.
 
@@ -47,8 +48,8 @@ internal/<module>/
 
 File roles:
 
-- `types.go`: domain models, status constants, request DTOs, response DTOs, query structs, conversion helpers, and table names when using an ORM.
-- `repository.go`: repository interface plus its SQL/PostgreSQL implementation.
+- `types.go`: domain models with GORM tags/hooks where needed, status constants, request DTOs, response DTOs, query structs, conversion helpers, and table names.
+- `repository.go`: repository interface plus its GORM/PostgreSQL implementation.
 - `service.go`: service interface and implementation. This is where business use cases, validation, orchestration, and state transitions live.
 - `handler.go`: Gin handlers. Parse transport input, call the service, and map errors to HTTP responses.
 - `errors.go`: sentinel errors and module-level error helpers.
@@ -83,7 +84,7 @@ Forbidden dependencies:
 
 ## 5. Repository Pattern
 
-Repositories are interfaces owned by the module that needs them. Keep the interface and SQL implementation together in `repository.go`, matching the `go-logistic` pattern.
+Repositories are interfaces owned by the module that needs them. Keep the interface and GORM implementation together in `repository.go`
 
 Good repository interfaces are small and behavior-focused:
 
@@ -110,13 +111,13 @@ type OrderRepository interface {
 Rules:
 
 - Define repository interfaces in `internal/<module>/repository.go`.
-- Implement the SQL/PostgreSQL repository in the same file unless it grows too large.
+- Implement the GORM/PostgreSQL repository in the same file unless it grows too large.
 - Return domain models or explicit read models, not SQL rows.
 - Keep SQL and database constraints in repository methods.
 - Keep business validation and status transitions in service methods.
 - Pass `context.Context` through every repository method.
-- Do not let handlers use `*sql.DB`, `*sql.Tx`, query builders, or repositories directly.
-- If a repository exposes `DB()` or `WithTx(...)` for transaction support, only services and wiring code may use it.
+- Do not let handlers use `*gorm.DB`, raw SQL builders, or repositories directly.
+- If a repository exposes `DB()` or `WithTx(*gorm.DB)` for transaction support, only services and wiring code may use it.
 
 ## 6. Transactions
 
@@ -134,7 +135,7 @@ Guidelines:
 - A single service method should start and commit the transaction.
 - Type methods and validation helpers should not start transactions.
 - HTTP handlers should not start transactions.
-- Repositories may expose `WithTx(...)` when a service needs transaction-scoped operations.
+- Repositories may expose `WithTx(*gorm.DB)` when a service needs transaction-scoped operations.
 - If one business operation updates multiple modules, prefer an orchestration service over hidden cross-module writes.
 
 ## 7. Domain Rules
@@ -187,6 +188,8 @@ Rules:
 - Do not physically delete orders, payments, deliveries, or audit records.
 - Add indexes with the query pattern that justifies them.
 - Keep migrations reviewable and reversible where possible.
+- Use GORM models for application persistence, but keep database behavior explicit through indexes, constraints, migrations, and repository tests.
+- Do not use GORM `AutoMigrate` as the source of truth for schema changes. Schema changes must live in migration files.
 
 Database schema should support the domain, but the database is not the only place business rules live.
 

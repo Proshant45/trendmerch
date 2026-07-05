@@ -83,7 +83,6 @@ func TestMain(m *testing.M) {
 }
 
 func TestNew(t *testing.T) {
-	ResetForTest()
 	srv, err := New(testConfig)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -95,7 +94,6 @@ func TestNew(t *testing.T) {
 }
 
 func TestHealth(t *testing.T) {
-	ResetForTest()
 	srv, err := New(testConfig)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -118,7 +116,6 @@ func TestHealth(t *testing.T) {
 }
 
 func TestClose(t *testing.T) {
-	ResetForTest()
 	srv, err := New(testConfig)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

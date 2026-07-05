@@ -1,9 +1,10 @@
 package admin
 
-import "errors"
+import "trendmerch-api/internal/apperr"
 
+// Aliases to shared sentinel errors.
 var (
-	ErrUserNotFound  = errors.New("user not found")
-	ErrUserInactive  = errors.New("user is inactive")
-	ErrDuplicateUser = errors.New("user already exists")
+	ErrUserNotFound  = apperr.ErrNotFound
+	ErrUserInactive  = apperr.ErrInactive
+	ErrDuplicateUser = apperr.ErrDuplicateRecord
 )

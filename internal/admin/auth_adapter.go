@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"trendmerch-api/internal/auth"
@@ -19,9 +18,6 @@ func NewAuthUserStore(repo Repository) auth.UserStore {
 func (s *authUserStore) FindCredentialsByEmail(ctx context.Context, email string) (*auth.UserCredentials, error) {
 	user, err := s.repo.FindByEmail(ctx, email)
 	if err != nil {
-		if errors.Is(err, ErrUserNotFound) {
-			return nil, auth.ErrUserNotFound
-		}
 		return nil, err
 	}
 	return &auth.UserCredentials{
@@ -37,11 +33,5 @@ func (s *authUserStore) FindCredentialsByEmail(ctx context.Context, email string
 }
 
 func (s *authUserStore) MarkLogin(ctx context.Context, userID string, at time.Time) error {
-	if err := s.repo.MarkLogin(ctx, userID, at); err != nil {
-		if errors.Is(err, ErrUserNotFound) {
-			return auth.ErrUserNotFound
-		}
-		return err
-	}
-	return nil
+	return s.repo.MarkLogin(ctx, userID, at)
 }

@@ -23,13 +23,7 @@ type service struct {
 	db *gorm.DB
 }
 
-var dbInstance *service
-
 func New(cfg config.DatabaseConfig) (Service, error) {
-	if dbInstance != nil {
-		return dbInstance, nil
-	}
-
 	connStr := cfg.URL
 	if connStr == "" {
 		connStr = fmt.Sprintf(
@@ -59,12 +53,7 @@ func New(cfg config.DatabaseConfig) (Service, error) {
 	sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 	sqlDB.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
 
-	dbInstance = &service{db: db}
-	return dbInstance, nil
-}
-
-func ResetForTest() {
-	dbInstance = nil
+	return &service{db: db}, nil
 }
 
 func (s *service) Health() map[string]string {

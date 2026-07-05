@@ -3,12 +3,11 @@ package database
 import (
 	"context"
 	"fmt"
-	"log"
-	"os"
 	"strconv"
 	"time"
 
-	_ "github.com/joho/godotenv/autoload"
+	"trendmerch-api/internal/config"
+
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -26,47 +25,7 @@ type service struct {
 
 var dbInstance *service
 
-type Config struct {
-	Host            string
-	Port            int
-	Name            string
-	Username        string
-	Password        string
-	Schema          string
-	SSLMode         string
-	MaxOpenConns    int
-	MaxIdleConns    int
-	ConnMaxLifetime time.Duration
-	ConnMaxIdleTime time.Duration
-	URL             string
-}
-
-func ConfigFromEnv() Config {
-	return Config{
-		Host:            getEnv("TRENDMERCH_DB_HOST", "localhost"),
-		Port:            getEnvInt("TRENDMERCH_DB_PORT", 5432),
-		Name:            getEnv("TRENDMERCH_DB_DATABASE", "trendmerch"),
-		Username:        getEnv("TRENDMERCH_DB_USERNAME", "trendmerch"),
-		Password:        getEnv("TRENDMERCH_DB_PASSWORD", "password1234"),
-		Schema:          getEnv("TRENDMERCH_DB_SCHEMA", "public"),
-		SSLMode:         getEnv("TRENDMERCH_DB_SSLMODE", "disable"),
-		MaxOpenConns:    getEnvInt("DB_MAX_OPEN_CONNS", 25),
-		MaxIdleConns:    getEnvInt("DB_MAX_IDLE_CONNS", 10),
-		ConnMaxLifetime: getEnvDuration("DB_CONN_MAX_LIFETIME", time.Hour),
-		ConnMaxIdleTime: getEnvDuration("DB_CONN_MAX_IDLE_TIME", 30*time.Minute),
-		URL:             os.Getenv("DATABASE_URL"),
-	}
-}
-
-func New() Service {
-	srv, err := NewWithConfig(ConfigFromEnv())
-	if err != nil {
-		log.Fatal(err)
-	}
-	return srv
-}
-
-func NewWithConfig(cfg Config) (Service, error) {
+func New(cfg config.DatabaseConfig) (Service, error) {
 	if dbInstance != nil {
 		return dbInstance, nil
 	}
@@ -164,35 +123,4 @@ func (s *service) Close() error {
 
 func (s *service) DB() *gorm.DB {
 	return s.db
-}
-
-func getEnv(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
-}
-
-func getEnvInt(key string, fallback int) int {
-	value := os.Getenv(key)
-	if value == "" {
-		return fallback
-	}
-	parsed, err := strconv.Atoi(value)
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
-func getEnvDuration(key string, fallback time.Duration) time.Duration {
-	value := os.Getenv(key)
-	if value == "" {
-		return fallback
-	}
-	parsed, err := time.ParseDuration(value)
-	if err != nil {
-		return fallback
-	}
-	return parsed
 }

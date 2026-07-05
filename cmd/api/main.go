@@ -9,6 +9,9 @@ import (
 	"syscall"
 	"time"
 
+	"trendmerch-api/internal/auth"
+	"trendmerch-api/internal/config"
+	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/server"
 )
 
@@ -38,16 +41,37 @@ func gracefulShutdown(apiServer *http.Server, done chan bool) {
 }
 
 func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("load config: %v", err)
+	}
 
-	server := server.NewServer()
+	db, err := database.New(cfg.Database)
+	if err != nil {
+		log.Fatalf("connect database: %v", err)
+	}
+
+	jwtManager, err := auth.NewJWTManager(cfg.Auth.JWTSecret, cfg.Auth.JWTTTL)
+	if err != nil {
+		log.Fatalf("configure jwt: %v", err)
+	}
+
+	authRepo := auth.NewRepository(db.DB())
+	authSvc := auth.NewService(authRepo, jwtManager)
+	authHandler := auth.NewHandler(authSvc)
+
+	apiServer, err := server.New(cfg.Server, db, authHandler, jwtManager)
+	if err != nil {
+		log.Fatalf("configure server: %v", err)
+	}
 
 	// Create a done channel to signal when the shutdown is complete
 	done := make(chan bool, 1)
 
 	// Run graceful shutdown in a separate goroutine
-	go gracefulShutdown(server, done)
+	go gracefulShutdown(apiServer, done)
 
-	err := server.ListenAndServe()
+	err = apiServer.ListenAndServe()
 	if err != nil && err != http.ErrServerClosed {
 		panic(fmt.Sprintf("http server error: %s", err))
 	}

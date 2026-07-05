@@ -1,16 +1,13 @@
 package server
 
 import (
+	"errors"
 	"fmt"
-	"log"
 	"net/http"
-	"os"
-	"strconv"
 	"time"
 
-	_ "github.com/joho/godotenv/autoload"
-
 	"trendmerch-api/internal/auth"
+	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/database"
 )
 
@@ -22,47 +19,34 @@ type Server struct {
 	jwtManager  *auth.JWTManager
 }
 
-func NewServer() *http.Server {
-	port, _ := strconv.Atoi(os.Getenv("PORT"))
-	if port == 0 {
-		port = 8080
+func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
+	if cfg.Port <= 0 {
+		return nil, fmt.Errorf("server port must be positive: %d", cfg.Port)
+	}
+	if db == nil {
+		return nil, errors.New("database service is required")
+	}
+	if authHandler == nil {
+		return nil, errors.New("auth handler is required")
+	}
+	if jwtManager == nil {
+		return nil, errors.New("jwt manager is required")
 	}
 
-	db := database.New()
-
-	jwtTTL, err := time.ParseDuration(getEnv("JWT_TTL", "24h"))
-	if err != nil {
-		jwtTTL = 24 * time.Hour
-	}
-	jwtManager, err := auth.NewJWTManager(os.Getenv("JWT_SECRET"), jwtTTL)
-	if err != nil {
-		log.Fatalf("configure jwt: %v", err)
-	}
-	authRepo := auth.NewRepository(db.DB())
-	authSvc := auth.NewService(authRepo, jwtManager)
-
-	NewServer := &Server{
-		port:        port,
+	api := &Server{
+		port:        cfg.Port,
 		db:          db,
-		authHandler: auth.NewHandler(authSvc),
+		authHandler: authHandler,
 		jwtManager:  jwtManager,
 	}
 
-	// Declare Server config
 	server := &http.Server{
-		Addr:         fmt.Sprintf(":%d", NewServer.port),
-		Handler:      NewServer.RegisterRoutes(),
+		Addr:         fmt.Sprintf(":%d", api.port),
+		Handler:      api.RegisterRoutes(),
 		IdleTimeout:  time.Minute,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
 
-	return server
-}
-
-func getEnv(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
+	return server, nil
 }

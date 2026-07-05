@@ -10,9 +10,11 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"trendmerch-api/internal/config"
 )
 
-func mustStartPostgresContainer() (Config, func(context.Context, ...testcontainers.TerminateOption) error, error) {
+func mustStartPostgresContainer() (config.DatabaseConfig, func(context.Context, ...testcontainers.TerminateOption) error, error) {
 	var (
 		dbName = "database"
 		dbPwd  = "password"
@@ -31,25 +33,25 @@ func mustStartPostgresContainer() (Config, func(context.Context, ...testcontaine
 				WithStartupTimeout(30*time.Second)),
 	)
 	if err != nil {
-		return Config{}, nil, err
+		return config.DatabaseConfig{}, nil, err
 	}
 
 	dbHost, err := dbContainer.Host(context.Background())
 	if err != nil {
-		return Config{}, dbContainer.Terminate, err
+		return config.DatabaseConfig{}, dbContainer.Terminate, err
 	}
 
 	dbPort, err := dbContainer.MappedPort(context.Background(), "5432/tcp")
 	if err != nil {
-		return Config{}, dbContainer.Terminate, err
+		return config.DatabaseConfig{}, dbContainer.Terminate, err
 	}
 
 	port, err := strconv.Atoi(dbPort.Port())
 	if err != nil {
-		return Config{}, dbContainer.Terminate, err
+		return config.DatabaseConfig{}, dbContainer.Terminate, err
 	}
 
-	return Config{
+	return config.DatabaseConfig{
 		Host:            dbHost,
 		Port:            port,
 		Name:            dbName,
@@ -64,7 +66,7 @@ func mustStartPostgresContainer() (Config, func(context.Context, ...testcontaine
 	}, dbContainer.Terminate, nil
 }
 
-var testConfig Config
+var testConfig config.DatabaseConfig
 
 func TestMain(m *testing.M) {
 	cfg, teardown, err := mustStartPostgresContainer()
@@ -82,21 +84,21 @@ func TestMain(m *testing.M) {
 
 func TestNew(t *testing.T) {
 	ResetForTest()
-	srv, err := NewWithConfig(testConfig)
+	srv, err := New(testConfig)
 	if err != nil {
-		t.Fatalf("NewWithConfig() error = %v", err)
+		t.Fatalf("New() error = %v", err)
 	}
 	if srv == nil {
-		t.Fatal("NewWithConfig() returned nil")
+		t.Fatal("New() returned nil")
 	}
 	_ = srv.Close()
 }
 
 func TestHealth(t *testing.T) {
 	ResetForTest()
-	srv, err := NewWithConfig(testConfig)
+	srv, err := New(testConfig)
 	if err != nil {
-		t.Fatalf("NewWithConfig() error = %v", err)
+		t.Fatalf("New() error = %v", err)
 	}
 	defer srv.Close()
 
@@ -117,9 +119,9 @@ func TestHealth(t *testing.T) {
 
 func TestClose(t *testing.T) {
 	ResetForTest()
-	srv, err := NewWithConfig(testConfig)
+	srv, err := New(testConfig)
 	if err != nil {
-		t.Fatalf("NewWithConfig() error = %v", err)
+		t.Fatalf("New() error = %v", err)
 	}
 
 	if srv.Close() != nil {

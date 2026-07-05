@@ -13,7 +13,8 @@ import (
 )
 
 type Server struct {
-	port int
+	port         int
+	corsOrigins  []string
 
 	db           database.Service
 	authHandler  *auth.Handler
@@ -40,6 +41,7 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 
 	api := &Server{
 		port:         cfg.Port,
+		corsOrigins:  cfg.CORSAllowedOrigins,
 		db:           db,
 		authHandler:  authHandler,
 		adminHandler: adminHandler,

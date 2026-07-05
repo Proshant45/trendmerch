@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"trendmerch-api/internal/auth"
 )
@@ -12,21 +13,26 @@ import (
 func (s *Server) RegisterRoutes() http.Handler {
 	r := gin.Default()
 
+	r.Use(requestID())
+
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:5173"}, // Add your frontend URL
+		AllowOrigins:     s.corsOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
-		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type"},
-		AllowCredentials: true, // Enable cookies/auth
+		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type", "X-Request-ID"},
+		ExposeHeaders:    []string{"X-Request-ID"},
+		AllowCredentials: true,
 	}))
 
 	r.GET("/", s.HelloWorldHandler)
 
 	r.GET("/health", s.healthHandler)
 
-	authRoutes := r.Group("/auth")
+	v1 := r.Group("/v1")
+
+	authRoutes := v1.Group("/auth")
 	authRoutes.POST("/login", s.authHandler.Login)
 
-	adminRoutes := r.Group("/admin", s.authMiddleware())
+	adminRoutes := v1.Group("/admin", s.authMiddleware())
 	adminRoutes.GET("/me", s.adminHandler.Me)
 
 	return r
@@ -49,4 +55,16 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 
 func (s *Server) jwtAuthMiddleware() gin.HandlerFunc {
 	return auth.Middleware(s.jwtManager)
+}
+
+func requestID() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.GetHeader("X-Request-ID")
+		if id == "" {
+			id = uuid.New().String()
+		}
+		c.Set("request_id", id)
+		c.Header("X-Request-ID", id)
+		c.Next()
+	}
 }

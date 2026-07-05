@@ -51,6 +51,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
+	defer db.Close()
 
 	jwtManager, err := auth.NewJWTManager(cfg.Auth.JWTSecret, cfg.Auth.JWTTTL)
 	if err != nil {

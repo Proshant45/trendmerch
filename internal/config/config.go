@@ -18,7 +18,8 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Port int
+	Port               int
+	CORSAllowedOrigins []string
 }
 
 type AuthConfig struct {
@@ -77,7 +78,12 @@ func loadServerConfig() (ServerConfig, error) {
 		return ServerConfig{}, err
 	}
 
-	return ServerConfig{Port: port}, nil
+	corsOrigins := getEnvSlice("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173"})
+
+	return ServerConfig{
+		Port:               port,
+		CORSAllowedOrigins: corsOrigins,
+	}, nil
 }
 
 func loadAuthConfig() (AuthConfig, error) {
@@ -165,6 +171,23 @@ func getEnvInt(key string, fallback int) (int, error) {
 		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
 	}
 	return parsed, nil
+}
+
+func getEnvSlice(key string, fallback []string) []string {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	var result []string
+	for _, s := range strings.Split(value, ",") {
+		if trimmed := strings.TrimSpace(s); trimmed != "" {
+			result = append(result, trimmed)
+		}
+	}
+	if len(result) == 0 {
+		return fallback
+	}
+	return result
 }
 
 func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {

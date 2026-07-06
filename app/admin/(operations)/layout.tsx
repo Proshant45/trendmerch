@@ -36,16 +36,19 @@ const navSections: AdminNavSection[] = [
     title: "Catalog",
     items: [
       {
+        href: "/admin/categories",
+        label: "Categories",
+        iconName: "categories",
+      },
+      {
         href: "/admin/products",
         label: "Products",
         iconName: "products",
-        disabled: true,
       },
       {
         href: "/admin/variants",
         label: "Variants",
         iconName: "variants",
-        disabled: true,
       },
       {
         href: "/admin/drops",

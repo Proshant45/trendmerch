@@ -1,0 +1,447 @@
+"use client"
+
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { Loader2Icon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "lucide-react"
+import { useState, useTransition } from "react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  createCategoryAction,
+  deleteCategoryAction,
+  updateCategoryAction,
+} from "@/features/catalog/actions/catalog-actions"
+import {
+  initialCatalogFormState,
+  type CatalogFormState,
+} from "@/features/catalog/catalog-form-state"
+import {
+  CATEGORY_STATUSES,
+  categoryStatusLabels,
+  type Category,
+} from "@/lib/domain/catalog"
+
+type CategoryManagerProps = {
+  categories: Category[]
+}
+
+const selectClassName =
+  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+
+export function CategoryManager({ categories }: CategoryManagerProps) {
+  const [isCreateOpen, setIsCreateOpen] = useState(false)
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null)
+
+  const [isPending, startTransition] = useTransition()
+  const [formState, setFormState] = useState<CatalogFormState>(initialCatalogFormState)
+
+  const [slug, setSlug] = useState("")
+  const [isSlugManuallyEdited, setIsSlugManuallyEdited] = useState(false)
+
+  const handleCreateOpen = () => {
+    setFormState(initialCatalogFormState)
+    setSlug("")
+    setIsSlugManuallyEdited(false)
+    setIsCreateOpen(true)
+  }
+
+  const handleEditOpen = (cat: Category) => {
+    setFormState(initialCatalogFormState)
+    setEditingCategory(cat)
+  }
+
+  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isSlugManuallyEdited) {
+      const generated = e.target.value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+      setSlug(generated)
+    }
+  }
+
+  const handleCreateSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const formData = new FormData(e.currentTarget)
+
+    startTransition(async () => {
+      const result = await createCategoryAction(initialCatalogFormState, formData)
+      if (result.ok) {
+        toast.success("Category created successfully!")
+        setIsCreateOpen(false)
+        setFormState(initialCatalogFormState)
+      } else {
+        setFormState(result)
+        toast.error(result.message || "Failed to create category.")
+      }
+    })
+  }
+
+  const handleEditSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!editingCategory) return
+    const formData = new FormData(e.currentTarget)
+
+    startTransition(async () => {
+      const result = await updateCategoryAction(editingCategory.id, initialCatalogFormState, formData)
+      if (result.ok) {
+        toast.success("Category updated successfully!")
+        setEditingCategory(null)
+        setFormState(initialCatalogFormState)
+      } else {
+        setFormState(result)
+        toast.error(result.message || "Failed to update category.")
+      }
+    })
+  }
+
+  const handleDelete = (categoryId: string) => {
+    if (
+      !confirm(
+        "Are you sure you want to delete this category? Products in this category will not be physically deleted but active relationships might be affected."
+      )
+    ) {
+      return
+    }
+
+    startTransition(async () => {
+      try {
+        await deleteCategoryAction(categoryId)
+        toast.success("Category deleted successfully!")
+      } catch (error) {
+        console.error("Delete category error:", error)
+        toast.error("Failed to delete category.")
+      }
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-lg font-semibold tracking-tight">Product Categories</h3>
+        <Button size="sm" onClick={handleCreateOpen}>
+          <PlusIcon className="size-3.5" />
+          Add Category
+        </Button>
+      </div>
+
+      <div className="overflow-hidden rounded-md border bg-background">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Slug</TableHead>
+              <TableHead>Category Name</TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead>Sort Order</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {categories.map((c) => (
+              <TableRow key={c.id}>
+                <TableCell className="font-mono text-xs">{c.slug}</TableCell>
+                <TableCell className="font-medium text-sm">{c.name}</TableCell>
+                <TableCell className="text-sm max-w-xs truncate" title={c.description}>
+                  {c.description || <span className="text-muted-foreground italic">No description</span>}
+                </TableCell>
+                <TableCell className="text-sm font-medium">{c.sort_order}</TableCell>
+                <TableCell>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border ${
+                      c.status === "active"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-zinc-50 text-zinc-600 border-zinc-200"
+                    }`}
+                  >
+                    {categoryStatusLabels[c.status]}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => handleEditOpen(c)}
+                      title="Edit category"
+                    >
+                      <PencilIcon className="size-3" />
+                      <span className="sr-only">Edit</span>
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="icon-xs"
+                      onClick={() => handleDelete(c.id)}
+                      title="Delete category"
+                    >
+                      <TrashIcon className="size-3" />
+                      <span className="sr-only">Delete</span>
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+
+            {categories.length === 0 && (
+              <TableRow>
+                <TableCell
+                  colSpan={6}
+                  className="h-24 text-center text-muted-foreground text-sm"
+                >
+                  No categories defined yet.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* CREATE CATEGORY DIALOG */}
+      <DialogPrimitive.Root open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/20 backdrop-blur-xs transition-opacity duration-150" />
+          <DialogPrimitive.Popup className="fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border bg-background shadow-xl outline-none transition duration-150">
+            <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
+              <DialogPrimitive.Title className="text-base font-semibold">
+                Add Category
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Close render={<Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1" />}>
+                <XIcon aria-hidden />
+                <span className="sr-only">Close</span>
+              </DialogPrimitive.Close>
+            </div>
+
+            <form onSubmit={handleCreateSubmit} className="p-5">
+              <FieldGroup className="gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field data-invalid={Boolean(formState.fieldErrors?.name)}>
+                    <FieldLabel htmlFor="cat-name">Category Name</FieldLabel>
+                    <Input
+                      id="cat-name"
+                      name="name"
+                      onChange={handleNameChange}
+                      placeholder="e.g. Graphic Tees"
+                      disabled={isPending}
+                      required
+                    />
+                    <FieldError
+                      errors={formState.fieldErrors?.name?.map((message) => ({ message }))}
+                    />
+                  </Field>
+
+                  <Field data-invalid={Boolean(formState.fieldErrors?.slug)}>
+                    <FieldLabel htmlFor="cat-slug">Slug</FieldLabel>
+                    <Input
+                      id="cat-slug"
+                      name="slug"
+                      value={slug}
+                      onChange={(e) => {
+                        setSlug(e.target.value)
+                        setIsSlugManuallyEdited(true)
+                      }}
+                      placeholder="e.g. graphic-tees"
+                      disabled={isPending}
+                      required
+                    />
+                    <FieldError
+                      errors={formState.fieldErrors?.slug?.map((message) => ({ message }))}
+                    />
+                  </Field>
+                </div>
+
+                <Field data-invalid={Boolean(formState.fieldErrors?.sort_order)}>
+                  <FieldLabel htmlFor="cat-sort">Sort Order</FieldLabel>
+                  <Input
+                    id="cat-sort"
+                    name="sort_order"
+                    type="number"
+                    min="0"
+                    step="1"
+                    defaultValue={0}
+                    disabled={isPending}
+                    required
+                  />
+                  <FieldError
+                    errors={formState.fieldErrors?.sort_order?.map((message) => ({ message }))}
+                  />
+                </Field>
+
+                <Field data-invalid={Boolean(formState.fieldErrors?.description)}>
+                  <FieldLabel htmlFor="cat-desc">Description (Optional)</FieldLabel>
+                  <Textarea
+                    id="cat-desc"
+                    name="description"
+                    placeholder="Short description of products in this category..."
+                    disabled={isPending}
+                    rows={3}
+                  />
+                  <FieldError
+                    errors={formState.fieldErrors?.description?.map((message) => ({ message }))}
+                  />
+                </Field>
+              </FieldGroup>
+
+              {formState.message && (
+                <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  {formState.message}
+                </p>
+              )}
+
+              <div className="mt-5 flex justify-end gap-3">
+                <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isPending}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isPending}>
+                  {isPending && <Loader2Icon className="animate-spin" />}
+                  Create Category
+                </Button>
+              </div>
+            </form>
+          </DialogPrimitive.Popup>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+
+      {/* EDIT CATEGORY DIALOG */}
+      <DialogPrimitive.Root open={Boolean(editingCategory)} onOpenChange={(open) => {
+        if (!open) setEditingCategory(null)
+      }}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/20 backdrop-blur-xs transition-opacity duration-150" />
+          <DialogPrimitive.Popup className="fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border bg-background shadow-xl outline-none transition duration-150">
+            <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
+              <DialogPrimitive.Title className="text-base font-semibold">
+                Edit Category: {editingCategory?.name}
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Close render={<Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1" />}>
+                <XIcon aria-hidden />
+                <span className="sr-only">Close</span>
+              </DialogPrimitive.Close>
+            </div>
+
+            {editingCategory && (
+              <form onSubmit={handleEditSubmit} className="p-5">
+                <FieldGroup className="gap-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field data-invalid={Boolean(formState.fieldErrors?.name)}>
+                      <FieldLabel htmlFor="edit-cat-name">Category Name</FieldLabel>
+                      <Input
+                        id="edit-cat-name"
+                        name="name"
+                        defaultValue={editingCategory.name}
+                        disabled={isPending}
+                        required
+                      />
+                      <FieldError
+                        errors={formState.fieldErrors?.name?.map((message) => ({ message }))}
+                      />
+                    </Field>
+
+                    <Field data-invalid={Boolean(formState.fieldErrors?.slug)}>
+                      <FieldLabel htmlFor="edit-cat-slug">Slug</FieldLabel>
+                      <Input
+                        id="edit-cat-slug"
+                        name="slug"
+                        defaultValue={editingCategory.slug}
+                        disabled={isPending}
+                        required
+                      />
+                      <FieldError
+                        errors={formState.fieldErrors?.slug?.map((message) => ({ message }))}
+                      />
+                    </Field>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field data-invalid={Boolean(formState.fieldErrors?.sort_order)}>
+                      <FieldLabel htmlFor="edit-cat-sort">Sort Order</FieldLabel>
+                      <Input
+                        id="edit-cat-sort"
+                        name="sort_order"
+                        type="number"
+                        min="0"
+                        step="1"
+                        defaultValue={editingCategory.sort_order}
+                        disabled={isPending}
+                        required
+                      />
+                      <FieldError
+                        errors={formState.fieldErrors?.sort_order?.map((message) => ({ message }))}
+                      />
+                    </Field>
+
+                    <Field data-invalid={Boolean(formState.fieldErrors?.status)}>
+                      <FieldLabel htmlFor="edit-cat-status">Status</FieldLabel>
+                      <select
+                        id="edit-cat-status"
+                        name="status"
+                        defaultValue={editingCategory.status}
+                        className={selectClassName}
+                        disabled={isPending}
+                        required
+                      >
+                        {CATEGORY_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {categoryStatusLabels[status]}
+                          </option>
+                        ))}
+                      </select>
+                      <FieldError
+                        errors={formState.fieldErrors?.status?.map((message) => ({ message }))}
+                      />
+                    </Field>
+                  </div>
+
+                  <Field data-invalid={Boolean(formState.fieldErrors?.description)}>
+                    <FieldLabel htmlFor="edit-cat-desc">Description (Optional)</FieldLabel>
+                    <Textarea
+                      id="edit-cat-desc"
+                      name="description"
+                      defaultValue={editingCategory.description ?? ""}
+                      disabled={isPending}
+                      rows={3}
+                    />
+                    <FieldError
+                      errors={formState.fieldErrors?.description?.map((message) => ({ message }))}
+                    />
+                  </Field>
+                </FieldGroup>
+
+                {formState.message && (
+                  <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    {formState.message}
+                  </p>
+                )}
+
+                <div className="mt-5 flex justify-end gap-3">
+                  <Button type="button" variant="outline" onClick={() => setEditingCategory(null)} disabled={isPending}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={isPending}>
+                    {isPending && <Loader2Icon className="animate-spin" />}
+                    Save Changes
+                  </Button>
+                </div>
+              </form>
+            )}
+          </DialogPrimitive.Popup>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+    </div>
+  )
+}

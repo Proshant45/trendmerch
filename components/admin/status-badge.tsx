@@ -1,5 +1,11 @@
 import { Badge } from "@/components/ui/badge"
 import {
+  type CategoryStatus,
+  categoryStatusLabels,
+  type ProductStatus,
+  productStatusLabels,
+} from "@/lib/domain/catalog"
+import {
   staffRoleLabels,
   type StaffRole,
   type UserStatus,
@@ -45,6 +51,30 @@ export function StaffRoleBadge({ role }: { role: StaffRole }) {
     <StatusBadge
       label={staffRoleLabels[role]}
       tone={role === "admin" ? "blue" : "amber"}
+    />
+  )
+}
+
+export function CategoryStatusBadge({ status }: { status: CategoryStatus }) {
+  return (
+    <StatusBadge
+      label={categoryStatusLabels[status]}
+      tone={status === "active" ? "green" : "gray"}
+    />
+  )
+}
+
+export function ProductStatusBadge({ status }: { status: ProductStatus }) {
+  const toneMap: Record<ProductStatus, BadgeTone> = {
+    draft: "gray",
+    active: "green",
+    paused: "amber",
+    archived: "red",
+  }
+  return (
+    <StatusBadge
+      label={productStatusLabels[status]}
+      tone={toneMap[status]}
     />
   )
 }

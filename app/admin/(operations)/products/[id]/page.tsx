@@ -1,0 +1,86 @@
+import { ChevronLeftIcon } from "lucide-react"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+
+import { PageHeader } from "@/components/admin/page-header"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { updateProductAction } from "@/features/catalog/actions/catalog-actions"
+import { DeleteProductButton } from "@/features/catalog/components/delete-product-button"
+import { ProductForm } from "@/features/catalog/components/product-form"
+import { VariantManager } from "@/features/catalog/components/variant-manager"
+import { getProduct, listCategories } from "@/lib/api/catalog"
+import { requireAdminToken } from "@/lib/auth/session"
+
+type ProductDetailPageProps = {
+  params: Promise<{ id: string }>
+}
+
+export default async function ProductDetailPage({
+  params,
+}: ProductDetailPageProps) {
+  const { id } = await params
+  const token = await requireAdminToken()
+
+  // Fetch product detail and categories
+  const [product, categories] = await Promise.all([
+    getProduct(token, id).catch(() => null),
+    listCategories(token).catch(() => []),
+  ])
+
+  if (!product) {
+    notFound()
+  }
+
+  const updateAction = updateProductAction.bind(null, id)
+
+  return (
+    <>
+      <PageHeader
+        title={product.name}
+        description="Manage the product configurations, basic attributes, and variants."
+        actions={
+          <div className="flex items-center gap-3">
+            <Button variant="outline" render={<Link href="/admin/products" />}>
+              <ChevronLeftIcon aria-hidden />
+              Back
+            </Button>
+            <DeleteProductButton productId={product.id} />
+          </div>
+        }
+      />
+
+      <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-3">
+        {/* Variant Management Section (takes 2 cols on lg) */}
+        <div className="lg:col-span-2 space-y-6">
+          <Card className="rounded-md">
+            <CardContent className="pt-6">
+              <VariantManager
+                productId={product.id}
+                variants={product.variants ?? []}
+                basePrice={product.base_price}
+              />
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Product Details Section (takes 1 col on lg) */}
+        <div>
+          <Card className="rounded-md">
+            <CardHeader className="border-b pb-4">
+              <CardTitle className="text-base font-semibold">Product Details</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-6">
+              <ProductForm
+                action={updateAction}
+                categories={categories}
+                product={product}
+                mode="edit"
+              />
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </>
+  )
+}

@@ -11,6 +11,7 @@ import {
   PackageIcon,
   PackagePlusIcon,
   ShirtIcon,
+  TagsIcon,
   TruckIcon,
   UsersIcon,
   WalletCardsIcon,
@@ -24,6 +25,7 @@ export type AdminNavItem = {
   label: string
   iconName:
     | "bulkRequests"
+    | "categories"
     | "customRequests"
     | "dashboard"
     | "deliveries"
@@ -44,6 +46,7 @@ export type AdminNavSection = {
 
 const iconMap: Record<AdminNavItem["iconName"], LucideIcon> = {
   bulkRequests: BoxesIcon,
+  categories: TagsIcon,
   customRequests: PackagePlusIcon,
   dashboard: LayoutDashboardIcon,
   deliveries: TruckIcon,

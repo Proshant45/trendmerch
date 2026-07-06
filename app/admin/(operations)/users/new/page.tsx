@@ -3,14 +3,7 @@ import Link from "next/link"
 import { AccessDenied } from "@/components/admin/access-denied"
 import { PageHeader } from "@/components/admin/page-header"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { createUserAction } from "@/features/users/actions/user-actions"
-import { UserForm } from "@/features/users/components/user-form"
+import { CreateUserPanel } from "@/features/users/components/user-form-panels"
 import { requireAdminUser } from "@/lib/auth/session"
 
 export default async function NewAdminUserPage() {
@@ -32,14 +25,7 @@ export default async function NewAdminUserPage() {
         }
       />
       <div className="p-4 sm:p-6">
-        <Card className="max-w-2xl rounded-md">
-          <CardHeader>
-            <CardTitle>Staff account</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <UserForm action={createUserAction} mode="create" />
-          </CardContent>
-        </Card>
+        <CreateUserPanel />
       </div>
     </>
   )

@@ -2,47 +2,146 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutDashboardIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import {
+  BoxesIcon,
+  ClipboardListIcon,
+  FactoryIcon,
+  Layers3Icon,
+  LayoutDashboardIcon,
+  PackageIcon,
+  PackagePlusIcon,
+  ShirtIcon,
+  TruckIcon,
+  UsersIcon,
+  WalletCardsIcon,
+  type LucideIcon,
+} from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
 export type AdminNavItem = {
   href: string
   label: string
-  iconName: "dashboard" | "users"
+  iconName:
+    | "bulkRequests"
+    | "customRequests"
+    | "dashboard"
+    | "deliveries"
+    | "drops"
+    | "orders"
+    | "payments"
+    | "production"
+    | "products"
+    | "users"
+    | "variants"
+  disabled?: boolean
+}
+
+export type AdminNavSection = {
+  title: string
+  items: AdminNavItem[]
 }
 
 const iconMap: Record<AdminNavItem["iconName"], LucideIcon> = {
+  bulkRequests: BoxesIcon,
+  customRequests: PackagePlusIcon,
   dashboard: LayoutDashboardIcon,
+  deliveries: TruckIcon,
+  drops: Layers3Icon,
+  orders: ClipboardListIcon,
+  payments: WalletCardsIcon,
+  production: FactoryIcon,
+  products: ShirtIcon,
   users: UsersIcon,
+  variants: PackageIcon,
 }
 
-export function AdminNav({ items }: { items: AdminNavItem[] }) {
+export function AdminNav({
+  collapsed = false,
+  onNavigate,
+  sections,
+}: {
+  collapsed?: boolean
+  onNavigate?: () => void
+  sections: AdminNavSection[]
+}) {
   const pathname = usePathname()
 
   return (
-    <nav className="grid gap-1">
-      {items.map((item) => {
-        const Icon = iconMap[item.iconName]
-        const active =
-          pathname === item.href ||
-          (item.href !== "/admin" && pathname.startsWith(item.href))
-
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
+    <nav className="grid gap-4" aria-label="Admin navigation">
+      {sections.map((section) => (
+        <div key={section.title} className="grid gap-1">
+          <p
             className={cn(
-              "flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              active && "bg-muted text-foreground"
+              "px-3 text-[0.68rem] font-semibold uppercase text-muted-foreground",
+              collapsed && "sr-only"
             )}
           >
-            {Icon && <Icon className="size-4" aria-hidden />}
-            {item.label}
-          </Link>
-        )
-      })}
+            {section.title}
+          </p>
+          <div className="grid gap-1">
+            {section.items.map((item) => {
+              const Icon = iconMap[item.iconName]
+              const active =
+                pathname === item.href ||
+                (item.href !== "/admin" && pathname.startsWith(item.href))
+              const className = cn(
+                "group relative flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors",
+                "hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
+                collapsed && "justify-center px-0",
+                active &&
+                  "bg-foreground text-background hover:bg-foreground hover:text-background",
+                item.disabled &&
+                  "pointer-events-none text-muted-foreground/45 hover:bg-transparent hover:text-muted-foreground/45"
+              )
+
+              const children = (
+                <>
+                  <Icon className="size-4 shrink-0" aria-hidden />
+                  <span className={cn("truncate", collapsed && "sr-only")}>
+                    {item.label}
+                  </span>
+                  {active && (
+                    <span
+                      className={cn(
+                        "absolute inset-y-2 left-0 w-0.5 rounded-r bg-orange-500",
+                        collapsed && "left-1"
+                      )}
+                      aria-hidden
+                    />
+                  )}
+                </>
+              )
+
+              if (item.disabled) {
+                return (
+                  <span
+                    key={item.href}
+                    aria-disabled="true"
+                    className={className}
+                    title={item.label}
+                  >
+                    {children}
+                  </span>
+                )
+              }
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={className}
+                  title={item.label}
+                  onClick={onNavigate}
+                >
+                  {children}
+                </Link>
+              )
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
   )
 }
-

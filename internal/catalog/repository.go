@@ -36,6 +36,14 @@ type Repository interface {
 	ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error)
 	UpdateVariant(ctx context.Context, v *ProductVariant) error
 	DeleteVariant(ctx context.Context, id string) error
+
+	// Product Images
+	CreateProductImage(ctx context.Context, image *ProductImage) error
+	FindProductImageByID(ctx context.Context, id string) (*ProductImage, error)
+	ListProductImagesByProduct(ctx context.Context, productID string) ([]ProductImage, error)
+	UpdateProductImage(ctx context.Context, image *ProductImage) error
+	DeleteProductImage(ctx context.Context, id string) error
+	UnsetPrimaryProductImages(ctx context.Context, productID string, exceptImageID string) error
 }
 
 type SQLRepository struct {
@@ -146,7 +154,7 @@ func (r *SQLRepository) CreateProduct(ctx context.Context, p *Product) error {
 
 func (r *SQLRepository) FindProductByID(ctx context.Context, id string) (*Product, error) {
 	var p Product
-	if err := r.db.WithContext(ctx).Preload("Variants").Where("id = ? AND status != ?", id, ProductStatusArchived).First(&p).Error; err != nil {
+	if err := preloadProductRelations(r.db.WithContext(ctx)).Where("id = ? AND status != ?", id, ProductStatusArchived).First(&p).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProductNotFound
 		}
@@ -157,7 +165,7 @@ func (r *SQLRepository) FindProductByID(ctx context.Context, id string) (*Produc
 
 func (r *SQLRepository) FindProductBySlug(ctx context.Context, slug string) (*Product, error) {
 	var p Product
-	if err := r.db.WithContext(ctx).Preload("Variants").Where("slug = ? AND status != ?", strings.ToLower(strings.TrimSpace(slug)), ProductStatusArchived).First(&p).Error; err != nil {
+	if err := preloadProductRelations(r.db.WithContext(ctx)).Where("slug = ? AND status != ?", strings.ToLower(strings.TrimSpace(slug)), ProductStatusArchived).First(&p).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProductNotFound
 		}
@@ -168,7 +176,7 @@ func (r *SQLRepository) FindProductBySlug(ctx context.Context, slug string) (*Pr
 
 func (r *SQLRepository) ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error) {
 	var products []Product
-	query := r.db.WithContext(ctx).Preload("Variants").Where("status != ?", ProductStatusArchived)
+	query := preloadProductRelations(r.db.WithContext(ctx)).Where("status != ?", ProductStatusArchived)
 
 	if filter.CategoryID != "" {
 		query = query.Where("category_id = ?", filter.CategoryID)
@@ -255,6 +263,77 @@ func (r *SQLRepository) DeleteVariant(ctx context.Context, id string) error {
 		return ErrVariantNotFound
 	}
 	return nil
+}
+
+// --- Product Images ---
+
+func (r *SQLRepository) CreateProductImage(ctx context.Context, image *ProductImage) error {
+	if err := r.db.WithContext(ctx).Create(image).Error; err != nil {
+		if isUniqueViolation(err) {
+			return ErrDuplicateImageObject
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) FindProductImageByID(ctx context.Context, id string) (*ProductImage, error) {
+	var image ProductImage
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&image).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProductImageNotFound
+		}
+		return nil, err
+	}
+	return &image, nil
+}
+
+func (r *SQLRepository) ListProductImagesByProduct(ctx context.Context, productID string) ([]ProductImage, error) {
+	var images []ProductImage
+	if err := r.db.WithContext(ctx).Where("product_id = ?", productID).Order("sort_order asc, created_at asc").Find(&images).Error; err != nil {
+		return nil, err
+	}
+	return images, nil
+}
+
+func (r *SQLRepository) UpdateProductImage(ctx context.Context, image *ProductImage) error {
+	if err := r.db.WithContext(ctx).Save(image).Error; err != nil {
+		if isUniqueViolation(err) {
+			return ErrDuplicateImageObject
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) DeleteProductImage(ctx context.Context, id string) error {
+	result := r.db.WithContext(ctx).Delete(&ProductImage{}, "id = ?", id)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrProductImageNotFound
+	}
+	return nil
+}
+
+func (r *SQLRepository) UnsetPrimaryProductImages(ctx context.Context, productID string, exceptImageID string) error {
+	query := r.db.WithContext(ctx).Model(&ProductImage{}).Where("product_id = ? AND is_primary = true", productID)
+	if exceptImageID != "" {
+		query = query.Where("id != ?", exceptImageID)
+	}
+	return query.Updates(map[string]any{
+		"is_primary": false,
+		"updated_at": gorm.Expr("now()"),
+	}).Error
+}
+
+func preloadProductRelations(db *gorm.DB) *gorm.DB {
+	return db.
+		Preload("Variants").
+		Preload("Images", func(tx *gorm.DB) *gorm.DB {
+			return tx.Order("sort_order asc, created_at asc")
+		})
 }
 
 func isUniqueViolation(err error) bool {

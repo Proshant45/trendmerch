@@ -18,7 +18,7 @@ The first catalog slice will be admin management-first, with read-only public en
 
 Public storefront product detail will be fetched by slug. Admin and internal catalog operations will use UUIDs. This keeps storefront URLs stable and readable while preserving precise internal updates even if a slug changes.
 
-Product images will be stored as plain URLs in the first catalog slice. Backend-managed upload, object storage, resizing, and media processing are deferred until there is a dedicated need for them.
+Product images were originally planned as plain URLs in the first catalog slice. This image storage decision is superseded by [ADR 0003](0003-product-images-use-r2-direct-upload.md).
 
 Products will use explicit statuses: `draft`, `active`, `paused`, and `archived`. Product variants will have a separate `active` flag so one size/color/type combination can be hidden while the parent product remains available.
 

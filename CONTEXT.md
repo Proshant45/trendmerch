@@ -30,6 +30,10 @@ _Avoid_: Safety score, moderation status
 The public sellable item shown to customers.
 _Avoid_: Item, listing
 
+**Product Image**:
+A customer-facing visual representation of a product used in catalog browsing, product detail, and merchandising.
+_Avoid_: File upload, asset blob
+
 **Product Status**:
 The publication state of a product: draft, active, paused, or archived.
 _Avoid_: Active flag, visibility flag

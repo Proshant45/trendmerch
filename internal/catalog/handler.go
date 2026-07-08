@@ -259,16 +259,117 @@ func (h *Handler) DeleteVariant(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// --- Product Images ---
+
+func (h *Handler) CreateImageUploadURL(c *gin.Context) {
+	productID := c.Param("id")
+	if productID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing product id"})
+		return
+	}
+
+	var req CreateImageUploadURLRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	resp, err := h.svc.CreateImageUploadURL(c.Request.Context(), productID, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) CreateProductImage(c *gin.Context) {
+	productID := c.Param("id")
+	if productID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing product id"})
+		return
+	}
+
+	var req CreateProductImageRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	resp, err := h.svc.CreateProductImage(c.Request.Context(), productID, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) ListProductImages(c *gin.Context) {
+	productID := c.Param("id")
+	if productID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing product id"})
+		return
+	}
+
+	resp, err := h.svc.ListProductImages(c.Request.Context(), productID)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) UpdateProductImage(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing image id"})
+		return
+	}
+
+	var req UpdateProductImageRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	resp, err := h.svc.UpdateProductImage(c.Request.Context(), id, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) DeleteProductImage(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing image id"})
+		return
+	}
+
+	if err := h.svc.DeleteProductImage(c.Request.Context(), id); err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
 // --- Error Helper ---
 
 func (h *Handler) writeError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrCategoryNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, ErrVariantNotFound):
+	case errors.Is(err, ErrCategoryNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, ErrVariantNotFound), errors.Is(err, ErrProductImageNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrDuplicateSlug), errors.Is(err, ErrDuplicateVariant):
+	case errors.Is(err, ErrDuplicateSlug), errors.Is(err, ErrDuplicateVariant), errors.Is(err, ErrDuplicateImageObject):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType):
+	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrImageStorageNotConfigured):
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}

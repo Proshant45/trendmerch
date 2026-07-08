@@ -15,6 +15,7 @@ type Config struct {
 	Server   ServerConfig
 	Auth     AuthConfig
 	Database DatabaseConfig
+	Storage  StorageConfig
 }
 
 type ServerConfig struct {
@@ -42,6 +43,25 @@ type DatabaseConfig struct {
 	URL             string
 }
 
+type StorageConfig struct {
+	R2AccountID       string
+	R2EndpointURL     string
+	R2AccessKeyID     string
+	R2SecretAccessKey string
+	R2Bucket          string
+	R2PublicBaseURL   string
+	R2Region          string
+	R2PresignTTL      time.Duration
+}
+
+func (c StorageConfig) Configured() bool {
+	return strings.TrimSpace(c.R2EndpointURL) != "" &&
+		strings.TrimSpace(c.R2AccessKeyID) != "" &&
+		strings.TrimSpace(c.R2SecretAccessKey) != "" &&
+		strings.TrimSpace(c.R2Bucket) != "" &&
+		strings.TrimSpace(c.R2PublicBaseURL) != ""
+}
+
 func Load() (Config, error) {
 	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Config{}, fmt.Errorf("load .env: %w", err)
@@ -65,10 +85,16 @@ func loadFromEnv() (Config, error) {
 		return Config{}, err
 	}
 
+	storage, err := loadStorageConfig()
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
 		Server:   server,
 		Auth:     auth,
 		Database: database,
+		Storage:  storage,
 	}, nil
 }
 
@@ -142,6 +168,30 @@ func loadDatabaseConfig() (DatabaseConfig, error) {
 		ConnMaxLifetime: connMaxLifetime,
 		ConnMaxIdleTime: connMaxIdleTime,
 		URL:             os.Getenv("DATABASE_URL"),
+	}, nil
+}
+
+func loadStorageConfig() (StorageConfig, error) {
+	presignTTL, err := getEnvDuration("R2_PRESIGN_TTL", 15*time.Minute)
+	if err != nil {
+		return StorageConfig{}, err
+	}
+
+	accountID := getEnv("R2_ACCOUNT_ID", "")
+	endpointURL := getEnv("R2_ENDPOINT_URL", "")
+	if endpointURL == "" && accountID != "" {
+		endpointURL = fmt.Sprintf("https://%s.r2.cloudflarestorage.com", accountID)
+	}
+
+	return StorageConfig{
+		R2AccountID:       accountID,
+		R2EndpointURL:     endpointURL,
+		R2AccessKeyID:     getEnv("R2_ACCESS_KEY_ID", ""),
+		R2SecretAccessKey: getEnv("R2_SECRET_ACCESS_KEY", ""),
+		R2Bucket:          getEnv("R2_BUCKET", ""),
+		R2PublicBaseURL:   getEnv("R2_PUBLIC_BASE_URL", ""),
+		R2Region:          getEnv("R2_REGION", "auto"),
+		R2PresignTTL:      presignTTL,
 	}, nil
 }
 

@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ type fakeRepository struct {
 	categories map[string]*Category
 	products   map[string]*Product
 	variants   map[string]*ProductVariant
+	images     map[string]*ProductImage
 }
 
 func newFakeRepository() *fakeRepository {
@@ -20,6 +22,7 @@ func newFakeRepository() *fakeRepository {
 		categories: make(map[string]*Category),
 		products:   make(map[string]*Product),
 		variants:   make(map[string]*ProductVariant),
+		images:     make(map[string]*ProductImage),
 	}
 }
 
@@ -116,28 +119,14 @@ func (r *fakeRepository) FindProductByID(ctx context.Context, id string) (*Produ
 	if !ok || p.Status == ProductStatusArchived {
 		return nil, ErrProductNotFound
 	}
-	// populate variants
-	var pVariants []ProductVariant
-	for _, v := range r.variants {
-		if v.ProductID == p.ID {
-			pVariants = append(pVariants, *v)
-		}
-	}
-	p.Variants = pVariants
+	r.populateProductRelations(p)
 	return p, nil
 }
 
 func (r *fakeRepository) FindProductBySlug(ctx context.Context, slug string) (*Product, error) {
 	for _, p := range r.products {
 		if p.Slug == slug && p.Status != ProductStatusArchived {
-			// populate variants
-			var pVariants []ProductVariant
-			for _, v := range r.variants {
-				if v.ProductID == p.ID {
-					pVariants = append(pVariants, *v)
-				}
-			}
-			p.Variants = pVariants
+			r.populateProductRelations(p)
 			return p, nil
 		}
 	}
@@ -156,14 +145,7 @@ func (r *fakeRepository) ListProducts(ctx context.Context, filter ProductFilter)
 		if filter.Status != "" && p.Status != filter.Status {
 			continue
 		}
-		// populate variants
-		var pVariants []ProductVariant
-		for _, v := range r.variants {
-			if v.ProductID == p.ID {
-				pVariants = append(pVariants, *v)
-			}
-		}
-		p.Variants = pVariants
+		r.populateProductRelations(p)
 		prods = append(prods, *p)
 	}
 	return prods, nil
@@ -241,12 +223,111 @@ func (r *fakeRepository) DeleteVariant(ctx context.Context, id string) error {
 	return nil
 }
 
+func (r *fakeRepository) CreateProductImage(ctx context.Context, image *ProductImage) error {
+	if image.ID == "" {
+		image.ID = "img-" + image.ImageType + "-" + image.ObjectKey
+	}
+	for _, existing := range r.images {
+		if existing.ObjectKey == image.ObjectKey {
+			return ErrDuplicateImageObject
+		}
+	}
+	r.images[image.ID] = image
+	return nil
+}
+
+func (r *fakeRepository) FindProductImageByID(ctx context.Context, id string) (*ProductImage, error) {
+	image, ok := r.images[id]
+	if !ok {
+		return nil, ErrProductImageNotFound
+	}
+	return image, nil
+}
+
+func (r *fakeRepository) ListProductImagesByProduct(ctx context.Context, productID string) ([]ProductImage, error) {
+	var images []ProductImage
+	for _, image := range r.images {
+		if image.ProductID == productID {
+			images = append(images, *image)
+		}
+	}
+	return images, nil
+}
+
+func (r *fakeRepository) UpdateProductImage(ctx context.Context, image *ProductImage) error {
+	for _, existing := range r.images {
+		if existing.ID != image.ID && existing.ObjectKey == image.ObjectKey {
+			return ErrDuplicateImageObject
+		}
+	}
+	r.images[image.ID] = image
+	return nil
+}
+
+func (r *fakeRepository) DeleteProductImage(ctx context.Context, id string) error {
+	if _, ok := r.images[id]; !ok {
+		return ErrProductImageNotFound
+	}
+	delete(r.images, id)
+	return nil
+}
+
+func (r *fakeRepository) UnsetPrimaryProductImages(ctx context.Context, productID string, exceptImageID string) error {
+	for _, image := range r.images {
+		if image.ProductID == productID && image.ID != exceptImageID {
+			image.IsPrimary = false
+		}
+	}
+	return nil
+}
+
+func (r *fakeRepository) populateProductRelations(p *Product) {
+	var pVariants []ProductVariant
+	for _, v := range r.variants {
+		if v.ProductID == p.ID {
+			pVariants = append(pVariants, *v)
+		}
+	}
+	p.Variants = pVariants
+
+	var pImages []ProductImage
+	for _, image := range r.images {
+		if image.ProductID == p.ID {
+			pImages = append(pImages, *image)
+		}
+	}
+	p.Images = pImages
+}
+
 func intPtr(v int) *int {
 	return &v
 }
 
 func boolPtr(v bool) *bool {
 	return &v
+}
+
+type fakeImageSigner struct{}
+
+func (s fakeImageSigner) PresignImageUpload(ctx context.Context, objectKey string, contentType string, contentLength int64) (string, string, time.Time, error) {
+	return "https://upload.example.com/" + objectKey, "https://cdn.example.com/" + objectKey, time.Now().Add(15 * time.Minute), nil
+}
+
+func createTestProduct(t *testing.T, svc Service) *ProductResponse {
+	t.Helper()
+	cat, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Gents"})
+	if err != nil {
+		t.Fatalf("unexpected category error: %v", err)
+	}
+	product, err := svc.CreateProduct(t.Context(), CreateProductRequest{
+		CategoryID: cat.ID,
+		Name:       "Classic Black T-Shirt",
+		BasePrice:  intPtr(550),
+	})
+	if err != nil {
+		t.Fatalf("unexpected product error: %v", err)
+	}
+	return product
 }
 
 // --- Tests ---
@@ -401,5 +482,106 @@ func TestUpdateVariantReactivatesSoftDeletedVariant(t *testing.T) {
 	}
 	if !updated.Active {
 		t.Error("expected variant response to be active")
+	}
+}
+
+func TestCreateProductImageMakesFirstImagePrimary(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	product := createTestProduct(t, svc)
+
+	image, err := svc.CreateProductImage(t.Context(), product.ID, CreateProductImageRequest{
+		ObjectKey: "products/" + product.ID + "/first.webp",
+		URL:       "https://cdn.example.com/products/" + product.ID + "/first.webp",
+		ImageType: ProductImageTypeMockup,
+	})
+	if err != nil {
+		t.Fatalf("unexpected image error: %v", err)
+	}
+	if !image.IsPrimary {
+		t.Error("expected first image to become primary automatically")
+	}
+}
+
+func TestCreateProductImagePrimaryUnsetsPreviousPrimary(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	product := createTestProduct(t, svc)
+
+	first, err := svc.CreateProductImage(t.Context(), product.ID, CreateProductImageRequest{
+		ObjectKey: "products/" + product.ID + "/first.webp",
+		URL:       "https://cdn.example.com/products/" + product.ID + "/first.webp",
+		ImageType: ProductImageTypeMockup,
+	})
+	if err != nil {
+		t.Fatalf("unexpected first image error: %v", err)
+	}
+	second, err := svc.CreateProductImage(t.Context(), product.ID, CreateProductImageRequest{
+		ObjectKey: "products/" + product.ID + "/second.webp",
+		URL:       "https://cdn.example.com/products/" + product.ID + "/second.webp",
+		ImageType: ProductImageTypeFlatlay,
+		IsPrimary: true,
+	})
+	if err != nil {
+		t.Fatalf("unexpected second image error: %v", err)
+	}
+
+	if repo.images[first.ID].IsPrimary {
+		t.Error("expected first image to no longer be primary")
+	}
+	if !repo.images[second.ID].IsPrimary {
+		t.Error("expected second image to be primary")
+	}
+}
+
+func TestCreateProductImageRejectsObjectKeyForDifferentProduct(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	product := createTestProduct(t, svc)
+
+	_, err := svc.CreateProductImage(t.Context(), product.ID, CreateProductImageRequest{
+		ObjectKey: "products/other-product/image.webp",
+		URL:       "https://cdn.example.com/products/other-product/image.webp",
+		ImageType: ProductImageTypeMockup,
+	})
+	if !errors.Is(err, ErrInvalidImageObjectKey) {
+		t.Fatalf("expected ErrInvalidImageObjectKey, got %v", err)
+	}
+}
+
+func TestCreateImageUploadURLValidatesContentTypeAndLength(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewServiceWithImageSigner(repo, fakeImageSigner{})
+	product := createTestProduct(t, svc)
+
+	resp, err := svc.CreateImageUploadURL(t.Context(), product.ID, CreateImageUploadURLRequest{
+		Filename:      "shirt.webp",
+		ContentType:   ProductImageContentTypeWebP,
+		ContentLength: 128000,
+	})
+	if err != nil {
+		t.Fatalf("unexpected upload url error: %v", err)
+	}
+	if !strings.HasPrefix(resp.ObjectKey, "products/"+product.ID+"/") {
+		t.Fatalf("expected product-scoped object key, got %s", resp.ObjectKey)
+	}
+	if !strings.HasSuffix(resp.ObjectKey, ".webp") {
+		t.Fatalf("expected webp object key, got %s", resp.ObjectKey)
+	}
+
+	_, err = svc.CreateImageUploadURL(t.Context(), product.ID, CreateImageUploadURLRequest{
+		ContentType:   "image/svg+xml",
+		ContentLength: 1000,
+	})
+	if !errors.Is(err, ErrInvalidImageContentType) {
+		t.Fatalf("expected ErrInvalidImageContentType, got %v", err)
+	}
+
+	_, err = svc.CreateImageUploadURL(t.Context(), product.ID, CreateImageUploadURLRequest{
+		ContentType:   ProductImageContentTypePNG,
+		ContentLength: MaxProductImageUploadBytes + 1,
+	})
+	if !errors.Is(err, ErrInvalidImageContentLength) {
+		t.Fatalf("expected ErrInvalidImageContentLength, got %v", err)
 	}
 }

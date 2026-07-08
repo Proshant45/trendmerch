@@ -65,6 +65,13 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.PUT("/variants/:id", s.catalogHandler.UpdateVariant)
 	adminRoutes.DELETE("/variants/:id", s.catalogHandler.DeleteVariant)
 
+	// Catalog Product Images
+	adminRoutes.POST("/products/:id/images/upload-url", s.catalogHandler.CreateImageUploadURL)
+	adminRoutes.POST("/products/:id/images", s.catalogHandler.CreateProductImage)
+	adminRoutes.GET("/products/:id/images", s.catalogHandler.ListProductImages)
+	adminRoutes.PUT("/images/:id", s.catalogHandler.UpdateProductImage)
+	adminRoutes.DELETE("/images/:id", s.catalogHandler.DeleteProductImage)
+
 	return r
 }
 

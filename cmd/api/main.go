@@ -16,6 +16,7 @@ import (
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/server"
+	"trendmerch-api/internal/storage"
 )
 
 func gracefulShutdown(apiServer *http.Server, done chan bool) {
@@ -75,8 +76,19 @@ func main() {
 	authSvc := auth.NewService(admin.NewAuthUserStore(adminRepo), jwtManager)
 	authHandler := auth.NewHandler(authSvc)
 
+	var imageSigner catalog.ImageUploadSigner
+	if cfg.Storage.Configured() {
+		imageSigner, err = storage.NewR2ImageSigner(context.Background(), cfg.Storage)
+		if err != nil {
+			slog.Error("configure r2 image signer", "error", err)
+			os.Exit(1)
+		}
+	} else {
+		slog.Warn("r2 image storage is not configured; product image upload-url endpoint will be unavailable")
+	}
+
 	catalogRepo := catalog.NewRepository(db.DB())
-	catalogSvc := catalog.NewService(catalogRepo)
+	catalogSvc := catalog.NewServiceWithImageSigner(catalogRepo, imageSigner)
 	catalogHandler := catalog.NewHandler(catalogSvc)
 
 	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, jwtManager)

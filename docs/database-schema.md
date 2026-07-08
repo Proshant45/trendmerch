@@ -177,12 +177,14 @@ Product image/mockup gallery.
 ```sql
 id uuid pk
 product_id uuid not null references products(id) on delete cascade
+object_key text not null unique
 url text not null
 alt_text text null
-image_type text not null -- mockup, flatlay, lifestyle, artwork, size_chart
+image_type text not null -- mockup, flatlay, lifestyle, artwork
 sort_order int not null default 0
 is_primary boolean not null default false
 created_at timestamptz
+updated_at timestamptz
 ```
 
 Indexes:
@@ -190,11 +192,13 @@ Indexes:
 - `product_id`
 - `(product_id, sort_order)`
 
-Recommended unique partial index later:
+Recommended unique partial index:
 
 ```sql
 unique(product_id) where is_primary = true
 ```
+
+The backend must also unset other primary images for the product when a new primary image is created or selected.
 
 ---
 

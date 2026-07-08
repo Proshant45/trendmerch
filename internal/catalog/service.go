@@ -2,8 +2,11 @@ package catalog
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 type Service interface {
@@ -26,14 +29,26 @@ type Service interface {
 	ListVariants(ctx context.Context, productID string) ([]VariantResponse, error)
 	UpdateVariant(ctx context.Context, id string, req UpdateVariantRequest) (*VariantResponse, error)
 	DeleteVariant(ctx context.Context, id string) error
+
+	// Product Images
+	CreateImageUploadURL(ctx context.Context, productID string, req CreateImageUploadURLRequest) (*ImageUploadURLResponse, error)
+	CreateProductImage(ctx context.Context, productID string, req CreateProductImageRequest) (*ProductImageResponse, error)
+	ListProductImages(ctx context.Context, productID string) ([]ProductImageResponse, error)
+	UpdateProductImage(ctx context.Context, id string, req UpdateProductImageRequest) (*ProductImageResponse, error)
+	DeleteProductImage(ctx context.Context, id string) error
 }
 
 type service struct {
-	repo Repository
+	repo        Repository
+	imageSigner ImageUploadSigner
 }
 
 func NewService(repo Repository) Service {
-	return &service{repo: repo}
+	return NewServiceWithImageSigner(repo, nil)
+}
+
+func NewServiceWithImageSigner(repo Repository, imageSigner ImageUploadSigner) Service {
+	return &service{repo: repo, imageSigner: imageSigner}
 }
 
 // --- Categories ---
@@ -353,6 +368,147 @@ func (s *service) DeleteVariant(ctx context.Context, id string) error {
 	return s.repo.DeleteVariant(ctx, id)
 }
 
+// --- Product Images ---
+
+func (s *service) CreateImageUploadURL(ctx context.Context, productID string, req CreateImageUploadURLRequest) (*ImageUploadURLResponse, error) {
+	if s.imageSigner == nil {
+		return nil, ErrImageStorageNotConfigured
+	}
+	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
+		return nil, err
+	}
+
+	contentType := normalizeContentType(req.ContentType)
+	ext, ok := productImageExtension(contentType)
+	if !ok {
+		return nil, ErrInvalidImageContentType
+	}
+	if req.ContentLength <= 0 || req.ContentLength > MaxProductImageUploadBytes {
+		return nil, ErrInvalidImageContentLength
+	}
+
+	imageID, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+	objectKey := fmt.Sprintf("products/%s/%s%s", productID, imageID.String(), ext)
+
+	uploadURL, publicURL, expiresAt, err := s.imageSigner.PresignImageUpload(ctx, objectKey, contentType, req.ContentLength)
+	if err != nil {
+		return nil, err
+	}
+
+	return &ImageUploadURLResponse{
+		ObjectKey: objectKey,
+		UploadURL: uploadURL,
+		PublicURL: publicURL,
+		ExpiresAt: expiresAt,
+	}, nil
+}
+
+func (s *service) CreateProductImage(ctx context.Context, productID string, req CreateProductImageRequest) (*ProductImageResponse, error) {
+	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
+		return nil, err
+	}
+
+	imageType := strings.ToLower(strings.TrimSpace(req.ImageType))
+	if !isValidProductImageType(imageType) {
+		return nil, ErrInvalidProductImageType
+	}
+
+	objectKey := strings.TrimSpace(req.ObjectKey)
+	if !isProductImageObjectKeyForProduct(objectKey, productID) {
+		return nil, ErrInvalidImageObjectKey
+	}
+
+	images, err := s.repo.ListProductImagesByProduct(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+
+	isPrimary := req.IsPrimary
+	if len(images) == 0 {
+		isPrimary = true
+	}
+
+	image := &ProductImage{
+		ProductID: productID,
+		ObjectKey: objectKey,
+		URL:       strings.TrimSpace(req.URL),
+		AltText:   strings.TrimSpace(req.AltText),
+		ImageType: imageType,
+		SortOrder: req.SortOrder,
+		IsPrimary: isPrimary,
+	}
+
+	if image.IsPrimary {
+		if err := s.repo.UnsetPrimaryProductImages(ctx, productID, ""); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.repo.CreateProductImage(ctx, image); err != nil {
+		return nil, err
+	}
+
+	resp := ToProductImageResponse(image)
+	return &resp, nil
+}
+
+func (s *service) ListProductImages(ctx context.Context, productID string) ([]ProductImageResponse, error) {
+	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
+		return nil, err
+	}
+	images, err := s.repo.ListProductImagesByProduct(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	resps := make([]ProductImageResponse, len(images))
+	for i := range images {
+		resps[i] = ToProductImageResponse(&images[i])
+	}
+	return resps, nil
+}
+
+func (s *service) UpdateProductImage(ctx context.Context, id string, req UpdateProductImageRequest) (*ProductImageResponse, error) {
+	image, err := s.repo.FindProductImageByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.AltText != nil {
+		image.AltText = strings.TrimSpace(*req.AltText)
+	}
+	if req.ImageType != nil {
+		imageType := strings.ToLower(strings.TrimSpace(*req.ImageType))
+		if !isValidProductImageType(imageType) {
+			return nil, ErrInvalidProductImageType
+		}
+		image.ImageType = imageType
+	}
+	if req.SortOrder != nil {
+		image.SortOrder = *req.SortOrder
+	}
+	if req.IsPrimary != nil {
+		image.IsPrimary = *req.IsPrimary
+	}
+
+	if image.IsPrimary {
+		if err := s.repo.UnsetPrimaryProductImages(ctx, image.ProductID, image.ID); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.repo.UpdateProductImage(ctx, image); err != nil {
+		return nil, err
+	}
+
+	resp := ToProductImageResponse(image)
+	return &resp, nil
+}
+
+func (s *service) DeleteProductImage(ctx context.Context, id string) error {
+	return s.repo.DeleteProductImage(ctx, id)
+}
+
 // --- Helper Functions ---
 
 func slugify(s string) string {
@@ -367,4 +523,41 @@ func slugify(s string) string {
 
 func sanitizeSlug(s string) string {
 	return slugify(s)
+}
+
+func normalizeContentType(contentType string) string {
+	contentType = strings.ToLower(strings.TrimSpace(contentType))
+	if contentType == "image/jpg" {
+		return ProductImageContentTypeJPEG
+	}
+	return contentType
+}
+
+func productImageExtension(contentType string) (string, bool) {
+	switch contentType {
+	case ProductImageContentTypeJPEG:
+		return ".jpg", true
+	case ProductImageContentTypePNG:
+		return ".png", true
+	case ProductImageContentTypeWebP:
+		return ".webp", true
+	case ProductImageContentTypeGIF:
+		return ".gif", true
+	default:
+		return "", false
+	}
+}
+
+func isValidProductImageType(imageType string) bool {
+	switch imageType {
+	case ProductImageTypeMockup, ProductImageTypeFlatlay, ProductImageTypeLifestyle, ProductImageTypeArtwork:
+		return true
+	default:
+		return false
+	}
+}
+
+func isProductImageObjectKeyForProduct(objectKey string, productID string) bool {
+	prefix := "products/" + productID + "/"
+	return strings.HasPrefix(objectKey, prefix) && len(objectKey) > len(prefix)
 }

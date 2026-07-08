@@ -24,6 +24,21 @@ cp .env.example .env
 
 `DATABASE_URL` can be used as a full PostgreSQL connection string override. When it is empty, the app builds the connection string from the `TRENDMERCH_DB_*` variables.
 
+Product image upload URLs use Cloudflare R2 when these variables are configured:
+
+| Variable | Purpose |
+|---|---|
+| `R2_ACCOUNT_ID` | Cloudflare account ID; used to derive `R2_ENDPOINT_URL` when the endpoint is omitted. |
+| `R2_ENDPOINT_URL` | S3-compatible R2 endpoint override. |
+| `R2_ACCESS_KEY_ID` | R2 access key ID. |
+| `R2_SECRET_ACCESS_KEY` | R2 secret access key. |
+| `R2_BUCKET` | R2 bucket for product images. |
+| `R2_PUBLIC_BASE_URL` | Public CDN/custom-domain base URL used in catalog image metadata. |
+| `R2_REGION` | S3 signing region; defaults to `auto`. |
+| `R2_PRESIGN_TTL` | Signed upload URL lifetime; defaults to `15m`. |
+
+If R2 is not configured, the API still starts, but `POST /v1/admin/products/:id/images/upload-url` returns service unavailable.
+
 ## MakeFile
 
 Run build make command with tests

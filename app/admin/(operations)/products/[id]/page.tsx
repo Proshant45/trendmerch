@@ -1,38 +1,39 @@
-import { ChevronLeftIcon } from "lucide-react"
-import Link from "next/link"
-import { notFound } from "next/navigation"
+import { ChevronLeftIcon } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
 
-import { PageHeader } from "@/components/admin/page-header"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { updateProductAction } from "@/features/catalog/actions/catalog-actions"
-import { DeleteProductButton } from "@/features/catalog/components/delete-product-button"
-import { ProductForm } from "@/features/catalog/components/product-form"
-import { VariantManager } from "@/features/catalog/components/variant-manager"
-import { getProduct, listCategories } from "@/lib/api/catalog"
-import { requireAdminToken } from "@/lib/auth/session"
+import { PageHeader } from "@/components/admin/page-header";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { updateProductAction } from "@/features/catalog/actions/catalog-actions";
+import { DeleteProductButton } from "@/features/catalog/components/delete-product-button";
+import { ProductForm } from "@/features/catalog/components/product-form";
+import { ProductImageManager } from "@/features/catalog/components/product-image-manager";
+import { VariantManager } from "@/features/catalog/components/variant-manager";
+import { getProduct, listCategories } from "@/lib/api/catalog";
+import { requireAdminToken } from "@/lib/auth/session";
 
 type ProductDetailPageProps = {
-  params: Promise<{ id: string }>
-}
+  params: Promise<{ id: string }>;
+};
 
 export default async function ProductDetailPage({
   params,
 }: ProductDetailPageProps) {
-  const { id } = await params
-  const token = await requireAdminToken()
+  const { id } = await params;
+  const token = await requireAdminToken();
 
   // Fetch product detail and categories
   const [product, categories] = await Promise.all([
     getProduct(token, id).catch(() => null),
     listCategories(token).catch(() => []),
-  ])
+  ]);
 
   if (!product) {
-    notFound()
+    notFound();
   }
 
-  const updateAction = updateProductAction.bind(null, id)
+  const updateAction = updateProductAction.bind(null, id);
 
   return (
     <>
@@ -51,9 +52,29 @@ export default async function ProductDetailPage({
       />
 
       <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-3">
-        {/* Variant Management Section (takes 2 cols on lg) */}
+        {/* Merchandising + variant management section (takes 2 cols on lg) */}
         <div className="lg:col-span-2 space-y-6">
           <Card className="rounded-md">
+            <CardHeader className="border-b pb-4">
+              <CardTitle className="text-base font-semibold">
+                Product Images
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-6">
+              <ProductImageManager
+                productId={product.id}
+                productName={product.name}
+                initialImages={product.images ?? []}
+              />
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-md">
+            <CardHeader className="border-b pb-4">
+              <CardTitle className="text-base font-semibold">
+                Variants
+              </CardTitle>
+            </CardHeader>
             <CardContent className="pt-6">
               <VariantManager
                 productId={product.id}
@@ -68,7 +89,9 @@ export default async function ProductDetailPage({
         <div>
           <Card className="rounded-md">
             <CardHeader className="border-b pb-4">
-              <CardTitle className="text-base font-semibold">Product Details</CardTitle>
+              <CardTitle className="text-base font-semibold">
+                Product Details
+              </CardTitle>
             </CardHeader>
             <CardContent className="pt-6">
               <ProductForm
@@ -82,5 +105,5 @@ export default async function ProductDetailPage({
         </div>
       </div>
     </>
-  )
+  );
 }

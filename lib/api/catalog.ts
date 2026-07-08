@@ -3,6 +3,8 @@ import type {
   Category,
   CategoryStatus,
   Product,
+  ProductImage,
+  ProductImageType,
   ProductStatus,
   ProductVariant,
 } from "@/lib/domain/catalog"
@@ -32,7 +34,10 @@ export async function getCategory(token: string, id: string) {
   return apiFetch<Category>(`/admin/categories/${id}`, { token })
 }
 
-export async function createCategory(token: string, input: CreateCategoryInput) {
+export async function createCategory(
+  token: string,
+  input: CreateCategoryInput,
+) {
   return apiFetch<Category>("/admin/categories", {
     method: "POST",
     token,
@@ -43,7 +48,7 @@ export async function createCategory(token: string, input: CreateCategoryInput) 
 export async function updateCategory(
   token: string,
   id: string,
-  input: UpdateCategoryInput
+  input: UpdateCategoryInput,
 ) {
   return apiFetch<Category>(`/admin/categories/${id}`, {
     method: "PUT",
@@ -66,7 +71,7 @@ export type CreateProductInput = {
   name: string
   slug?: string
   description?: string
-  base_price: number // in BDT integer
+  base_price: number; // in BDT integer
 }
 
 export type UpdateProductInput = {
@@ -83,7 +88,10 @@ export type ProductFilters = {
   status?: ProductStatus
 }
 
-export async function listProducts(token: string, filters: ProductFilters = {}) {
+export async function listProducts(
+  token: string,
+  filters: ProductFilters = {},
+) {
   return apiFetch<Product[]>("/admin/products", {
     token,
     query: {
@@ -108,7 +116,7 @@ export async function createProduct(token: string, input: CreateProductInput) {
 export async function updateProduct(
   token: string,
   id: string,
-  input: UpdateProductInput
+  input: UpdateProductInput,
 ) {
   return apiFetch<Product>(`/admin/products/${id}`, {
     method: "PUT",
@@ -119,6 +127,89 @@ export async function updateProduct(
 
 export async function deleteProduct(token: string, id: string) {
   return apiFetch<void>(`/admin/products/${id}`, {
+    method: "DELETE",
+    token,
+  })
+}
+
+// --- Product Images API ---
+
+export type CreateImageUploadURLInput = {
+  filename: string
+  content_type: string
+  content_length: number
+}
+
+export type ImageUploadURLResponse = {
+  object_key: string
+  upload_url: string
+  public_url: string
+  expires_at: string
+}
+
+export type CreateProductImageInput = {
+  object_key: string
+  url: string
+  alt_text?: string
+  image_type: ProductImageType
+  sort_order?: number
+  is_primary?: boolean
+}
+
+export type UpdateProductImageInput = {
+  alt_text?: string
+  image_type?: ProductImageType
+  sort_order?: number
+  is_primary?: boolean
+}
+
+export async function createImageUploadURL(
+  token: string,
+  productId: string,
+  input: CreateImageUploadURLInput,
+) {
+  return apiFetch<ImageUploadURLResponse>(
+    `/admin/products/${productId}/images/upload-url`,
+    {
+      method: "POST",
+      token,
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export async function createProductImage(
+  token: string,
+  productId: string,
+  input: CreateProductImageInput,
+) {
+  return apiFetch<ProductImage>(`/admin/products/${productId}/images`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export async function listProductImages(token: string, productId: string) {
+  return apiFetch<ProductImage[]>(`/admin/products/${productId}/images`, {
+    token,
+  })
+}
+
+export async function updateProductImage(
+  token: string,
+  id: string,
+  input: UpdateProductImageInput,
+) {
+  return apiFetch<ProductImage>(`/admin/images/${id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export async function deleteProductImage(token: string, id: string) {
+  return apiFetch<void>(`/admin/images/${id}`, {
     method: "DELETE",
     token,
   })
@@ -154,7 +245,7 @@ export async function listVariants(token: string, productId: string) {
 export async function createVariant(
   token: string,
   productId: string,
-  input: CreateVariantInput
+  input: CreateVariantInput,
 ) {
   return apiFetch<ProductVariant>(`/admin/products/${productId}/variants`, {
     method: "POST",
@@ -166,7 +257,7 @@ export async function createVariant(
 export async function updateVariant(
   token: string,
   id: string,
-  input: UpdateVariantInput
+  input: UpdateVariantInput,
 ) {
   return apiFetch<ProductVariant>(`/admin/variants/${id}`, {
     method: "PUT",

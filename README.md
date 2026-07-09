@@ -97,3 +97,7 @@ Clean up binary from the last build:
 ```bash
 make clean
 ```
+For migration use goose command
+```bash
+goose -dir db/migrations postgres "postgres://trendmerch:password1234@localhost:5433/trendmerch?sslmode=disable" up
+```

@@ -1,0 +1,336 @@
+package drops
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// --- Status Constants ---
+
+const (
+	DropStatusDraft             = "draft"
+	DropStatusScheduled         = "scheduled"
+	DropStatusLive              = "live"
+	DropStatusClosingSoon       = "closing_soon"
+	DropStatusClosed            = "closed"
+	DropStatusProductionPending = "production_pending"
+	DropStatusInProduction      = "in_production"
+	DropStatusFulfilled         = "fulfilled"
+	DropStatusArchived          = "archived"
+	DropStatusCancelled         = "cancelled"
+)
+
+// terminalStatuses are statuses from which no further transitions are allowed.
+var terminalStatuses = map[string]bool{
+	DropStatusArchived:  true,
+	DropStatusCancelled: true,
+}
+
+// allowedTransitions maps each status to the set of statuses it can move to.
+var allowedTransitions = map[string]map[string]bool{
+	DropStatusDraft:             {DropStatusScheduled: true, DropStatusLive: true, DropStatusCancelled: true},
+	DropStatusScheduled:         {DropStatusLive: true, DropStatusCancelled: true},
+	DropStatusLive:              {DropStatusClosingSoon: true, DropStatusClosed: true, DropStatusCancelled: true},
+	DropStatusClosingSoon:       {DropStatusClosed: true, DropStatusCancelled: true},
+	DropStatusClosed:            {DropStatusProductionPending: true, DropStatusCancelled: true},
+	DropStatusProductionPending: {DropStatusInProduction: true, DropStatusCancelled: true},
+	DropStatusInProduction:      {DropStatusFulfilled: true},
+	DropStatusFulfilled:         {DropStatusArchived: true},
+}
+
+// IsValidDropStatus returns true if the given string is a recognized drop status.
+func IsValidDropStatus(s string) bool {
+	switch s {
+	case DropStatusDraft, DropStatusScheduled, DropStatusLive,
+		DropStatusClosingSoon, DropStatusClosed, DropStatusProductionPending,
+		DropStatusInProduction, DropStatusFulfilled, DropStatusArchived,
+		DropStatusCancelled:
+		return true
+	}
+	return false
+}
+
+// IsTerminalStatus returns true if the drop is in a terminal status.
+func IsTerminalStatus(s string) bool {
+	return terminalStatuses[s]
+}
+
+// CanTransition checks whether moving from one status to another is allowed.
+func CanTransition(from, to string) bool {
+	targets, ok := allowedTransitions[from]
+	if !ok {
+		return false
+	}
+	return targets[to]
+}
+
+// --- Payment Rule Constants ---
+
+const (
+	PaymentRuleFullPayment        = "full_payment"
+	PaymentRuleAdvanceRequired    = "advance_required"
+	PaymentRuleCODRemainingAllowed = "cod_remaining_allowed"
+)
+
+// IsValidPaymentRule returns true if the given string is a recognized payment rule.
+func IsValidPaymentRule(s string) bool {
+	switch s {
+	case PaymentRuleFullPayment, PaymentRuleAdvanceRequired, PaymentRuleCODRemainingAllowed:
+		return true
+	}
+	return false
+}
+
+// --- Modifiable Status Helpers ---
+
+// isDropModifiable returns true if the drop is not in a terminal status.
+func isDropModifiable(status string) bool {
+	return !IsTerminalStatus(status)
+}
+
+// canAddRemoveProducts returns true if products can be added to or removed from the drop.
+func canAddRemoveProducts(status string) bool {
+	return status == DropStatusDraft || status == DropStatusScheduled
+}
+
+// canEditDropProduct returns true if drop product metadata (sort_order, featured, drop_price) can be edited.
+func canEditDropProduct(status string) bool {
+	switch status {
+	case DropStatusDraft, DropStatusScheduled, DropStatusLive, DropStatusClosingSoon:
+		return true
+	}
+	return false
+}
+
+// --- Cross-Module Adapter ---
+
+// ProductSummary holds the minimal product data the drops module needs.
+type ProductSummary struct {
+	ID        string
+	Name      string
+	Slug      string
+	BasePrice int
+	Status    string
+}
+
+// ProductReader is the cross-module interface used by the drops service
+// to validate product existence and read display fields. It is implemented
+// by the catalog adapter in catalog_adapter.go.
+type ProductReader interface {
+	FindProductByID(ctx context.Context, id string) (*ProductSummary, error)
+}
+
+// --- GORM Models ---
+
+type Drop struct {
+	ID                       string     `gorm:"type:uuid;primaryKey" json:"id"`
+	Code                     string     `gorm:"type:text;uniqueIndex;not null" json:"code"`
+	Name                     string     `gorm:"type:text;not null" json:"name"`
+	Slug                     string     `gorm:"type:text;uniqueIndex;not null" json:"slug"`
+	Theme                    string     `gorm:"type:text" json:"theme,omitempty"`
+	Description              string     `gorm:"type:text" json:"description,omitempty"`
+	Status                   string     `gorm:"type:text;not null;default:draft" json:"status"`
+	StartsAt                 *time.Time `json:"starts_at,omitempty"`
+	ClosesAt                 *time.Time `json:"closes_at,omitempty"`
+	EstimatedProductionStart *time.Time `json:"estimated_production_start,omitempty"`
+	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start,omitempty"`
+	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end,omitempty"`
+	PaymentRule              string     `gorm:"type:text;not null;default:advance_required" json:"payment_rule"`
+	AdvanceAmountBDT         *int       `json:"advance_amount_bdt,omitempty"`
+	MinimumOrderThreshold    *int       `json:"minimum_order_threshold,omitempty"`
+	SocialPostURL            string     `gorm:"type:text" json:"social_post_url,omitempty"`
+	CreatedAt                time.Time  `json:"created_at"`
+	UpdatedAt                time.Time  `json:"updated_at"`
+}
+
+func (Drop) TableName() string { return "drops" }
+
+func (d *Drop) BeforeCreate(tx *gorm.DB) error {
+	if d.ID == "" {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		d.ID = id.String()
+	}
+	if d.Status == "" {
+		d.Status = DropStatusDraft
+	}
+	if d.PaymentRule == "" {
+		d.PaymentRule = PaymentRuleAdvanceRequired
+	}
+	d.Slug = strings.ToLower(strings.TrimSpace(d.Slug))
+	return nil
+}
+
+type DropProduct struct {
+	ID           string    `gorm:"type:uuid;primaryKey" json:"id"`
+	DropID       string    `gorm:"type:uuid;not null" json:"drop_id"`
+	ProductID    string    `gorm:"type:uuid;not null" json:"product_id"`
+	SortOrder    int       `gorm:"not null;default:0" json:"sort_order"`
+	Featured     bool      `gorm:"not null;default:false" json:"featured"`
+	DropPriceBDT *int      `json:"drop_price_bdt,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+func (DropProduct) TableName() string { return "drop_products" }
+
+func (dp *DropProduct) BeforeCreate(tx *gorm.DB) error {
+	if dp.ID == "" {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		dp.ID = id.String()
+	}
+	return nil
+}
+
+// --- Request Types ---
+
+type CreateDropRequest struct {
+	Code                     string     `json:"code"`
+	Name                     string     `json:"name" binding:"required"`
+	Slug                     string     `json:"slug"`
+	Theme                    string     `json:"theme"`
+	Description              string     `json:"description"`
+	StartsAt                 *time.Time `json:"starts_at"`
+	ClosesAt                 *time.Time `json:"closes_at"`
+	EstimatedProductionStart *time.Time `json:"estimated_production_start"`
+	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start"`
+	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end"`
+	PaymentRule              string     `json:"payment_rule"`
+	AdvanceAmountBDT         *int       `json:"advance_amount_bdt"`
+	MinimumOrderThreshold    *int       `json:"minimum_order_threshold"`
+	SocialPostURL            string     `json:"social_post_url"`
+}
+
+type UpdateDropRequest struct {
+	Name                     *string    `json:"name"`
+	Slug                     *string    `json:"slug"`
+	Theme                    *string    `json:"theme"`
+	Description              *string    `json:"description"`
+	StartsAt                 *time.Time `json:"starts_at"`
+	ClosesAt                 *time.Time `json:"closes_at"`
+	EstimatedProductionStart *time.Time `json:"estimated_production_start"`
+	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start"`
+	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end"`
+	PaymentRule              *string    `json:"payment_rule"`
+	AdvanceAmountBDT         *int       `json:"advance_amount_bdt"`
+	MinimumOrderThreshold    *int       `json:"minimum_order_threshold"`
+	SocialPostURL            *string    `json:"social_post_url"`
+}
+
+type UpdateDropStatusRequest struct {
+	Status string `json:"status" binding:"required"`
+}
+
+type AddDropProductRequest struct {
+	ProductID    string `json:"product_id" binding:"required"`
+	SortOrder    int    `json:"sort_order"`
+	Featured     bool   `json:"featured"`
+	DropPriceBDT *int   `json:"drop_price_bdt"`
+}
+
+type UpdateDropProductRequest struct {
+	SortOrder    *int  `json:"sort_order"`
+	Featured     *bool `json:"featured"`
+	DropPriceBDT *int  `json:"drop_price_bdt"`
+}
+
+type DropFilter struct {
+	Status string
+	Search string
+}
+
+// --- Response Types ---
+
+type DropResponse struct {
+	ID                       string     `json:"id"`
+	Code                     string     `json:"code"`
+	Name                     string     `json:"name"`
+	Slug                     string     `json:"slug"`
+	Theme                    string     `json:"theme,omitempty"`
+	Description              string     `json:"description,omitempty"`
+	Status                   string     `json:"status"`
+	StartsAt                 *time.Time `json:"starts_at,omitempty"`
+	ClosesAt                 *time.Time `json:"closes_at,omitempty"`
+	EstimatedProductionStart *time.Time `json:"estimated_production_start,omitempty"`
+	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start,omitempty"`
+	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end,omitempty"`
+	PaymentRule              string     `json:"payment_rule"`
+	AdvanceAmountBDT         *int       `json:"advance_amount_bdt,omitempty"`
+	MinimumOrderThreshold    *int       `json:"minimum_order_threshold,omitempty"`
+	SocialPostURL            string     `json:"social_post_url,omitempty"`
+	CreatedAt                time.Time  `json:"created_at"`
+	UpdatedAt                time.Time  `json:"updated_at"`
+}
+
+type DropDetailResponse struct {
+	DropResponse
+	Products []DropProductResponse `json:"products"`
+}
+
+type DropProductResponse struct {
+	ID           string    `json:"id"`
+	DropID       string    `json:"drop_id"`
+	ProductID    string    `json:"product_id"`
+	ProductName  string    `json:"product_name"`
+	ProductSlug  string    `json:"product_slug"`
+	BasePrice    int       `json:"base_price"`
+	SortOrder    int       `json:"sort_order"`
+	Featured     bool      `json:"featured"`
+	DropPriceBDT *int      `json:"drop_price_bdt,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+// --- Converters ---
+
+func ToDropResponse(d *Drop) DropResponse {
+	return DropResponse{
+		ID:                       d.ID,
+		Code:                     d.Code,
+		Name:                     d.Name,
+		Slug:                     d.Slug,
+		Theme:                    d.Theme,
+		Description:              d.Description,
+		Status:                   d.Status,
+		StartsAt:                 d.StartsAt,
+		ClosesAt:                 d.ClosesAt,
+		EstimatedProductionStart: d.EstimatedProductionStart,
+		EstimatedDeliveryStart:   d.EstimatedDeliveryStart,
+		EstimatedDeliveryEnd:     d.EstimatedDeliveryEnd,
+		PaymentRule:              d.PaymentRule,
+		AdvanceAmountBDT:         d.AdvanceAmountBDT,
+		MinimumOrderThreshold:    d.MinimumOrderThreshold,
+		SocialPostURL:            d.SocialPostURL,
+		CreatedAt:                d.CreatedAt,
+		UpdatedAt:                d.UpdatedAt,
+	}
+}
+
+func ToDropDetailResponse(d *Drop, products []DropProductResponse) DropDetailResponse {
+	return DropDetailResponse{
+		DropResponse: ToDropResponse(d),
+		Products:     products,
+	}
+}
+
+func ToDropProductResponse(dp *DropProduct, ps *ProductSummary) DropProductResponse {
+	return DropProductResponse{
+		ID:           dp.ID,
+		DropID:       dp.DropID,
+		ProductID:    dp.ProductID,
+		ProductName:  ps.Name,
+		ProductSlug:  ps.Slug,
+		BasePrice:    ps.BasePrice,
+		SortOrder:    dp.SortOrder,
+		Featured:     dp.Featured,
+		DropPriceBDT: dp.DropPriceBDT,
+		CreatedAt:    dp.CreatedAt,
+	}
+}

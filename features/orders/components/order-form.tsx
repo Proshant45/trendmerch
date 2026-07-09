@@ -58,7 +58,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
   const [items, setItems] = React.useState<SelectedItem[]>([])
 
   // Pricing inputs
-  const [deliveryCharge, setDeliveryCharge] = React.useState<number>(60)
+  const [deliveryCharge, setDeliveryCharge] = React.useState<number>(80)
   const [discount, setDiscount] = React.useState<number>(0)
 
   // Payment method locking states
@@ -251,22 +251,24 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
   // Reset payment plan if the selected one is not allowed anymore
   React.useEffect(() => {
     if (orderType === "preorder" && selectedDropId) {
-      if (!allowedPaymentPlans.includes(paymentPlan as any)) {
+      if (!(allowedPaymentPlans as readonly string[]).includes(paymentPlan)) {
         const fallbackPlan = allowedPaymentPlans[0] as PaymentPlan
-        setPaymentPlan(fallbackPlan)
-        if (fallbackPlan === "full_prepaid") {
-          setPrimaryPaymentMethod("bkash_manual")
-          setRemainingPaymentMethod("")
-        } else if (fallbackPlan === "advance_then_cod") {
-          setPrimaryPaymentMethod("bkash_manual")
-          setRemainingPaymentMethod("cod")
-        } else if (fallbackPlan === "advance_then_manual") {
-          setPrimaryPaymentMethod("bkash_manual")
-          setRemainingPaymentMethod("cash_manual")
-        } else if (fallbackPlan === "manual_full") {
-          setPrimaryPaymentMethod("cash_manual")
-          setRemainingPaymentMethod("")
-        }
+        setTimeout(() => {
+          setPaymentPlan(fallbackPlan)
+          if (fallbackPlan === "full_prepaid") {
+            setPrimaryPaymentMethod("bkash_manual")
+            setRemainingPaymentMethod("")
+          } else if (fallbackPlan === "advance_then_cod") {
+            setPrimaryPaymentMethod("bkash_manual")
+            setRemainingPaymentMethod("cod")
+          } else if (fallbackPlan === "advance_then_manual") {
+            setPrimaryPaymentMethod("bkash_manual")
+            setRemainingPaymentMethod("cash_manual")
+          } else if (fallbackPlan === "manual_full") {
+            setPrimaryPaymentMethod("cash_manual")
+            setRemainingPaymentMethod("")
+          }
+        }, 0)
       }
     }
   }, [allowedPaymentPlans, paymentPlan, orderType, selectedDropId])
@@ -567,16 +569,16 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                       setDeliveryZone(zone)
                       if (zone === "inside_dhaka") {
                         setDistrict("Dhaka")
-                        setDeliveryCharge(60)
+                        setDeliveryCharge(80)
                       } else if (zone === "outside_dhaka") {
-                        setDeliveryCharge(120)
+                        setDeliveryCharge(130)
                       }
                     }}
                     disabled={isPending}
                     className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none"
                   >
-                    <option value="inside_dhaka">Inside Dhaka (৳60)</option>
-                    <option value="outside_dhaka">Outside Dhaka (৳120)</option>
+                    <option value="inside_dhaka">Inside Dhaka (৳80)</option>
+                    <option value="outside_dhaka">Outside Dhaka (৳130)</option>
                     <option value="custom">Custom Zone</option>
                   </select>
                 </Field>

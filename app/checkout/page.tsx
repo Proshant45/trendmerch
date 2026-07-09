@@ -1,0 +1,563 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { Space_Grotesk } from "next/font/google";
+import { ArrowLeft, Landmark, Truck, Wallet, ShieldAlert } from "lucide-react";
+import { toast } from "sonner";
+
+import { CartProvider, useCart } from "@/components/storefront/cart-context";
+import Navbar from "@/components/storefront/navbar";
+import Footer from "@/components/storefront/footer";
+import CartDrawer from "@/components/storefront/cart-drawer";
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-space-grotesk",
+});
+
+function CheckoutForm() {
+  const router = useRouter();
+  const { cart, cartTotal, clearCart } = useCart();
+
+  const [shippingInfo, setShippingInfo] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    address: "",
+    district: "Dhaka",
+    zone: "inside_dhaka", // inside_dhaka or outside_dhaka
+  });
+
+  const [paymentMethod, setPaymentMethod] = useState<"bkash" | "cod">("bkash");
+  const [paymentInfo, setPaymentInfo] = useState({
+    senderNumber: "",
+    txId: "",
+  });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Check if cart has preorder campaign items
+  const hasPreorders = useMemo(() => {
+    return cart.some((item) => item.type === "preorder");
+  }, [cart]);
+
+  // Adjust payment method if COD is locked out by preorder items
+  useEffect(() => {
+    if (hasPreorders && paymentMethod === "cod") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPaymentMethod("bkash");
+    }
+  }, [hasPreorders, paymentMethod]);
+
+  // Calculate dynamic shipping cost
+  const shippingFee = useMemo(() => {
+    if (cart.length === 0) return 0;
+    return shippingInfo.zone === "inside_dhaka" ? 80 : 150;
+  }, [shippingInfo.zone, cart.length]);
+
+  const grandTotal = cartTotal + shippingFee;
+
+  const handleInputChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => {
+    const { name, value } = e.target;
+    setShippingInfo((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handlePaymentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setPaymentInfo((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleZoneChange = (zoneValue: string) => {
+    setShippingInfo((prev) => ({
+      ...prev,
+      zone: zoneValue,
+      district: zoneValue === "inside_dhaka" ? "Dhaka" : "",
+    }));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    // Standard fields verification
+    if (!shippingInfo.name || !shippingInfo.phone || !shippingInfo.address) {
+      toast.error("Missing Required Fields", {
+        description: "Please fill in all shipping details.",
+      });
+      return;
+    }
+
+    // Phone format verification
+    const bdPhoneRegex = /^(?:\+?88)?01[3-9]\d{8}$/;
+    if (!bdPhoneRegex.test(shippingInfo.phone.replace(/\s+/g, ""))) {
+      toast.error("Invalid Mobile Phone", {
+        description: "Please enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678).",
+      });
+      return;
+    }
+
+    // Payment validation
+    if (paymentMethod === "bkash") {
+      if (!paymentInfo.senderNumber || !paymentInfo.txId) {
+        toast.error("Payment Verification Required", {
+          description: "Please enter bKash/Nagad sender wallet number and Transaction ID.",
+        });
+        return;
+      }
+      if (!bdPhoneRegex.test(paymentInfo.senderNumber.replace(/\s+/g, ""))) {
+        toast.error("Invalid Sender Number", {
+          description: "Please enter a valid 11-digit sender phone number.",
+        });
+        return;
+      }
+      if (paymentInfo.txId.trim().length < 8) {
+        toast.error("Invalid Transaction ID", {
+          description: "Transaction ID (txID) must be at least 8 alphanumeric characters.",
+        });
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+
+    // Simulate database write
+    setTimeout(() => {
+      const generatedOrderId = `TM-${Math.floor(100000 + Math.random() * 900000)}`;
+      const finalOrderData = {
+        orderId: generatedOrderId,
+        shipping: shippingInfo,
+        payment: {
+          method: paymentMethod,
+          sender: paymentMethod === "bkash" ? paymentInfo.senderNumber : null,
+          txId: paymentMethod === "bkash" ? paymentInfo.txId.toUpperCase() : null,
+        },
+        items: cart,
+        summary: {
+          subtotal: cartTotal,
+          shipping: shippingFee,
+          total: grandTotal,
+        },
+        createdAt: new Date().toISOString(),
+      };
+
+      // Save order context in sessionStorage to present on Success page
+      sessionStorage.setItem("trendmerch_last_order", JSON.stringify(finalOrderData));
+
+      // Reset cart state
+      clearCart();
+
+      toast.success("Order Placed Successfully!");
+      setIsSubmitting(false);
+
+      // Route to success page
+      router.push("/checkout/success");
+    }, 1500);
+  };
+
+  if (cart.length === 0) {
+    return (
+      <div className="mx-auto max-w-xl text-center py-20 px-4">
+        <div className="rounded-2xl border border-white/5 bg-zinc-900/20 p-8 space-y-6">
+          <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-black uppercase text-white tracking-tight">
+            Your Shopping Bag is Empty
+          </h2>
+          <p className="text-zinc-500 text-xs font-medium">
+            You cannot proceed to checkout without adding products to your cart. Check our latest ready stock or preorders drops collections.
+          </p>
+          <Link
+            href="/shop"
+            className="inline-block py-3 px-6 bg-[#8aff00] hover:bg-[#a3ff33] text-black font-black text-xs uppercase tracking-widest rounded transition-all cursor-pointer"
+          >
+            Go to Ready Stock Shop
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 flex-1">
+      <Link
+        href="/shop"
+        className="inline-flex items-center text-xs font-black uppercase tracking-widest text-zinc-500 hover:text-[#8aff00] transition-colors mb-8"
+      >
+        <ArrowLeft className="mr-2 h-4 w-4" />
+        <span>Continue Shopping</span>
+      </Link>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        {/* Left Column: Shipping & Payment Form */}
+        <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-8">
+          {/* Shipping Form Card */}
+          <div className="p-6 rounded-2xl border border-white/10 bg-zinc-900/40 shadow-2xl space-y-5">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-1">
+                {"// Step 1"}
+              </span>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg sm:text-xl font-black uppercase text-white">
+                Shipping Information
+              </h2>
+            </div>
+
+            {/* Name & Email Fields */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="flex flex-col space-y-1.5">
+                <label htmlFor="name" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  id="name"
+                  name="name"
+                  required
+                  value={shippingInfo.name}
+                  onChange={handleInputChange}
+                  placeholder="YOUR FULL NAME"
+                  className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                />
+              </div>
+
+              <div className="flex flex-col space-y-1.5">
+                <label htmlFor="email" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  id="email"
+                  name="email"
+                  required
+                  value={shippingInfo.email}
+                  onChange={handleInputChange}
+                  placeholder="YOUR EMAIL ADDRESS"
+                  className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                />
+              </div>
+            </div>
+
+            {/* Phone & District fields */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="flex flex-col space-y-1.5">
+                <label htmlFor="phone" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                  Mobile Number (BD Standard)
+                </label>
+                <input
+                  type="tel"
+                  id="phone"
+                  name="phone"
+                  required
+                  value={shippingInfo.phone}
+                  onChange={handleInputChange}
+                  placeholder="E.G. 017XXXXXXXX"
+                  className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                />
+              </div>
+
+              <div className="flex flex-col space-y-1.5">
+                <label htmlFor="district" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                  District / City
+                </label>
+                <input
+                  type="text"
+                  id="district"
+                  name="district"
+                  required
+                  disabled={shippingInfo.zone === "inside_dhaka"}
+                  value={shippingInfo.district}
+                  onChange={handleInputChange}
+                  placeholder="E.G. CHITTAGONG, SYLHET"
+                  className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                />
+              </div>
+            </div>
+
+            {/* Delivery Zone Toggle */}
+            <div className="space-y-2">
+              <span className="text-[9px] font-black uppercase tracking-wider text-zinc-400 block">
+                Delivery Zone (Courier Rates)
+              </span>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleZoneChange("inside_dhaka")}
+                  className={`p-3 rounded-lg border text-left flex flex-col justify-between transition-all ${
+                    shippingInfo.zone === "inside_dhaka"
+                      ? "border-[#8aff00] bg-[#8aff00]/5 text-white"
+                      : "border-white/10 bg-zinc-900/20 text-zinc-400 hover:border-white/20"
+                  }`}
+                >
+                  <span className="text-xs font-black uppercase tracking-wider block">Inside Dhaka</span>
+                  <span className="font-mono text-xs font-black mt-2 text-[#8aff00]">80 BDT</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleZoneChange("outside_dhaka")}
+                  className={`p-3 rounded-lg border text-left flex flex-col justify-between transition-all ${
+                    shippingInfo.zone === "outside_dhaka"
+                      ? "border-[#8aff00] bg-[#8aff00]/5 text-white"
+                      : "border-white/10 bg-zinc-900/20 text-zinc-400 hover:border-white/20"
+                  }`}
+                >
+                  <span className="text-xs font-black uppercase tracking-wider block">Outside Dhaka</span>
+                  <span className="font-mono text-xs font-black mt-2 text-[#8aff00]">150 BDT</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Address */}
+            <div className="flex flex-col space-y-1.5">
+              <label htmlFor="address" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                Detailed Delivery Address
+              </label>
+              <textarea
+                id="address"
+                name="address"
+                required
+                rows={3}
+                value={shippingInfo.address}
+                onChange={handleInputChange}
+                placeholder="HOUSE NO., ROAD NO., FLAT NO., AREA / NEIGHBORHOOD DETAILS"
+                className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all resize-none"
+              />
+            </div>
+          </div>
+
+          {/* Payment Form Card */}
+          <div className="p-6 rounded-2xl border border-white/10 bg-zinc-900/40 shadow-2xl space-y-5">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-1">
+                {"// Step 2"}
+              </span>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg sm:text-xl font-black uppercase text-white">
+                Payment Verification
+              </h2>
+            </div>
+
+            {/* Preorder alert locking COD */}
+            {hasPreorders && (
+              <div className="flex items-start space-x-3 p-4 rounded-xl border border-red-500/20 bg-red-500/5 text-red-400">
+                <ShieldAlert className="h-5 w-5 flex-shrink-0 mt-0.5" />
+                <div className="text-xs space-y-1 font-medium leading-relaxed">
+                  <span className="block font-black uppercase">Cash on Delivery Disabled</span>
+                  <p>
+                    Your shopping bag contains **Preorder Campaign** items. Sourcing and custom manufacturing require manual payment confirmation before slots lock in. COD is strictly reserved for Ready Stock items.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Payment Method Selector */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* bKash/Mobile option */}
+              <label
+                className={`p-4 rounded-lg border cursor-pointer flex items-start space-x-3 transition-all ${
+                  paymentMethod === "bkash"
+                    ? "border-[#8aff00] bg-[#8aff00]/5 text-white"
+                    : "border-white/10 bg-zinc-900/20 text-zinc-400 hover:border-white/20"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  checked={paymentMethod === "bkash"}
+                  onChange={() => setPaymentMethod("bkash")}
+                  className="hidden"
+                />
+                <Landmark className={`h-5 w-5 flex-shrink-0 ${paymentMethod === "bkash" ? "text-[#8aff00]" : "text-zinc-500"}`} />
+                <div>
+                  <span className="text-xs font-black uppercase tracking-wider block">bKash / Nagad</span>
+                  <span className="text-[10px] text-zinc-500 block mt-0.5 leading-normal">
+                    Send Money and submit manual Transaction ID (txID).
+                  </span>
+                </div>
+              </label>
+
+              {/* COD option */}
+              <label
+                className={`p-4 rounded-lg border flex items-start space-x-3 transition-all ${
+                  hasPreorders
+                    ? "opacity-40 cursor-not-allowed border-white/5 bg-zinc-950/20 text-zinc-600"
+                    : paymentMethod === "cod"
+                    ? "border-[#8aff00] bg-[#8aff00]/5 text-white cursor-pointer"
+                    : "border-white/10 bg-zinc-900/20 text-zinc-400 hover:border-white/20 cursor-pointer"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  disabled={hasPreorders}
+                  checked={paymentMethod === "cod"}
+                  onChange={() => setPaymentMethod("cod")}
+                  className="hidden"
+                />
+                <Truck className={`h-5 w-5 flex-shrink-0 ${paymentMethod === "cod" ? "text-[#8aff00]" : "text-zinc-500"}`} />
+                <div>
+                  <span className="text-xs font-black uppercase tracking-wider block">Cash on Delivery</span>
+                  <span className="text-[10px] text-zinc-500 block mt-0.5 leading-normal">
+                    Pay at your doorstep (Ready Stock items only).
+                  </span>
+                </div>
+              </label>
+            </div>
+
+            {/* bKash Payment Instructions and input fields */}
+            {paymentMethod === "bkash" && (
+              <div className="border-t border-white/5 pt-5 space-y-4">
+                <div className="p-4 rounded-xl border border-white/5 bg-black/40 space-y-2">
+                  <span className="text-[10px] font-mono font-black text-[#8aff00] uppercase tracking-wider block">
+                    ● Send Money Instructions
+                  </span>
+                  <p className="text-[11px] text-zinc-400 leading-normal font-medium">
+                    Please use the bKash or Nagad app to send the total amount of{" "}
+                    <strong className="text-white font-black font-mono">{grandTotal.toLocaleString()} BDT</strong> to our official wallet number:{" "}
+                    <strong className="text-[#8aff00] font-black font-mono">01700-000000</strong>. Enter your Order name as a reference, then fill in the transaction logs below:
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col space-y-1.5">
+                    <label htmlFor="senderNumber" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      Your Wallet Number (Sender)
+                    </label>
+                    <input
+                      type="tel"
+                      id="senderNumber"
+                      name="senderNumber"
+                      required={paymentMethod === "bkash"}
+                      value={paymentInfo.senderNumber}
+                      onChange={handlePaymentChange}
+                      placeholder="E.G. 017XXXXXXXX"
+                      className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                    />
+                  </div>
+
+                  <div className="flex flex-col space-y-1.5">
+                    <label htmlFor="txId" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      Transaction ID (txID)
+                    </label>
+                    <input
+                      type="text"
+                      id="txId"
+                      name="txId"
+                      required={paymentMethod === "bkash"}
+                      value={paymentInfo.txId}
+                      onChange={handlePaymentChange}
+                      placeholder="E.G. BKASH12345"
+                      className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </form>
+
+        {/* Right Column: Cart / Summary sidebar */}
+        <div className="lg:col-span-5 space-y-6">
+          <div className="p-6 rounded-2xl border border-white/10 bg-zinc-900/40 shadow-2xl space-y-6">
+            <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase text-white">
+              Order Summary
+            </h2>
+
+            {/* Cart Items List */}
+            <div className="space-y-4 max-h-[240px] overflow-y-auto pr-1">
+              {cart.map((item) => (
+                <div key={`${item.id}-${item.size}`} className="flex justify-between items-start text-xs border-b border-white/5 pb-3">
+                  <div className="flex space-x-3">
+                    <div className="relative h-12 w-9 bg-zinc-950 rounded overflow-hidden flex-shrink-0">
+                      <Image src={item.image} alt={item.name} fill className="object-cover" />
+                    </div>
+                    <div>
+                      <span className="font-bold text-white block uppercase tracking-wide leading-tight line-clamp-1">
+                        {item.name}
+                      </span>
+                      <span className="text-[10px] font-mono text-zinc-500 block uppercase mt-0.5">
+                        Size: {item.size} × {item.quantity}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="font-mono text-white text-[11px] font-black">
+                    {(item.price * item.quantity).toLocaleString()} BDT
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Calculations block */}
+            <div className="space-y-2 border-b border-white/5 pb-4 text-xs font-bold">
+              <div className="flex justify-between">
+                <span className="text-zinc-500 uppercase">Subtotal</span>
+                <span className="font-mono text-white">{cartTotal.toLocaleString()} BDT</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-500 uppercase">Shipping Fee</span>
+                <span className="font-mono text-white">
+                  {shippingFee === 0 ? "Calculated in checkout" : `${shippingFee} BDT`}
+                </span>
+              </div>
+            </div>
+
+            {/* Grand Total */}
+            <div className="flex justify-between items-baseline font-[family-name:var(--font-space-grotesk)]">
+              <span className="text-sm font-black uppercase text-white">Grand Total</span>
+              <span className="font-mono text-xl font-black text-[#8aff00] drop-shadow-[0_0_10px_rgba(138,255,0,0.15)]">
+                {grandTotal.toLocaleString()} BDT
+              </span>
+            </div>
+
+            {/* Checkout action button */}
+            <button
+              onClick={() => {
+                const form = document.querySelector("form");
+                if (form) {
+                  form.requestSubmit();
+                }
+              }}
+              disabled={isSubmitting}
+              className={`w-full py-3.5 rounded font-black text-xs uppercase tracking-widest transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center space-x-2 ${
+                hasPreorders
+                  ? "bg-[#8aff00] text-black hover:bg-[#a3ff33]"
+                  : "bg-white text-black hover:bg-zinc-200"
+              }`}
+            >
+              <Wallet className="h-4 w-4" />
+              <span>
+                {isSubmitting
+                  ? "PROCESSING ORDER..."
+                  : hasPreorders
+                  ? "LOCK IN PREORDER SLOT"
+                  : "PLACE CASH ORDER"}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Checkout() {
+  return (
+    <CartProvider>
+      <div
+        className={`${spaceGrotesk.variable} dark bg-[#09090b] text-white min-h-screen flex flex-col font-sans antialiased`}
+      >
+        {/* Navigation */}
+        <Navbar />
+
+        {/* Form component */}
+        <CheckoutForm />
+
+        {/* Footer */}
+        <Footer />
+
+        {/* Global Cart Sidebar */}
+        <CartDrawer />
+      </div>
+    </CartProvider>
+  );
+}

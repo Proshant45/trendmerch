@@ -1,0 +1,108 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+
+export default function Footer() {
+  return (
+    <footer className="border-t border-white/5 bg-zinc-950/80 py-12 mt-auto">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 pb-8 border-b border-white/5">
+          {/* Branding column */}
+          <div className="md:col-span-5 flex flex-col space-y-4">
+            <span className="font-mono text-lg font-black tracking-widest text-white">
+              TREND<span className="text-[#8aff00]">{"//"}</span>MERCH
+            </span>
+            <p className="text-xs text-zinc-500 max-w-xs leading-relaxed font-medium">
+              Bangladesh-focused social-commerce streetwear label. Re-imagining cultural symbols through heavy cotton aesthetics.
+            </p>
+            <div className="flex space-x-3 pt-2">
+              <Link
+                href="https://instagram.com"
+                target="_blank"
+                className="p-2 rounded-full border border-white/10 hover:border-[#8aff00] text-zinc-400 hover:text-[#8aff00] transition-colors"
+                aria-label="Instagram"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                </svg>
+              </Link>
+              <Link
+                href="https://facebook.com"
+                target="_blank"
+                className="p-2 rounded-full border border-white/10 hover:border-[#8aff00] text-zinc-400 hover:text-[#8aff00] transition-colors"
+                aria-label="Facebook"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+                </svg>
+              </Link>
+            </div>
+          </div>
+
+          {/* Quick links */}
+          <div className="md:col-span-3 flex flex-col space-y-3">
+            <span className="font-mono text-xs font-black uppercase text-zinc-400 tracking-wider">
+              Navigation
+            </span>
+            <Link href="/shop" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+              Ready Stock Shop
+            </Link>
+            <Link href="/drop" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+              Drop Campaign
+            </Link>
+            <Link href="/about" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+              About Us
+            </Link>
+            <Link href="/terms" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+              Terms of Service
+            </Link>
+            <Link href="/contact" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+              Contact Support
+            </Link>
+          </div>
+
+          {/* Newsletter */}
+          <div className="md:col-span-4 flex flex-col space-y-3">
+            <span className="font-mono text-xs font-black uppercase text-zinc-400 tracking-wider">
+              Stay Notified
+            </span>
+            <p className="text-xs text-zinc-500 leading-normal font-medium">
+              Subscribe to get SMS/Email alerts the second a new preorder drop goes live.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                alert("Mock signup successful!");
+              }}
+              className="flex space-x-2 mt-2"
+            >
+              <input
+                type="email"
+                placeholder="ENTER YOUR EMAIL"
+                required
+                className="flex-1 rounded bg-zinc-900 border border-white/10 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white placeholder-zinc-600 focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+              />
+              <button
+                type="submit"
+                className="bg-white hover:bg-zinc-200 text-black px-4 py-2 rounded text-xs font-black uppercase tracking-widest transition-colors"
+              >
+                JOIN
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Bottom block */}
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-[10px] text-zinc-600 font-bold">
+          <span>© {new Date().getFullYear()} TRENDMERCH. ALL RIGHTS RESERVED.</span>
+          <span className="mt-2 sm:mt-0 font-mono tracking-widest text-[9px]">
+            MADE IN BANGLADESH {"//"} DHAKA CITY
+          </span>
+        </div>
+      </div>
+    </footer>
+  );
+}

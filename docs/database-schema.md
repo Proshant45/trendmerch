@@ -2,6 +2,10 @@
 
 PostgreSQL schema plan for the TrendMerch ecommerce MVP.
 
+> [!NOTE]
+> A visual map of the tables and their relations is available in the [Database ER Diagram](file:///home/prosh/projects/trendmerch-api/docs/er-diagram.md) document.
+
+
 The schema is optimized for:
 
 - ready-stock T-shirts

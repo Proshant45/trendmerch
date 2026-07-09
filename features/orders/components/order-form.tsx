@@ -547,6 +547,9 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                     onChange={(e) => setDeliveryCharge(parseInt(e.target.value) || 0)}
                     disabled={isPending || deliveryZone !== "custom"}
                   />
+                  {deliveryZone !== "custom" && (
+                    <input type="hidden" name="delivery_charge" value={deliveryCharge} />
+                  )}
                   <FieldError errors={state.fieldErrors?.delivery_charge?.map(m => ({ message: m }))} />
                 </Field>
               </div>
@@ -563,6 +566,9 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                     placeholder="e.g. Dhaka"
                     disabled={isPending || deliveryZone === "inside_dhaka"}
                   />
+                  {deliveryZone === "inside_dhaka" && (
+                    <input type="hidden" name="district" value={district} />
+                  )}
                   <FieldError errors={state.fieldErrors?.district?.map(m => ({ message: m }))} />
                 </Field>
 
@@ -670,6 +676,9 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                     <option value="nagad_manual">Nagad (Manual)</option>
                     <option value="cash_manual">Cash / Bank (Manual)</option>
                   </select>
+                  {paymentPlan === "cod_only" && (
+                    <input type="hidden" name="primary_payment_method" value={primaryPaymentMethod} />
+                  )}
                 </Field>
 
                 <Field>
@@ -688,6 +697,9 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                     <option value="nagad_manual">Nagad (Manual)</option>
                     <option value="cash_manual">Cash / Bank (Manual)</option>
                   </select>
+                  {(paymentPlan === "cod_only" || paymentPlan === "full_prepaid" || paymentPlan === "manual_full") && (
+                    <input type="hidden" name="remaining_payment_method" value={remainingPaymentMethod} />
+                  )}
                 </Field>
               </div>
             </CardContent>

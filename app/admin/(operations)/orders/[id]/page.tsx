@@ -42,7 +42,7 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-12">
       <div className="flex items-center gap-3">
         <Button variant="outline" size="sm" className="h-8 px-2" render={<Link href="/admin/orders" />}>
           <ArrowLeftIcon className="size-4 mr-1" /> Back

@@ -145,7 +145,7 @@ product_kind text not null default 'standard' -- standard, custom_template, bulk
 default_fulfillment_type text not null default 'stock' -- stock, preorder
 status text not null default 'draft' -- draft, active, paused, archived
 base_price int not null check (base_price >= 0)
-compare_at_price_bdt int null check (compare_at_price_bdt is null or compare_at_price_bdt >= 0)
+compare_at_price int null check (compare_at_price is null or compare_at_price >= 0)
 fabric_type text null
 gsm int null check (gsm is null or gsm > 0)
 print_method text null
@@ -257,7 +257,7 @@ estimated_production_start date null
 estimated_delivery_start date null
 estimated_delivery_end date null
 payment_rule text not null default 'advance_required' -- full_payment, advance_required, cod_remaining_allowed
-advance_amount_bdt int null check (advance_amount_bdt is null or advance_amount_bdt >= 0)
+advance_amount int null check (advance_amount is null or advance_amount >= 0)
 minimum_order_threshold int null check (minimum_order_threshold is null or minimum_order_threshold > 0)
 social_post_url text null
 created_at timestamptz
@@ -289,7 +289,7 @@ drop_id uuid not null references drops(id) on delete cascade
 product_id uuid not null references products(id) on delete restrict
 sort_order int not null default 0
 featured boolean not null default false
-drop_price_bdt int null check (drop_price_bdt is null or drop_price_bdt >= 0)
+drop_price int null check (drop_price is null or drop_price >= 0)
 created_at timestamptz
 ```
 
@@ -352,12 +352,12 @@ utm_source text null
 utm_medium text null
 utm_campaign text null
 order_type text not null -- ready_stock, preorder, custom, bulk, manual
-subtotal_bdt int not null check (subtotal_bdt >= 0)
-delivery_charge_bdt int not null default 0 check (delivery_charge_bdt >= 0)
-discount_bdt int not null default 0 check (discount_bdt >= 0)
-total_bdt int not null check (total_bdt >= 0)
-advance_required_bdt int not null default 0 check (advance_required_bdt >= 0)
-amount_due_bdt int not null default 0 check (amount_due_bdt >= 0)
+subtotal int not null check (subtotal >= 0)
+delivery_charge int not null default 0 check (delivery_charge >= 0)
+discount int not null default 0 check (discount >= 0)
+total int not null check (total >= 0)
+advance_required int not null default 0 check (advance_required >= 0)
+amount_due int not null default 0 check (amount_due >= 0)
 payment_plan text not null -- cod_only, full_prepaid, advance_then_cod, advance_then_manual, manual_full
 primary_payment_method text null -- cod, bkash_manual, nagad_manual, bank_transfer
 remaining_payment_method text null -- cod, bkash_manual, nagad_manual
@@ -414,9 +414,9 @@ variant_label_snapshot text null
 tshirt_type_snapshot text null
 size_snapshot text null
 color_snapshot text null
-unit_price_bdt int not null check (unit_price_bdt >= 0)
+unit_price int not null check (unit_price >= 0)
 quantity int not null check (quantity > 0)
-line_total_bdt int not null check (line_total_bdt >= 0)
+line_total int not null check (line_total >= 0)
 fulfillment_type text not null -- stock, preorder, custom, bulk
 production_batch_id uuid null -- FK added after production_batches exists
 created_at timestamptz
@@ -445,7 +445,7 @@ order_id uuid not null references orders(id) on delete restrict
 method text not null -- cod, bkash_manual, nagad_manual, bank_transfer, gateway
 payment_type text not null -- advance, full, cod_collection, remaining, refund
 status text not null default 'pending_verification'
-amount_bdt int not null check (amount_bdt >= 0)
+amount int not null check (amount >= 0)
 sender_number_raw text null
 sender_number_normalized text null
 transaction_id text null
@@ -484,15 +484,15 @@ zone text not null -- dhaka, outside_dhaka, remote, bulk
 courier_partner text null
 courier_order_id text null
 tracking_id text null
-delivery_charge_collected_bdt int not null default 0 check (delivery_charge_collected_bdt >= 0)
-courier_cost_bdt int null check (courier_cost_bdt is null or courier_cost_bdt >= 0)
-cod_amount_bdt int null check (cod_amount_bdt is null or cod_amount_bdt >= 0)
+delivery_charge_collected int not null default 0 check (delivery_charge_collected >= 0)
+courier_cost int null check (courier_cost is null or courier_cost >= 0)
+cod_amount int null check (cod_amount is null or cod_amount >= 0)
 cod_status text null -- not_applicable, pending_collection, collected_by_courier, payout_pending, payout_received, disputed
 cod_collected_at timestamptz null
 cod_payout_received_at timestamptz null
-courier_fee_bdt int null check (courier_fee_bdt is null or courier_fee_bdt >= 0)
-cod_fee_bdt int null check (cod_fee_bdt is null or cod_fee_bdt >= 0)
-net_payout_bdt int null check (net_payout_bdt is null or net_payout_bdt >= 0)
+courier_fee int null check (courier_fee is null or courier_fee >= 0)
+cod_fee int null check (cod_fee is null or cod_fee >= 0)
+net_payout int null check (net_payout is null or net_payout >= 0)
 status text not null default 'not_ready'
 failed_reason text null
 redelivery_count int not null default 0 check (redelivery_count >= 0)
@@ -545,10 +545,10 @@ reference_file_url text null
 description text null
 deadline date null
 delivery_location text null
-budget_bdt int null check (budget_bdt is null or budget_bdt >= 0)
+budget int null check (budget is null or budget >= 0)
 status text not null default 'submitted'
-quote_amount_bdt int null check (quote_amount_bdt is null or quote_amount_bdt >= 0)
-advance_required_bdt int null check (advance_required_bdt is null or advance_required_bdt >= 0)
+quote_amount int null check (quote_amount is null or quote_amount >= 0)
+advance_required int null check (advance_required is null or advance_required >= 0)
 proof_url text null
 converted_order_id uuid null references orders(id) on delete set null
 assigned_user_id uuid null references users(id) on delete set null
@@ -578,10 +578,10 @@ design_reference_url text null
 description text null
 deadline date null
 delivery_location text null
-budget_bdt int null check (budget_bdt is null or budget_bdt >= 0)
+budget int null check (budget is null or budget >= 0)
 status text not null default 'inquiry_submitted'
-quote_amount_bdt int null check (quote_amount_bdt is null or quote_amount_bdt >= 0)
-advance_required_bdt int null check (advance_required_bdt is null or advance_required_bdt >= 0)
+quote_amount int null check (quote_amount is null or quote_amount >= 0)
+advance_required int null check (advance_required is null or advance_required >= 0)
 converted_order_id uuid null references orders(id) on delete set null
 assigned_user_id uuid null references users(id) on delete set null
 notes_admin text null
@@ -625,7 +625,7 @@ status text not null default 'draft'
 expected_completion_date date null
 actual_completion_date date null
 total_quantity int not null default 0 check (total_quantity >= 0)
-total_cost_bdt int null check (total_cost_bdt is null or total_cost_bdt >= 0)
+total_cost int null check (total_cost is null or total_cost >= 0)
 notes text null
 created_by_user_id uuid null references users(id) on delete set null
 created_at timestamptz
@@ -652,8 +652,8 @@ tshirt_type_snapshot text null
 size_snapshot text null
 color_snapshot text null
 quantity int not null check (quantity > 0)
-unit_cost_bdt int null check (unit_cost_bdt is null or unit_cost_bdt >= 0)
-total_cost_bdt int null check (total_cost_bdt is null or total_cost_bdt >= 0)
+unit_cost int null check (unit_cost is null or unit_cost >= 0)
+total_cost int null check (total_cost is null or total_cost >= 0)
 qc_passed_quantity int null check (qc_passed_quantity is null or qc_passed_quantity >= 0)
 qc_failed_quantity int null check (qc_failed_quantity is null or qc_failed_quantity >= 0)
 notes text null

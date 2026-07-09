@@ -5,7 +5,7 @@ CREATE TABLE drop_products (
     product_id      uuid NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     sort_order      int NOT NULL DEFAULT 0,
     featured        boolean NOT NULL DEFAULT false,
-    drop_price_bdt  int CHECK (drop_price_bdt IS NULL OR drop_price_bdt >= 0),
+    drop_price      int CHECK (drop_price IS NULL OR drop_price >= 0),
     created_at      timestamptz NOT NULL DEFAULT now()
 );
 

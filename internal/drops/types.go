@@ -140,7 +140,7 @@ type Drop struct {
 	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start,omitempty"`
 	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end,omitempty"`
 	PaymentRule              string     `gorm:"type:text;not null;default:advance_required" json:"payment_rule"`
-	AdvanceAmountBDT         *int       `json:"advance_amount_bdt,omitempty"`
+	AdvanceAmount            *int       `gorm:"column:advance_amount" json:"advance_amount,omitempty"`
 	MinimumOrderThreshold    *int       `json:"minimum_order_threshold,omitempty"`
 	SocialPostURL            string     `gorm:"type:text" json:"social_post_url,omitempty"`
 	CreatedAt                time.Time  `json:"created_at"`
@@ -173,7 +173,7 @@ type DropProduct struct {
 	ProductID    string    `gorm:"type:uuid;not null" json:"product_id"`
 	SortOrder    int       `gorm:"not null;default:0" json:"sort_order"`
 	Featured     bool      `gorm:"not null;default:false" json:"featured"`
-	DropPriceBDT *int      `json:"drop_price_bdt,omitempty"`
+	DropPrice    *int      `gorm:"column:drop_price" json:"drop_price,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 
@@ -204,7 +204,7 @@ type CreateDropRequest struct {
 	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start"`
 	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end"`
 	PaymentRule              string     `json:"payment_rule"`
-	AdvanceAmountBDT         *int       `json:"advance_amount_bdt"`
+	AdvanceAmount            *int       `json:"advance_amount"`
 	MinimumOrderThreshold    *int       `json:"minimum_order_threshold"`
 	SocialPostURL            string     `json:"social_post_url"`
 }
@@ -220,7 +220,7 @@ type UpdateDropRequest struct {
 	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start"`
 	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end"`
 	PaymentRule              *string    `json:"payment_rule"`
-	AdvanceAmountBDT         *int       `json:"advance_amount_bdt"`
+	AdvanceAmount            *int       `json:"advance_amount"`
 	MinimumOrderThreshold    *int       `json:"minimum_order_threshold"`
 	SocialPostURL            *string    `json:"social_post_url"`
 }
@@ -233,13 +233,13 @@ type AddDropProductRequest struct {
 	ProductID    string `json:"product_id" binding:"required"`
 	SortOrder    int    `json:"sort_order"`
 	Featured     bool   `json:"featured"`
-	DropPriceBDT *int   `json:"drop_price_bdt"`
+	DropPrice    *int   `json:"drop_price"`
 }
 
 type UpdateDropProductRequest struct {
 	SortOrder    *int  `json:"sort_order"`
 	Featured     *bool `json:"featured"`
-	DropPriceBDT *int  `json:"drop_price_bdt"`
+	DropPrice    *int  `json:"drop_price"`
 }
 
 type DropFilter struct {
@@ -263,7 +263,7 @@ type DropResponse struct {
 	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start,omitempty"`
 	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end,omitempty"`
 	PaymentRule              string     `json:"payment_rule"`
-	AdvanceAmountBDT         *int       `json:"advance_amount_bdt,omitempty"`
+	AdvanceAmount            *int       `json:"advance_amount,omitempty"`
 	MinimumOrderThreshold    *int       `json:"minimum_order_threshold,omitempty"`
 	SocialPostURL            string     `json:"social_post_url,omitempty"`
 	CreatedAt                time.Time  `json:"created_at"`
@@ -284,7 +284,7 @@ type DropProductResponse struct {
 	BasePrice    int       `json:"base_price"`
 	SortOrder    int       `json:"sort_order"`
 	Featured     bool      `json:"featured"`
-	DropPriceBDT *int      `json:"drop_price_bdt,omitempty"`
+	DropPrice    *int      `json:"drop_price,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 
@@ -305,7 +305,7 @@ func ToDropResponse(d *Drop) DropResponse {
 		EstimatedDeliveryStart:   d.EstimatedDeliveryStart,
 		EstimatedDeliveryEnd:     d.EstimatedDeliveryEnd,
 		PaymentRule:              d.PaymentRule,
-		AdvanceAmountBDT:         d.AdvanceAmountBDT,
+		AdvanceAmount:            d.AdvanceAmount,
 		MinimumOrderThreshold:    d.MinimumOrderThreshold,
 		SocialPostURL:            d.SocialPostURL,
 		CreatedAt:                d.CreatedAt,
@@ -330,7 +330,7 @@ func ToDropProductResponse(dp *DropProduct, ps *ProductSummary) DropProductRespo
 		BasePrice:    ps.BasePrice,
 		SortOrder:    dp.SortOrder,
 		Featured:     dp.Featured,
-		DropPriceBDT: dp.DropPriceBDT,
+		DropPrice:    dp.DropPrice,
 		CreatedAt:    dp.CreatedAt,
 	}
 }

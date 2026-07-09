@@ -56,7 +56,7 @@ func (s *service) CreateDrop(ctx context.Context, req CreateDropRequest) (*DropR
 		return nil, ErrInvalidPaymentRule
 	}
 
-	if req.AdvanceAmountBDT != nil && *req.AdvanceAmountBDT < 0 {
+	if req.AdvanceAmount != nil && *req.AdvanceAmount < 0 {
 		return nil, ErrInvalidPrice
 	}
 
@@ -77,7 +77,7 @@ func (s *service) CreateDrop(ctx context.Context, req CreateDropRequest) (*DropR
 		EstimatedDeliveryStart:   req.EstimatedDeliveryStart,
 		EstimatedDeliveryEnd:     req.EstimatedDeliveryEnd,
 		PaymentRule:              paymentRule,
-		AdvanceAmountBDT:         req.AdvanceAmountBDT,
+		AdvanceAmount:            req.AdvanceAmount,
 		MinimumOrderThreshold:    req.MinimumOrderThreshold,
 		SocialPostURL:            strings.TrimSpace(req.SocialPostURL),
 	}
@@ -196,11 +196,11 @@ func (s *service) UpdateDrop(ctx context.Context, id string, req UpdateDropReque
 		}
 		d.PaymentRule = rule
 	}
-	if req.AdvanceAmountBDT != nil {
-		if *req.AdvanceAmountBDT < 0 {
+	if req.AdvanceAmount != nil {
+		if *req.AdvanceAmount < 0 {
 			return nil, ErrInvalidPrice
 		}
-		d.AdvanceAmountBDT = req.AdvanceAmountBDT
+		d.AdvanceAmount = req.AdvanceAmount
 	}
 	if req.MinimumOrderThreshold != nil {
 		d.MinimumOrderThreshold = req.MinimumOrderThreshold
@@ -280,16 +280,16 @@ func (s *service) AddDropProduct(ctx context.Context, dropID string, req AddDrop
 		return nil, err
 	}
 
-	if req.DropPriceBDT != nil && *req.DropPriceBDT < 0 {
+	if req.DropPrice != nil && *req.DropPrice < 0 {
 		return nil, ErrInvalidPrice
 	}
 
 	dp := &DropProduct{
-		DropID:       dropID,
-		ProductID:    req.ProductID,
-		SortOrder:    req.SortOrder,
-		Featured:     req.Featured,
-		DropPriceBDT: req.DropPriceBDT,
+		DropID:    dropID,
+		ProductID: req.ProductID,
+		SortOrder: req.SortOrder,
+		Featured:  req.Featured,
+		DropPrice: req.DropPrice,
 	}
 
 	if err := s.repo.CreateDropProduct(ctx, dp); err != nil {
@@ -345,11 +345,11 @@ func (s *service) UpdateDropProduct(ctx context.Context, id string, req UpdateDr
 	if req.Featured != nil {
 		dp.Featured = *req.Featured
 	}
-	if req.DropPriceBDT != nil {
-		if *req.DropPriceBDT < 0 {
+	if req.DropPrice != nil {
+		if *req.DropPrice < 0 {
 			return nil, ErrInvalidPrice
 		}
-		dp.DropPriceBDT = req.DropPriceBDT
+		dp.DropPrice = req.DropPrice
 	}
 
 	if err := s.repo.UpdateDropProduct(ctx, dp); err != nil {

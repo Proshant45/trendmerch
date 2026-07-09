@@ -250,8 +250,8 @@ func TestCreateDropRejectsNegativeAdvance(t *testing.T) {
 	svc := NewService(repo, pr)
 
 	_, err := svc.CreateDrop(t.Context(), CreateDropRequest{
-		Name:             "Negative Advance",
-		AdvanceAmountBDT: intPtr(-100),
+		Name:          "Negative Advance",
+		AdvanceAmount: intPtr(-100),
 	})
 	if err != ErrInvalidPrice {
 		t.Errorf("expected ErrInvalidPrice, got %v", err)

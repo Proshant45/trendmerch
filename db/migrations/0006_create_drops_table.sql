@@ -13,7 +13,7 @@ CREATE TABLE drops (
     estimated_delivery_start    date,
     estimated_delivery_end      date,
     payment_rule                text NOT NULL DEFAULT 'advance_required',
-    advance_amount_bdt          int CHECK (advance_amount_bdt IS NULL OR advance_amount_bdt >= 0),
+    advance_amount              int CHECK (advance_amount IS NULL OR advance_amount >= 0),
     minimum_order_threshold     int CHECK (minimum_order_threshold IS NULL OR minimum_order_threshold > 0),
     social_post_url             text,
     created_at                  timestamptz NOT NULL DEFAULT now(),

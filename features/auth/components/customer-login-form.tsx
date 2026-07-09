@@ -8,7 +8,6 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
   Field,
-  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
@@ -64,11 +63,12 @@ export function CustomerLoginForm() {
       if (result && !result.success) {
         toast.error(result.message || "Invalid OTP code.")
       }
-    } catch (error: any) {
+    } catch (error) {
       // In Next.js, redirect throws a special redirect error that should be ignored or let bubble,
       // but if we call it from Client Component directly, we must handle it.
       // Actually, verifyOTPAction calls redirect() on success.
-      if (error && error.digest && error.digest.includes("NEXT_REDIRECT")) {
+      const err = error as { digest?: string }
+      if (err && err.digest && err.digest.includes("NEXT_REDIRECT")) {
         router.push("/checkout")
         return
       }

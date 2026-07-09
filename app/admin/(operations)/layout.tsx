@@ -87,6 +87,11 @@ const navSections: AdminNavSection[] = [
         label: "Users",
         iconName: "users",
       },
+      {
+        href: "/admin/customers",
+        label: "Customers",
+        iconName: "users",
+      },
     ],
   },
 ]

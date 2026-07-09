@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Space_Grotesk } from "next/font/google"
-import { ArrowLeft, Loader2 as Loader2Icon, LogOut, Package, User, CheckCircle } from "lucide-react"
+import { Loader2 as Loader2Icon, LogOut, Package, User } from "lucide-react"
 import { toast } from "sonner"
 
 import Navbar from "@/components/storefront/navbar"
@@ -86,7 +86,7 @@ function AccountDashboard() {
       const updated = await updateCustomerProfile(token, profileForm)
       setCustomer(updated)
       toast.success("Profile updated successfully!")
-    } catch (err: any) {
+    } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update profile.")
     } finally {
       setIsUpdating(false)

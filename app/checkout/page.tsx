@@ -24,7 +24,6 @@ function CheckoutForm() {
   const router = useRouter();
   const { cart, cartTotal, clearCart } = useCart();
 
-  const [customer, setCustomer] = useState<any>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
@@ -52,7 +51,6 @@ function CheckoutForm() {
         const auth = await checkCustomerAuth();
         if (auth.authenticated && auth.token && auth.user) {
           setToken(auth.token);
-          setCustomer(auth.user);
           setShippingInfo({
             name: auth.user.name || "",
             email: auth.user.email || "",

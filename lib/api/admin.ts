@@ -119,3 +119,66 @@ export async function listCategories(token: string) {
 export async function listProducts(token: string) {
   return apiFetch<ProductSummary[]>("/admin/products", { token })
 }
+
+// --- Customer Management API ---
+
+import type { CustomerProfile } from "@/lib/domain/orders"
+
+export type CustomerFilters = {
+  search?: string
+  page?: number
+  limit?: number
+}
+
+export type UpdateCustomerInput = {
+  name?: string
+  email?: string
+  default_district?: string
+  default_area?: string
+  default_address?: string
+  notes?: string
+}
+
+export async function listCustomers(token: string, filters: CustomerFilters = {}) {
+  const res = await apiFetch<{ data: CustomerProfile[]; total: number; page: number; limit: number }>(
+    "/admin/customers",
+    {
+      token,
+      query: {
+        search: filters.search,
+        page: filters.page?.toString(),
+        limit: filters.limit?.toString(),
+      },
+    }
+  )
+
+  return {
+    customers: res.data || [],
+    total: res.total || 0,
+    page: res.page || 1,
+    limit: res.limit || 10,
+  }
+}
+
+export async function getCustomer(token: string, id: string) {
+  return apiFetch<CustomerProfile>(`/admin/customers/${id}`, { token })
+}
+
+export async function updateCustomer(
+  token: string,
+  id: string,
+  input: UpdateCustomerInput
+) {
+  return apiFetch<CustomerProfile>(`/admin/customers/${id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export async function deleteCustomer(token: string, id: string) {
+  return apiFetch<void>(`/admin/customers/${id}`, {
+    method: "DELETE",
+    token,
+  })
+}

@@ -203,20 +203,20 @@ export function DropForm({
           </Field>
 
           <Field
-            data-invalid={Boolean(state.fieldErrors?.advance_amount_bdt)}
+            data-invalid={Boolean(state.fieldErrors?.advance_amount)}
           >
             <FieldLabel htmlFor="drop-advance">Advance (৳)</FieldLabel>
             <Input
               id="drop-advance"
-              name="advance_amount_bdt"
+              name="advance_amount"
               type="number"
               min={0}
-              defaultValue={drop?.advance_amount_bdt ?? ""}
+              defaultValue={drop?.advance_amount ?? ""}
               disabled={isPending}
               placeholder="e.g. 200"
             />
             <FieldError
-              errors={state.fieldErrors?.advance_amount_bdt?.map(
+              errors={state.fieldErrors?.advance_amount?.map(
                 (message) => ({ message }),
               )}
             />

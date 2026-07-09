@@ -33,7 +33,7 @@ export type Drop = {
   estimated_delivery_start?: string | null
   estimated_delivery_end?: string | null
   payment_rule: PaymentRule
-  advance_amount_bdt?: number | null
+  advance_amount?: number | null
   minimum_order_threshold?: number | null
   social_post_url?: string
   created_at: string
@@ -49,7 +49,7 @@ export type DropProduct = {
   base_price: number
   sort_order: number
   featured: boolean
-  drop_price_bdt?: number | null
+  drop_price?: number | null
   created_at: string
 }
 

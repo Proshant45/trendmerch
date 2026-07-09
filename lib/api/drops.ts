@@ -26,7 +26,7 @@ export type CreateDropInput = {
   estimated_delivery_start?: string | null
   estimated_delivery_end?: string | null
   payment_rule?: PaymentRule
-  advance_amount_bdt?: number | null
+  advance_amount?: number | null
   minimum_order_threshold?: number | null
   social_post_url?: string
 }
@@ -42,7 +42,7 @@ export type UpdateDropInput = {
   estimated_delivery_start?: string | null
   estimated_delivery_end?: string | null
   payment_rule?: PaymentRule
-  advance_amount_bdt?: number | null
+  advance_amount?: number | null
   minimum_order_threshold?: number | null
   social_post_url?: string
 }
@@ -99,13 +99,13 @@ export type AddDropProductInput = {
   product_id: string
   sort_order?: number
   featured?: boolean
-  drop_price_bdt?: number | null
+  drop_price?: number | null
 }
 
 export type UpdateDropProductInput = {
   sort_order?: number
   featured?: boolean
-  drop_price_bdt?: number | null
+  drop_price?: number | null
 }
 
 export async function listDropProducts(token: string, dropId: string) {

@@ -83,7 +83,7 @@ export function DropProductManager({
 
   const handleStartEdit = (dp: DropProduct) => {
     setEditingId(dp.id)
-    setEditPrice(dp.drop_price_bdt?.toString() ?? "")
+    setEditPrice(dp.drop_price?.toString() ?? "")
     setEditSortOrder(dp.sort_order.toString())
     setEditFeatured(dp.featured)
   }
@@ -103,7 +103,7 @@ export function DropProductManager({
 
     startTransition(async () => {
       const res = await updateDropProductAction(dpId, dropId, {
-        drop_price_bdt: price,
+        drop_price: price,
         sort_order: sortOrder,
         featured: editFeatured,
       })
@@ -167,8 +167,8 @@ export function DropProductManager({
                         placeholder={`৳${dp.base_price}`}
                       />
                     ) : (
-                      dp.drop_price_bdt !== null && dp.drop_price_bdt !== undefined ? (
-                        <span className="font-semibold text-emerald-600">৳{dp.drop_price_bdt}</span>
+                      dp.drop_price !== null && dp.drop_price !== undefined ? (
+                        <span className="font-semibold text-emerald-600">৳{dp.drop_price}</span>
                       ) : (
                         <span className="text-muted-foreground italic">Use base price (৳{dp.base_price})</span>
                       )

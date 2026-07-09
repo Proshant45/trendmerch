@@ -122,7 +122,7 @@ export default async function AdminDropsPage({
                   </TableCell>
                   <TableCell className="text-sm">
                     {paymentRuleLabels[drop.payment_rule]}
-                    {drop.advance_amount_bdt && ` (৳${drop.advance_amount_bdt})`}
+                    {drop.advance_amount && ` (৳${drop.advance_amount})`}
                   </TableCell>
                   <TableCell className="text-sm">
                     {drop.starts_at ? formatDateTime(drop.starts_at) : "-"}

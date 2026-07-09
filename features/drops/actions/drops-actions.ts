@@ -28,7 +28,7 @@ const createDropSchema = z.object({
   starts_at: z.string().trim().optional(),
   closes_at: z.string().trim().optional(),
   payment_rule: z.enum(PAYMENT_RULES).optional(),
-  advance_amount_bdt: z.preprocess(
+  advance_amount: z.preprocess(
     (val) => (val === "" || val === null || val === undefined ? undefined : Number(val)),
     z.number().int().min(0, "Advance amount must be non-negative.").optional(),
   ),
@@ -47,7 +47,7 @@ const updateDropSchema = z.object({
   starts_at: z.string().trim().optional(),
   closes_at: z.string().trim().optional(),
   payment_rule: z.enum(PAYMENT_RULES).optional(),
-  advance_amount_bdt: z.preprocess(
+  advance_amount: z.preprocess(
     (val) => (val === "" || val === null || val === undefined ? undefined : Number(val)),
     z.number().int().min(0, "Advance amount must be non-negative.").optional(),
   ),
@@ -91,7 +91,7 @@ export async function createDropAction(
     starts_at: formData.get("starts_at"),
     closes_at: formData.get("closes_at"),
     payment_rule: formData.get("payment_rule") || undefined,
-    advance_amount_bdt: formData.get("advance_amount_bdt"),
+    advance_amount: formData.get("advance_amount"),
     minimum_order_threshold: formData.get("minimum_order_threshold"),
     social_post_url: formData.get("social_post_url"),
   })
@@ -136,7 +136,7 @@ export async function updateDropAction(
     starts_at: formData.get("starts_at"),
     closes_at: formData.get("closes_at"),
     payment_rule: formData.get("payment_rule") || undefined,
-    advance_amount_bdt: formData.get("advance_amount_bdt"),
+    advance_amount: formData.get("advance_amount"),
     minimum_order_threshold: formData.get("minimum_order_threshold"),
     social_post_url: formData.get("social_post_url"),
   })
@@ -194,14 +194,14 @@ export async function updateDropStatusAction(
 export async function addDropProductAction(
   dropId: string,
   productId: string,
-  dropPriceBdt?: number,
+  dropPrice?: number,
 ): Promise<{ ok: boolean; message: string }> {
   const token = await requireAdminToken()
 
   try {
     await addDropProduct(token, dropId, {
       product_id: productId,
-      drop_price_bdt: dropPriceBdt,
+      drop_price: dropPrice,
     })
   } catch (error) {
     return {
@@ -217,7 +217,7 @@ export async function addDropProductAction(
 export async function updateDropProductAction(
   dropProductId: string,
   dropId: string,
-  input: { sort_order?: number; featured?: boolean; drop_price_bdt?: number | null },
+  input: { sort_order?: number; featured?: boolean; drop_price?: number | null },
 ): Promise<{ ok: boolean; message: string }> {
   const token = await requireAdminToken()
 

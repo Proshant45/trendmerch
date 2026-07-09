@@ -83,6 +83,14 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.PUT("/drop-products/:id", s.dropsHandler.UpdateDropProduct)
 	adminRoutes.DELETE("/drop-products/:id", s.dropsHandler.RemoveDropProduct)
 
+	// Orders
+	adminRoutes.POST("/orders", s.ordersHandler.CreateOrder)
+	adminRoutes.GET("/orders", s.ordersHandler.ListOrders)
+	adminRoutes.GET("/orders/:id", s.ordersHandler.GetOrder)
+	adminRoutes.PUT("/orders/:id", s.ordersHandler.UpdateOrder)
+	adminRoutes.PUT("/orders/:id/status", s.ordersHandler.UpdateOrderStatus)
+	adminRoutes.PUT("/orders/:id/payment-status", s.ordersHandler.UpdateOrderPaymentStatus)
+
 	return r
 }
 

@@ -12,6 +12,7 @@ import (
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/drops"
+	"trendmerch-api/internal/orders"
 )
 
 type Server struct {
@@ -23,10 +24,11 @@ type Server struct {
 	adminHandler   *admin.Handler
 	catalogHandler *catalog.Handler
 	dropsHandler   *drops.Handler
+	ordersHandler  *orders.Handler
 	jwtManager     *auth.JWTManager
 }
 
-func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
+func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
 	if cfg.Port <= 0 {
 		return nil, fmt.Errorf("server port must be positive: %d", cfg.Port)
 	}
@@ -45,6 +47,9 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 	if dropsHandler == nil {
 		return nil, errors.New("drops handler is required")
 	}
+	if ordersHandler == nil {
+		return nil, errors.New("orders handler is required")
+	}
 	if jwtManager == nil {
 		return nil, errors.New("jwt manager is required")
 	}
@@ -57,6 +62,7 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 		adminHandler:   adminHandler,
 		catalogHandler: catalogHandler,
 		dropsHandler:   dropsHandler,
+		ordersHandler:  ordersHandler,
 		jwtManager:     jwtManager,
 	}
 

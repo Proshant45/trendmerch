@@ -16,6 +16,7 @@ import (
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/drops"
+	"trendmerch-api/internal/orders"
 	"trendmerch-api/internal/server"
 	"trendmerch-api/internal/storage"
 )
@@ -98,7 +99,14 @@ func main() {
 	dropsSvc := drops.NewService(dropsRepo, productReader)
 	dropsHandler := drops.NewHandler(dropsSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, jwtManager)
+	// Orders module
+	ordersCatalogReader := orders.NewCatalogProductReader(catalogRepo)
+	ordersDropReader := orders.NewDropCampaignReader(dropsRepo)
+	ordersRepo := orders.NewRepository(db.DB())
+	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader)
+	ordersHandler := orders.NewHandler(ordersSvc)
+
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, jwtManager)
 	if err != nil {
 		slog.Error("configure server", "error", err)
 		os.Exit(1)

@@ -1,0 +1,616 @@
+package orders
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// --- Fake Repository ---
+
+type fakeRepository struct {
+	customers map[string]*Customer
+	orders    map[string]*Order
+	orderNums int64
+}
+
+func newFakeRepository() *fakeRepository {
+	return &fakeRepository{
+		customers: make(map[string]*Customer),
+		orders:    make(map[string]*Order),
+	}
+}
+
+func (r *fakeRepository) GetOrCreateCustomerByPhone(ctx context.Context, c *Customer) error {
+	for _, existing := range r.customers {
+		if existing.PhoneNormalized == c.PhoneNormalized {
+			c.ID = existing.ID
+			c.CreatedAt = existing.CreatedAt
+			c.UpdatedAt = existing.UpdatedAt
+			return nil
+		}
+	}
+	if c.ID == "" {
+		c.ID = "cust-" + c.PhoneNormalized
+	}
+	c.CreatedAt = time.Now()
+	c.UpdatedAt = time.Now()
+	r.customers[c.ID] = c
+	return nil
+}
+
+func (r *fakeRepository) CreateOrder(ctx context.Context, o *Order) error {
+	if o.ID == "" {
+		o.ID = "ord-" + o.OrderNumber
+	}
+	for _, existing := range r.orders {
+		if existing.OrderNumber == o.OrderNumber {
+			return ErrDuplicateOrderNum
+		}
+	}
+	r.orders[o.ID] = o
+	return nil
+}
+
+func (r *fakeRepository) FindOrderByID(ctx context.Context, id string) (*Order, error) {
+	o, ok := r.orders[id]
+	if !ok {
+		return nil, ErrOrderNotFound
+	}
+	return o, nil
+}
+
+func (r *fakeRepository) FindOrderByNumber(ctx context.Context, number string) (*Order, error) {
+	for _, o := range r.orders {
+		if o.OrderNumber == number {
+			return o, nil
+		}
+	}
+	return nil, ErrOrderNotFound
+}
+
+func (r *fakeRepository) ListOrders(ctx context.Context, filter OrderFilter) (int64, []Order, error) {
+	var results []Order
+	for _, o := range r.orders {
+		if filter.OrderStatus != "" && o.OrderStatus != filter.OrderStatus {
+			continue
+		}
+		if filter.PaymentStatus != "" && o.PaymentStatus != filter.PaymentStatus {
+			continue
+		}
+		if filter.OrderType != "" && o.OrderType != filter.OrderType {
+			continue
+		}
+		if filter.Search != "" {
+			search := strings.ToLower(filter.Search)
+			if !strings.Contains(strings.ToLower(o.OrderNumber), search) &&
+				!strings.Contains(strings.ToLower(o.CustomerName), search) {
+				continue
+			}
+		}
+		results = append(results, *o)
+	}
+	return int64(len(results)), results, nil
+}
+
+func (r *fakeRepository) UpdateOrder(ctx context.Context, o *Order) error {
+	r.orders[o.ID] = o
+	return nil
+}
+
+func (r *fakeRepository) NextOrderNumber(ctx context.Context) (string, error) {
+	r.orderNums++
+	now := time.Now().In(time.FixedZone("BDT", 6*3600))
+	dateStr := now.Format("060102")
+	return fmt.Sprintf("TM-%s-%04d", dateStr, r.orderNums), nil
+}
+
+// --- Fake Catalog Reader ---
+
+type fakeCatalogReader struct {
+	products map[string]*CatalogProductInfo
+	variants map[string]*CatalogVariantInfo
+	stock    map[string]int
+	reserved map[string]int
+}
+
+func newFakeCatalogReader() *fakeCatalogReader {
+	return &fakeCatalogReader{
+		products: make(map[string]*CatalogProductInfo),
+		variants: make(map[string]*CatalogVariantInfo),
+		stock:    make(map[string]int),
+		reserved: make(map[string]int),
+	}
+}
+
+func (cr *fakeCatalogReader) addProduct(id, name string, basePrice int) {
+	cr.products[id] = &CatalogProductInfo{
+		ID:        id,
+		Name:      name,
+		BasePrice: basePrice,
+	}
+}
+
+func (cr *fakeCatalogReader) addVariant(id, productID, size, color string, priceOverride *int, stock int) {
+	cr.variants[id] = &CatalogVariantInfo{
+		ID:            id,
+		ProductID:     productID,
+		Size:          size,
+		ColorName:     color,
+		TShirtType:    "regular",
+		PriceOverride: priceOverride,
+	}
+	cr.stock[id] = stock
+	cr.reserved[id] = 0
+}
+
+func (cr *fakeCatalogReader) GetProduct(ctx context.Context, productID string) (*CatalogProductInfo, error) {
+	p, ok := cr.products[productID]
+	if !ok {
+		return nil, ErrProductNotFound
+	}
+	return p, nil
+}
+
+func (cr *fakeCatalogReader) GetVariant(ctx context.Context, variantID string) (*CatalogVariantInfo, error) {
+	v, ok := cr.variants[variantID]
+	if !ok {
+		return nil, ErrProductNotFound
+	}
+	return v, nil
+}
+
+func (cr *fakeCatalogReader) ReserveStock(ctx context.Context, variantID string, quantity int) error {
+	v, ok := cr.variants[variantID]
+	if !ok {
+		return ErrProductNotFound
+	}
+	available := cr.stock[v.ID] - cr.reserved[v.ID]
+	if available < quantity {
+		return ErrInsufficientStock
+	}
+	cr.reserved[v.ID] += quantity
+	return nil
+}
+
+func (cr *fakeCatalogReader) ReleaseStock(ctx context.Context, variantID string, quantity int) error {
+	v, ok := cr.variants[variantID]
+	if !ok {
+		return ErrProductNotFound
+	}
+	cr.reserved[v.ID] -= quantity
+	if cr.reserved[v.ID] < 0 {
+		cr.reserved[v.ID] = 0
+	}
+	return nil
+}
+
+// --- Fake Drop Reader ---
+
+type fakeDropReader struct {
+	drops map[string]*DropInfo
+}
+
+func newFakeDropReader() *fakeDropReader {
+	return &fakeDropReader{
+		drops: make(map[string]*DropInfo),
+	}
+}
+
+func (dr *fakeDropReader) addDrop(id, code, status, paymentRule string, advanceAmount *int) {
+	dr.drops[id] = &DropInfo{
+		ID:               id,
+		Code:             code,
+		Status:           status,
+		PaymentRule:      paymentRule,
+		AdvanceAmount: advanceAmount,
+	}
+}
+
+func (dr *fakeDropReader) GetDrop(ctx context.Context, dropID string) (*DropInfo, error) {
+	d, ok := dr.drops[dropID]
+	if !ok {
+		return nil, errors.New("drop not found")
+	}
+	return d, nil
+}
+
+// --- Helper pointer generators ---
+
+func intPtr(v int) *int {
+	return &v
+}
+
+func strPtr(s string) *string {
+	return &s
+}
+
+// --- Tests ---
+
+func TestCreateOrderReadyStock(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka, Bangladesh",
+		OrderType:        OrderTypeReadyStock,
+		DeliveryCharge:   60,
+		Discount:         50,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{
+				ProductID: "prod-1",
+				VariantID: "var-1",
+				Quantity:  2,
+			},
+		},
+	}
+
+	resp, err := svc.CreateOrder(t.Context(), req)
+	if err != nil {
+		t.Fatalf("unexpected error creating order: %v", err)
+	}
+
+	if resp.CustomerPhoneNormalized != "+8801712345678" {
+		t.Errorf("expected normalized phone +8801712345678, got %s", resp.CustomerPhoneNormalized)
+	}
+	if resp.Subtotal != 1000 {
+		t.Errorf("expected subtotal 1000, got %d", resp.Subtotal)
+	}
+	if resp.Total != 1010 { // 1000 + 60 - 50
+		t.Errorf("expected total 1010, got %d", resp.Total)
+	}
+	if resp.AdvanceRequired != 0 {
+		t.Errorf("expected advance required 0, got %d", resp.AdvanceRequired)
+	}
+	if resp.AmountDue != 1010 {
+		t.Errorf("expected amount due 1010, got %d", resp.AmountDue)
+	}
+	if resp.OrderStatus != OrderStatusPendingConfirmation {
+		t.Errorf("expected status pending_confirmation, got %s", resp.OrderStatus)
+	}
+	if !strings.HasPrefix(resp.OrderNumber, "TM-") {
+		t.Errorf("expected TM- order number prefix, got %s", resp.OrderNumber)
+	}
+}
+
+func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Preorder Tee", 700)
+	cr.addVariant("var-1", "prod-1", "M", "White", nil, 0)
+	dr.addDrop("drop-1", "DROP-001", "live", "advance_required", intPtr(250))
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Ahmed",
+		CustomerPhoneRaw: "+8801812345678",
+		DeliveryAddress:  "Chittagong",
+		OrderType:        OrderTypePreorder,
+		DeliveryCharge:   100,
+		PaymentPlan:      PaymentPlanAdvanceThenCOD,
+		Items: []CreateOrderItemRequest{
+			{
+				ProductID: "prod-1",
+				VariantID: "var-1",
+				DropID:    "drop-1",
+				Quantity:  2,
+			},
+		},
+	}
+
+	resp, err := svc.CreateOrder(t.Context(), req)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if resp.AdvanceRequired != 500 { // 250 * 2
+		t.Errorf("expected advance required 500, got %d", resp.AdvanceRequired)
+	}
+	if resp.Total != 1500 { // 1400 + 100
+		t.Errorf("expected total 1500, got %d", resp.Total)
+	}
+}
+
+func TestCreateOrderRejectsMixedFulfillmentTypes(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Tee 1", 500)
+	cr.addProduct("prod-2", "Tee 2", 700)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+	cr.addVariant("var-2", "prod-2", "M", "White", nil, 10)
+	dr.addDrop("drop-1", "DROP-001", "live", "advance_required", intPtr(200))
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Test",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypeManual,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{
+				ProductID: "prod-1",
+				VariantID: "var-1", // ready stock
+			},
+			{
+				ProductID: "prod-2",
+				VariantID: "var-2",
+				DropID:    "drop-1", // preorder
+				Quantity:  1,
+			},
+		},
+	}
+
+	_, err := svc.CreateOrder(t.Context(), req)
+	if err != ErrMixedFulfillmentTypes {
+		t.Errorf("expected ErrMixedFulfillmentTypes, got %v", err)
+	}
+}
+
+func TestCreateOrderRejectsMixedDrops(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Tee 1", 500)
+	cr.addProduct("prod-2", "Tee 2", 700)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+	cr.addVariant("var-2", "prod-2", "M", "White", nil, 10)
+	dr.addDrop("drop-1", "DROP-001", "live", "advance_required", intPtr(200))
+	dr.addDrop("drop-2", "DROP-002", "live", "advance_required", intPtr(200))
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Test",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypePreorder,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{
+				ProductID: "prod-1",
+				VariantID: "var-1",
+				DropID:    "drop-1",
+				Quantity:  1,
+			},
+			{
+				ProductID: "prod-2",
+				VariantID: "var-2",
+				DropID:    "drop-2",
+				Quantity:  1,
+			},
+		},
+	}
+
+	_, err := svc.CreateOrder(t.Context(), req)
+	if err != ErrMixedDrops {
+		t.Errorf("expected ErrMixedDrops, got %v", err)
+	}
+}
+
+func TestCreateOrderRejectsInvalidPhoneNumber(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Invalid Phone",
+		CustomerPhoneRaw: "12345", // too short
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 1},
+		},
+	}
+
+	_, err := svc.CreateOrder(t.Context(), req)
+	if err != ErrInvalidPhoneNumber {
+		t.Errorf("expected ErrInvalidPhoneNumber, got %v", err)
+	}
+}
+
+func TestUpdateOrderStatusReservations(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Stock Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 3},
+		},
+	}
+
+	resp, _ := svc.CreateOrder(t.Context(), req)
+
+	// Verify stock is not reserved yet
+	if cr.reserved["var-1"] != 0 {
+		t.Errorf("expected reserved 0, got %d", cr.reserved["var-1"])
+	}
+
+	// Transition to confirmed
+	_, err := svc.UpdateOrderStatus(t.Context(), resp.ID, UpdateOrderStatusRequest{
+		Status: OrderStatusConfirmed,
+	})
+	if err != nil {
+		t.Fatalf("unexpected confirmation error: %v", err)
+	}
+
+	// Verify stock is now reserved
+	if cr.reserved["var-1"] != 3 {
+		t.Errorf("expected reserved 3, got %d", cr.reserved["var-1"])
+	}
+
+	// Cancel the order
+	_, err = svc.UpdateOrderStatus(t.Context(), resp.ID, UpdateOrderStatusRequest{
+		Status: OrderStatusCancelled,
+	})
+	if err != nil {
+		t.Fatalf("unexpected cancellation error: %v", err)
+	}
+
+	// Verify stock is released
+	if cr.reserved["var-1"] != 0 {
+		t.Errorf("expected reserved 0, got %d", cr.reserved["var-1"])
+	}
+}
+
+func TestUpdateOrderStatusFailsDueToStockOut(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Low Stock Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 2) // stock is 2
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Ahmed",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 5}, // requests 5
+		},
+	}
+
+	resp, _ := svc.CreateOrder(t.Context(), req)
+
+	_, err := svc.UpdateOrderStatus(t.Context(), resp.ID, UpdateOrderStatusRequest{
+		Status: OrderStatusConfirmed,
+	})
+	if err != ErrInsufficientStock {
+		t.Errorf("expected ErrInsufficientStock, got %v", err)
+	}
+}
+
+func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Ahmed",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanAdvanceThenCOD,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 1},
+		},
+	}
+
+	resp, _ := svc.CreateOrder(t.Context(), req)
+
+	if resp.AmountDue != 500 {
+		t.Errorf("expected initial amount due 500, got %d", resp.AmountDue)
+	}
+
+	// Transition to advance_paid
+	resp2, err := svc.UpdateOrderPaymentStatus(t.Context(), resp.ID, UpdatePaymentStatusRequest{
+		Status: PaymentStatusAdvancePaid,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if resp2.AmountDue != 300 { // 500 - 200 (default advance)
+		t.Errorf("expected amount due after advance 300, got %d", resp2.AmountDue)
+	}
+
+	// Transition to paid
+	resp3, err := svc.UpdateOrderPaymentStatus(t.Context(), resp.ID, UpdatePaymentStatusRequest{
+		Status: PaymentStatusPaid,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if resp3.AmountDue != 0 {
+		t.Errorf("expected amount due after full payment 0, got %d", resp3.AmountDue)
+	}
+}
+
+func TestUpdateOrderPendingOnly(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 1},
+		},
+	}
+
+	resp, _ := svc.CreateOrder(t.Context(), req)
+
+	// Update details
+	updated, err := svc.UpdateOrder(t.Context(), resp.ID, UpdateOrderRequest{
+		CustomerName: strPtr("New Name"),
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if updated.CustomerName != "New Name" {
+		t.Errorf("expected customer name New Name, got %s", updated.CustomerName)
+	}
+
+	// Transition status to confirmed
+	svc.UpdateOrderStatus(t.Context(), resp.ID, UpdateOrderStatusRequest{
+		Status: OrderStatusConfirmed,
+	})
+
+	// Update details should fail now
+	_, err = svc.UpdateOrder(t.Context(), resp.ID, UpdateOrderRequest{
+		CustomerName: strPtr("Another Name"),
+	})
+	if err != ErrOrderNotModifiable {
+		t.Errorf("expected ErrOrderNotModifiable, got %v", err)
+	}
+}

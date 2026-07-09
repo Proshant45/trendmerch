@@ -78,3 +78,27 @@ export function ProductStatusBadge({ status }: { status: ProductStatus }) {
     />
   )
 }
+
+import { type DropStatus, dropStatusLabels } from "@/lib/domain/drops"
+
+export function DropStatusBadge({ status }: { status: DropStatus }) {
+  const toneMap: Record<DropStatus, BadgeTone> = {
+    draft: "gray",
+    scheduled: "blue",
+    live: "green",
+    closing_soon: "amber",
+    closed: "red",
+    production_pending: "blue",
+    in_production: "amber",
+    fulfilled: "green",
+    archived: "gray",
+    cancelled: "red",
+  }
+  return (
+    <StatusBadge
+      label={dropStatusLabels[status]}
+      tone={toneMap[status]}
+    />
+  )
+}
+

@@ -54,7 +54,6 @@ const navSections: AdminNavSection[] = [
         href: "/admin/drops",
         label: "Drops",
         iconName: "drops",
-        disabled: true,
       },
     ],
   },

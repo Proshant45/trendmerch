@@ -16,7 +16,6 @@ const navSections: AdminNavSection[] = [
         href: "/admin/orders",
         label: "Orders",
         iconName: "orders",
-        disabled: true,
       },
       {
         href: "/admin/payments",

@@ -102,3 +102,56 @@ export function DropStatusBadge({ status }: { status: DropStatus }) {
   )
 }
 
+import {
+  type OrderStatus,
+  orderStatusLabels,
+  type PaymentStatus,
+  paymentStatusLabels,
+} from "@/lib/domain/orders"
+
+export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+  const toneMap: Record<OrderStatus, BadgeTone> = {
+    pending_confirmation: "gray",
+    confirmed: "blue",
+    processing: "amber",
+    production_pending: "blue",
+    in_production: "amber",
+    ready_to_ship: "green",
+    shipped: "blue",
+    delivered: "green",
+    completed: "green",
+    cancelled: "red",
+    returned: "red",
+    refunded: "gray",
+  }
+  return (
+    <StatusBadge
+      label={orderStatusLabels[status]}
+      tone={toneMap[status]}
+    />
+  )
+}
+
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  const toneMap: Record<PaymentStatus, BadgeTone> = {
+    unpaid: "red",
+    pending_verification: "amber",
+    advance_paid: "blue",
+    partially_paid: "blue",
+    paid: "green",
+    cod_pending: "amber",
+    cod_collected: "green",
+    cod_payout_pending: "amber",
+    cod_received: "green",
+    rejected: "red",
+    refunded: "gray",
+  }
+  return (
+    <StatusBadge
+      label={paymentStatusLabels[status]}
+      tone={toneMap[status]}
+    />
+  )
+}
+
+

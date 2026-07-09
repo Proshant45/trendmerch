@@ -1,0 +1,251 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { redirect } from "next/navigation"
+import { z } from "zod"
+import { requireAdminToken } from "@/lib/auth/session"
+import { ApiError } from "@/lib/api/client"
+import {
+  createOrder,
+  updateOrder,
+  updateOrderStatus,
+  updateOrderPaymentStatus,
+} from "@/lib/api/orders"
+import type { OrdersFormState } from "../orders-form-state"
+import {
+  ORDER_TYPES,
+  PAYMENT_PLANS,
+  type OrderType,
+  type PaymentPlan,
+  type OrderStatus,
+  type PaymentStatus,
+} from "@/lib/domain/orders"
+
+function apiMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    return error.message
+  }
+  return fallback
+}
+
+const orderItemSchema = z.object({
+  product_id: z.string().uuid("Invalid product ID."),
+  variant_id: z.string().uuid("Invalid variant ID."),
+  drop_id: z.string().uuid("Invalid drop ID.").optional().nullable(),
+  quantity: z.number().int().min(1, "Quantity must be at least 1."),
+})
+
+const createOrderSchema = z.object({
+  customer_name: z.string().trim().min(1, "Customer name is required."),
+  customer_phone_raw: z.string().trim().min(1, "Customer phone number is required."),
+  customer_email: z.string().trim().email("Invalid email address.").optional().or(z.literal("")),
+  delivery_address: z.string().trim().min(1, "Delivery address is required."),
+  district: z.string().trim().min(1, "District is required."),
+  area: z.string().trim().min(1, "Area/Thana is required."),
+  order_type: z.enum(ORDER_TYPES as unknown as [string, ...string[]], { message: "Invalid order type." }),
+  delivery_charge: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? 0 : Number(val)),
+    z.number().int().min(0, "Delivery charge must be non-negative."),
+  ),
+  discount: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? 0 : Number(val)),
+    z.number().int().min(0, "Discount must be non-negative."),
+  ),
+  payment_plan: z.enum(PAYMENT_PLANS as unknown as [string, ...string[]], { message: "Invalid payment plan." }),
+  primary_payment_method: z.string().trim().optional(),
+  remaining_payment_method: z.string().trim().optional(),
+  notes_customer: z.string().trim().optional(),
+  notes_admin: z.string().trim().optional(),
+  items_json: z.string().min(1, "At least one product item must be added."),
+})
+
+const updateOrderSchema = z.object({
+  customer_name: z.string().trim().min(1, "Customer name is required.").optional(),
+  customer_phone_raw: z.string().trim().min(1, "Customer phone number is required.").optional(),
+  customer_email: z.string().trim().email("Invalid email address.").optional().or(z.literal("")),
+  delivery_address: z.string().trim().min(1, "Delivery address is required.").optional(),
+  district: z.string().trim().min(1, "District is required.").optional(),
+  area: z.string().trim().min(1, "Area/Thana is required.").optional(),
+  delivery_charge: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? 0 : Number(val)),
+    z.number().int().min(0, "Delivery charge must be non-negative.").optional(),
+  ),
+  discount: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? 0 : Number(val)),
+    z.number().int().min(0, "Discount must be non-negative.").optional(),
+  ),
+  primary_payment_method: z.string().trim().optional(),
+  remaining_payment_method: z.string().trim().optional(),
+  notes_customer: z.string().trim().optional(),
+  notes_admin: z.string().trim().optional(),
+})
+
+export async function createOrderAction(
+  _state: OrdersFormState,
+  formData: FormData,
+): Promise<OrdersFormState> {
+  const parsed = createOrderSchema.safeParse({
+    customer_name: formData.get("customer_name"),
+    customer_phone_raw: formData.get("customer_phone_raw"),
+    customer_email: formData.get("customer_email"),
+    delivery_address: formData.get("delivery_address"),
+    district: formData.get("district"),
+    area: formData.get("area"),
+    order_type: formData.get("order_type"),
+    delivery_charge: formData.get("delivery_charge"),
+    discount: formData.get("discount"),
+    payment_plan: formData.get("payment_plan"),
+    primary_payment_method: formData.get("primary_payment_method") || undefined,
+    remaining_payment_method: formData.get("remaining_payment_method") || undefined,
+    notes_customer: formData.get("notes_customer"),
+    notes_admin: formData.get("notes_admin"),
+    items_json: formData.get("items_json"),
+  })
+
+  if (!parsed.success) {
+    return {
+      message: "Check the highlighted fields.",
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+    }
+  }
+
+  // Parse items list from JSON
+  let itemsList: z.infer<typeof orderItemSchema>[] = []
+  try {
+    const rawItems = JSON.parse(parsed.data.items_json)
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      return {
+        message: "You must add at least one line item.",
+        fieldErrors: { items_json: ["Items list cannot be empty."] },
+      }
+    }
+
+    const itemParsed = z.array(orderItemSchema).safeParse(rawItems)
+    if (!itemParsed.success) {
+      return {
+        message: "One or more added items are invalid.",
+        fieldErrors: { items_json: ["Invalid product details, size, or quantity select."] },
+      }
+    }
+    itemsList = itemParsed.data
+  } catch {
+    return {
+      message: "Could not parse order items data.",
+      fieldErrors: { items_json: ["Invalid items list format."] },
+    }
+  }
+
+  const token = await requireAdminToken()
+  let orderId = ""
+
+  try {
+    const order = await createOrder(token, {
+      customer_name: parsed.data.customer_name,
+      customer_phone_raw: parsed.data.customer_phone_raw,
+      customer_email: parsed.data.customer_email || undefined,
+      delivery_address: parsed.data.delivery_address,
+      district: parsed.data.district,
+      area: parsed.data.area,
+      order_type: parsed.data.order_type as OrderType,
+      delivery_charge: parsed.data.delivery_charge,
+      discount: parsed.data.discount,
+      payment_plan: parsed.data.payment_plan as PaymentPlan,
+      primary_payment_method: parsed.data.primary_payment_method,
+      remaining_payment_method: parsed.data.remaining_payment_method,
+      notes_customer: parsed.data.notes_customer,
+      notes_admin: parsed.data.notes_admin,
+      items: itemsList.map((item) => ({
+        product_id: item.product_id,
+        variant_id: item.variant_id,
+        drop_id: item.drop_id || undefined,
+        quantity: item.quantity,
+      })),
+    })
+    orderId = order.id
+  } catch (error) {
+    return {
+      message: apiMessage(error, "Could not create order."),
+    }
+  }
+
+  revalidatePath("/admin/orders")
+  redirect(`/admin/orders/${orderId}`)
+}
+
+export async function updateOrderAction(
+  orderId: string,
+  _state: OrdersFormState,
+  formData: FormData,
+): Promise<OrdersFormState> {
+  const parsed = updateOrderSchema.safeParse({
+    customer_name: formData.get("customer_name") || undefined,
+    customer_phone_raw: formData.get("customer_phone_raw") || undefined,
+    customer_email: formData.get("customer_email") || undefined,
+    delivery_address: formData.get("delivery_address") || undefined,
+    district: formData.get("district") || undefined,
+    area: formData.get("area") || undefined,
+    delivery_charge: formData.get("delivery_charge") || undefined,
+    discount: formData.get("discount") || undefined,
+    primary_payment_method: formData.get("primary_payment_method") || undefined,
+    remaining_payment_method: formData.get("remaining_payment_method") || undefined,
+    notes_customer: formData.get("notes_customer") || undefined,
+    notes_admin: formData.get("notes_admin") || undefined,
+  })
+
+  if (!parsed.success) {
+    return {
+      message: "Check the highlighted fields.",
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+    }
+  }
+
+  const token = await requireAdminToken()
+
+  try {
+    await updateOrder(token, orderId, {
+      ...parsed.data,
+      customer_email: parsed.data.customer_email || undefined,
+    })
+  } catch (error) {
+    return {
+      message: apiMessage(error, "Could not update order information."),
+    }
+  }
+
+  revalidatePath(`/admin/orders/${orderId}`)
+  return {
+    message: "Order updated successfully.",
+  }
+}
+
+export async function updateOrderStatusAction(
+  orderId: string,
+  status: OrderStatus,
+): Promise<{ ok: boolean; message: string }> {
+  const token = await requireAdminToken()
+
+  try {
+    await updateOrderStatus(token, orderId, status)
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    return { ok: true, message: "Order status transitioned successfully." }
+  } catch (error) {
+    return { ok: false, message: apiMessage(error, "Could not update order status.") }
+  }
+}
+
+export async function updateOrderPaymentStatusAction(
+  orderId: string,
+  status: PaymentStatus,
+): Promise<{ ok: boolean; message: string }> {
+  const token = await requireAdminToken()
+
+  try {
+    await updateOrderPaymentStatus(token, orderId, status)
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    return { ok: true, message: "Payment status transitioned successfully." }
+  } catch (error) {
+    return { ok: false, message: apiMessage(error, "Could not update payment status.") }
+  }
+}

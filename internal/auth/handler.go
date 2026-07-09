@@ -66,11 +66,14 @@ func Middleware(jwtManager *JWTManager) gin.HandlerFunc {
 
 		c.Set("user_id", claims.UserID)
 		c.Set("user_email", claims.Email)
+		c.Set("user_phone", claims.Phone)
 		c.Set("user_role", claims.Role)
+		c.Set("user_type", claims.Type)
 		c.Next()
 	}
 }
 
+// RequireRoles checks that the authenticated user has one of the allowed roles.
 func RequireRoles(allowedRoles ...string) gin.HandlerFunc {
 	allowed := make(map[string]struct{}, len(allowedRoles))
 	for _, role := range allowedRoles {
@@ -84,6 +87,27 @@ func RequireRoles(allowedRoles ...string) gin.HandlerFunc {
 			return
 		}
 		if _, ok := allowed[role]; !ok {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireType checks that the authenticated user has one of the allowed principal types.
+func RequireType(allowedTypes ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(allowedTypes))
+	for _, t := range allowedTypes {
+		allowed[t] = struct{}{}
+	}
+
+	return func(c *gin.Context) {
+		userType, ok := GetUserType(c)
+		if !ok {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+			return
+		}
+		if _, ok := allowed[userType]; !ok {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 			return
 		}
@@ -107,4 +131,22 @@ func GetUserRole(c *gin.Context) (string, bool) {
 	}
 	role, ok := value.(string)
 	return role, ok && role != ""
+}
+
+func GetUserType(c *gin.Context) (string, bool) {
+	value, ok := c.Get("user_type")
+	if !ok {
+		return "", false
+	}
+	userType, ok := value.(string)
+	return userType, ok && userType != ""
+}
+
+func GetUserPhone(c *gin.Context) (string, bool) {
+	value, ok := c.Get("user_phone")
+	if !ok {
+		return "", false
+	}
+	phone, ok := value.(string)
+	return phone, ok && phone != ""
 }

@@ -6,6 +6,9 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+
+	"trendmerch-api/internal/auth"
+	"trendmerch-api/internal/customer"
 )
 
 type Handler struct {
@@ -19,13 +22,19 @@ func NewHandler(svc Service) *Handler {
 // --- Orders ---
 
 func (h *Handler) CreateReadyStockCheckout(c *gin.Context) {
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
 	var req CreateReadyStockCheckoutRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
 	}
 
-	resp, err := h.svc.CreateReadyStockCheckout(c.Request.Context(), req)
+	resp, err := h.svc.CreateReadyStockCheckout(c.Request.Context(), customerID, req)
 	if err != nil {
 		h.writeError(c, err)
 		return
@@ -34,14 +43,17 @@ func (h *Handler) CreateReadyStockCheckout(c *gin.Context) {
 	c.JSON(http.StatusCreated, resp)
 }
 
-func (h *Handler) LookupPublicOrder(c *gin.Context) {
-	var req PublicOrderLookupRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+func (h *Handler) ListMyOrders(c *gin.Context) {
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
 
-	resp, err := h.svc.LookupPublicOrder(c.Request.Context(), req)
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+
+	resp, err := h.svc.ListOrdersByCustomer(c.Request.Context(), customerID, page, limit)
 	if err != nil {
 		h.writeError(c, err)
 		return
@@ -174,8 +186,10 @@ func (h *Handler) UpdateOrderPaymentStatus(c *gin.Context) {
 
 func (h *Handler) writeError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrOrderNotFound), errors.Is(err, ErrOrderItemNotFound), errors.Is(err, ErrCustomerNotFound):
+	case errors.Is(err, ErrOrderNotFound), errors.Is(err, ErrOrderItemNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, customer.ErrCustomerNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
 	case errors.Is(err, ErrDuplicateOrderNum):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrInvalidOrderStatus),
@@ -191,7 +205,8 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrDropNotLive),
 		errors.Is(err, ErrInvalidPaymentPlan),
 		errors.Is(err, ErrInvalidPaymentPlanForDrop),
-		errors.Is(err, ErrInvalidDeliveryZone):
+		errors.Is(err, ErrInvalidDeliveryZone),
+		errors.Is(err, customer.ErrInvalidPhone):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})

@@ -10,7 +10,6 @@ import (
 var (
 	ErrOrderNotFound     = apperr.ErrNotFound
 	ErrOrderItemNotFound = apperr.ErrNotFound
-	ErrCustomerNotFound  = apperr.ErrNotFound
 	ErrProductNotFound   = apperr.ErrNotFound
 	ErrDuplicateOrderNum = apperr.ErrDuplicateRecord
 )

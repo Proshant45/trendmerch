@@ -2,6 +2,12 @@ package auth
 
 import "time"
 
+// PrincipalType distinguishes admin and customer tokens.
+const (
+	PrincipalTypeAdmin    = "admin"
+	PrincipalTypeCustomer = "customer"
+)
+
 type LoginRequest struct {
 	Email    string `json:"email" binding:"required"`
 	Password string `json:"password" binding:"required"`
@@ -24,13 +30,17 @@ type UserResponse struct {
 type Claims struct {
 	UserID string `json:"user_id"`
 	Email  string `json:"email"`
+	Phone  string `json:"phone"`
 	Role   string `json:"role"`
+	Type   string `json:"type"` // "admin" or "customer"
 }
 
 type Principal struct {
 	UserID string
 	Email  string
+	Phone  string
 	Role   string
+	Type   string // "admin" or "customer"
 }
 
 type UserCredentials struct {
@@ -49,6 +59,7 @@ func (u *UserCredentials) Principal() Principal {
 		UserID: u.ID,
 		Email:  u.Email,
 		Role:   u.Role,
+		Type:   PrincipalTypeAdmin,
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/catalog"
 	"trendmerch-api/internal/config"
+	"trendmerch-api/internal/customer"
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/drops"
 	"trendmerch-api/internal/orders"
@@ -19,16 +20,17 @@ type Server struct {
 	port         int
 	corsOrigins  []string
 
-	db             database.Service
-	authHandler    *auth.Handler
-	adminHandler   *admin.Handler
-	catalogHandler *catalog.Handler
-	dropsHandler   *drops.Handler
-	ordersHandler  *orders.Handler
-	jwtManager     *auth.JWTManager
+	db              database.Service
+	authHandler     *auth.Handler
+	adminHandler    *admin.Handler
+	catalogHandler  *catalog.Handler
+	dropsHandler    *drops.Handler
+	ordersHandler   *orders.Handler
+	customerHandler *customer.Handler
+	jwtManager      *auth.JWTManager
 }
 
-func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
+func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, customerHandler *customer.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
 	if cfg.Port <= 0 {
 		return nil, fmt.Errorf("server port must be positive: %d", cfg.Port)
 	}
@@ -50,20 +52,24 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 	if ordersHandler == nil {
 		return nil, errors.New("orders handler is required")
 	}
+	if customerHandler == nil {
+		return nil, errors.New("customer handler is required")
+	}
 	if jwtManager == nil {
 		return nil, errors.New("jwt manager is required")
 	}
 
 	api := &Server{
-		port:           cfg.Port,
-		corsOrigins:    cfg.CORSAllowedOrigins,
-		db:             db,
-		authHandler:    authHandler,
-		adminHandler:   adminHandler,
-		catalogHandler: catalogHandler,
-		dropsHandler:   dropsHandler,
-		ordersHandler:  ordersHandler,
-		jwtManager:     jwtManager,
+		port:            cfg.Port,
+		corsOrigins:     cfg.CORSAllowedOrigins,
+		db:              db,
+		authHandler:     authHandler,
+		adminHandler:    adminHandler,
+		catalogHandler:  catalogHandler,
+		dropsHandler:    dropsHandler,
+		ordersHandler:   ordersHandler,
+		customerHandler: customerHandler,
+		jwtManager:      jwtManager,
 	}
 
 	server := &http.Server{

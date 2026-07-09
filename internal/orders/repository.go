@@ -12,9 +12,6 @@ import (
 )
 
 type Repository interface {
-	// Customers
-	GetOrCreateCustomerByPhone(ctx context.Context, c *Customer) error
-
 	// Orders
 	CreateOrder(ctx context.Context, o *Order) error
 	FindOrderByID(ctx context.Context, id string) (*Order, error)
@@ -32,58 +29,6 @@ func NewRepository(db *gorm.DB) Repository {
 	return &SQLRepository{db: db}
 }
 
-// --- Customers ---
-
-func (r *SQLRepository) GetOrCreateCustomerByPhone(ctx context.Context, c *Customer) error {
-	var existing Customer
-	err := r.db.WithContext(ctx).Where("phone_normalized = ?", c.PhoneNormalized).First(&existing).Error
-	if err == nil {
-		// Found! Link details
-		c.ID = existing.ID
-		c.FailedDeliveryCount = existing.FailedDeliveryCount
-		c.SuccessfulOrderCount = existing.SuccessfulOrderCount
-		c.CreatedAt = existing.CreatedAt
-		c.UpdatedAt = existing.UpdatedAt
-		// Update details if they are provided and different
-		updates := map[string]any{}
-		if c.Name != "" && c.Name != existing.Name {
-			updates["name"] = c.Name
-		}
-		if c.Email != "" && c.Email != existing.Email {
-			updates["email"] = c.Email
-		}
-		if c.DefaultAddress != "" && c.DefaultAddress != existing.DefaultAddress {
-			updates["default_address"] = c.DefaultAddress
-		}
-		if c.DefaultDistrict != "" && c.DefaultDistrict != existing.DefaultDistrict {
-			updates["default_district"] = c.DefaultDistrict
-		}
-		if c.DefaultArea != "" && c.DefaultArea != existing.DefaultArea {
-			updates["default_area"] = c.DefaultArea
-		}
-
-		if len(updates) > 0 {
-			updates["updated_at"] = time.Now()
-			if err := r.db.WithContext(ctx).Model(&Customer{}).Where("id = ?", existing.ID).Updates(updates).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		// Create new customer
-		c.CreatedAt = time.Now()
-		c.UpdatedAt = time.Now()
-		if err := r.db.WithContext(ctx).Create(c).Error; err != nil {
-			return err
-		}
-		return nil
-	}
-
-	return err
-}
-
 // --- Orders ---
 
 func (r *SQLRepository) CreateOrder(ctx context.Context, o *Order) error {
@@ -99,7 +44,6 @@ func (r *SQLRepository) CreateOrder(ctx context.Context, o *Order) error {
 func (r *SQLRepository) FindOrderByID(ctx context.Context, id string) (*Order, error) {
 	var o Order
 	err := r.db.WithContext(ctx).
-		Preload("Customer").
 		Preload("Items").
 		Where("id = ?", id).
 		First(&o).Error
@@ -115,7 +59,6 @@ func (r *SQLRepository) FindOrderByID(ctx context.Context, id string) (*Order, e
 func (r *SQLRepository) FindOrderByNumber(ctx context.Context, number string) (*Order, error) {
 	var o Order
 	err := r.db.WithContext(ctx).
-		Preload("Customer").
 		Preload("Items").
 		Where("order_number = ?", number).
 		First(&o).Error
@@ -142,6 +85,9 @@ func (r *SQLRepository) ListOrders(ctx context.Context, filter OrderFilter) (int
 	if filter.OrderType != "" {
 		query = query.Where("order_type = ?", filter.OrderType)
 	}
+	if filter.CustomerID != "" {
+		query = query.Where("customer_id = ?", filter.CustomerID)
+	}
 	if filter.Search != "" {
 		search := "%" + strings.ToLower(strings.TrimSpace(filter.Search)) + "%"
 		query = query.Where("LOWER(order_number) LIKE ? OR LOWER(customer_name) LIKE ? OR customer_phone_normalized LIKE ?", search, search, search)
@@ -161,7 +107,7 @@ func (r *SQLRepository) ListOrders(ctx context.Context, filter OrderFilter) (int
 	}
 	offset := (page - 1) * limit
 
-	err := query.Preload("Customer").
+	err := query.
 		Order("created_at desc").
 		Limit(limit).
 		Offset(offset).

@@ -7,39 +7,75 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"trendmerch-api/internal/customer"
 )
+
+// --- Fake Customer Reader ---
+
+type fakeCustomerReader struct {
+	customers map[string]*CustomerInfo
+}
+
+func newFakeCustomerReader() *fakeCustomerReader {
+	f := &fakeCustomerReader{
+		customers: make(map[string]*CustomerInfo),
+	}
+	f.customers["cust-1"] = &CustomerInfo{
+		ID:              "cust-1",
+		Name:            "Proshanta",
+		PhoneRaw:        "01712345678",
+		PhoneNormalized: "+8801712345678",
+		Email:           "proshanta@example.com",
+		DefaultDistrict: "Dhaka",
+		DefaultAddress:  "12 Road, Dhaka",
+	}
+	return f
+}
+
+func (r *fakeCustomerReader) GetCustomer(ctx context.Context, customerID string) (*CustomerInfo, error) {
+	c, ok := r.customers[customerID]
+	if !ok {
+		return nil, errors.New("customer not found")
+	}
+	return c, nil
+}
+
+func (r *fakeCustomerReader) GetOrCreateByPhone(ctx context.Context, phoneRaw string, name string) (*CustomerInfo, error) {
+	normalized, err := customer.NormalizePhone(phoneRaw)
+	if err != nil {
+		return nil, ErrInvalidPhoneNumber
+	}
+	for _, c := range r.customers {
+		if c.PhoneRaw == phoneRaw {
+			return c, nil
+		}
+	}
+	c := &CustomerInfo{
+		ID:              "cust-" + phoneRaw,
+		Name:            name,
+		PhoneRaw:        phoneRaw,
+		PhoneNormalized: normalized,
+	}
+	r.customers[c.ID] = c
+	return c, nil
+}
+
+func testNewService(repo Repository, cr CatalogReader, dr DropReader) Service {
+	return NewService(repo, cr, dr, newFakeCustomerReader())
+}
 
 // --- Fake Repository ---
 
 type fakeRepository struct {
-	customers map[string]*Customer
 	orders    map[string]*Order
 	orderNums int64
 }
 
 func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
-		customers: make(map[string]*Customer),
 		orders:    make(map[string]*Order),
 	}
-}
-
-func (r *fakeRepository) GetOrCreateCustomerByPhone(ctx context.Context, c *Customer) error {
-	for _, existing := range r.customers {
-		if existing.PhoneNormalized == c.PhoneNormalized {
-			c.ID = existing.ID
-			c.CreatedAt = existing.CreatedAt
-			c.UpdatedAt = existing.UpdatedAt
-			return nil
-		}
-	}
-	if c.ID == "" {
-		c.ID = "cust-" + c.PhoneNormalized
-	}
-	c.CreatedAt = time.Now()
-	c.UpdatedAt = time.Now()
-	r.customers[c.ID] = c
-	return nil
 }
 
 func (r *fakeRepository) CreateOrder(ctx context.Context, o *Order) error {
@@ -249,7 +285,7 @@ func TestCreateOrderCalculatesDeliveryChargeFromDeliveryZone(t *testing.T) {
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	resp, err := svc.CreateOrder(t.Context(), CreateOrderRequest{
 		CustomerName:     "Proshanta",
@@ -283,7 +319,7 @@ func TestCreateOrderRejectsInvalidDeliveryZone(t *testing.T) {
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	_, err := svc.CreateOrder(t.Context(), CreateOrderRequest{
 		CustomerName:     "Proshanta",
@@ -309,11 +345,9 @@ func TestCreateReadyStockCheckoutCreatesCODOrderFromVariantIDs(t *testing.T) {
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
-	resp, err := svc.CreateReadyStockCheckout(t.Context(), CreateReadyStockCheckoutRequest{
-		CustomerName:     "Proshanta",
-		CustomerPhoneRaw: "01712345678",
+	resp, err := svc.CreateReadyStockCheckout(t.Context(), "cust-1", CreateReadyStockCheckoutRequest{
 		DeliveryAddress:  "12 Road, Dhaka",
 		District:         "Dhaka",
 		DeliveryZone:     DeliveryZoneInsideDhaka,
@@ -350,11 +384,9 @@ func TestCreateReadyStockCheckoutRejectsUnavailableVariant(t *testing.T) {
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 0)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
-	_, err := svc.CreateReadyStockCheckout(t.Context(), CreateReadyStockCheckoutRequest{
-		CustomerName:     "Proshanta",
-		CustomerPhoneRaw: "01712345678",
+	_, err := svc.CreateReadyStockCheckout(t.Context(), "cust-1", CreateReadyStockCheckoutRequest{
 		DeliveryAddress:  "12 Road, Dhaka",
 		District:         "Dhaka",
 		DeliveryZone:     DeliveryZoneInsideDhaka,
@@ -367,7 +399,7 @@ func TestCreateReadyStockCheckoutRejectsUnavailableVariant(t *testing.T) {
 	}
 }
 
-func TestLookupPublicOrderRequiresOrderNumberAndPhoneAndHidesAddress(t *testing.T) {
+func TestListOrdersByCustomer(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()
 	dr := newFakeDropReader()
@@ -375,10 +407,8 @@ func TestLookupPublicOrderRequiresOrderNumberAndPhoneAndHidesAddress(t *testing.
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
-	created, err := svc.CreateReadyStockCheckout(t.Context(), CreateReadyStockCheckoutRequest{
-		CustomerName:     "Proshanta",
-		CustomerPhoneRaw: "01712345678",
+	svc := testNewService(repo, cr, dr)
+	created, err := svc.CreateReadyStockCheckout(t.Context(), "cust-1", CreateReadyStockCheckoutRequest{
 		DeliveryAddress:  "12 Road, Dhaka",
 		District:         "Dhaka",
 		Area:             "Mirpur",
@@ -391,29 +421,16 @@ func TestLookupPublicOrderRequiresOrderNumberAndPhoneAndHidesAddress(t *testing.
 		t.Fatalf("unexpected checkout error: %v", err)
 	}
 
-	lookup, err := svc.LookupPublicOrder(t.Context(), PublicOrderLookupRequest{
-		OrderNumber:      created.OrderNumber,
-		CustomerPhoneRaw: "01712345678",
-	})
+	ordersList, err := svc.ListOrdersByCustomer(t.Context(), "cust-1", 1, 10)
 	if err != nil {
-		t.Fatalf("unexpected lookup error: %v", err)
-	}
-	if lookup.CustomerPhone != "+880*******78" {
-		t.Fatalf("expected masked phone, got %s", lookup.CustomerPhone)
-	}
-	if lookup.DeliveryAddress != "" {
-		t.Fatalf("expected public lookup to hide full street address")
-	}
-	if lookup.District != "Dhaka" || lookup.Area != "Mirpur" {
-		t.Fatalf("expected district/area in lookup, got %s/%s", lookup.District, lookup.Area)
+		t.Fatalf("unexpected list error: %v", err)
 	}
 
-	_, err = svc.LookupPublicOrder(t.Context(), PublicOrderLookupRequest{
-		OrderNumber:      created.OrderNumber,
-		CustomerPhoneRaw: "01812345678",
-	})
-	if !errors.Is(err, ErrOrderNotFound) {
-		t.Fatalf("expected not found for wrong phone, got %v", err)
+	if len(ordersList.Data) != 1 {
+		t.Fatalf("expected 1 order, got %d", len(ordersList.Data))
+	}
+	if ordersList.Data[0].OrderNumber != created.OrderNumber {
+		t.Fatalf("expected order number %s, got %s", created.OrderNumber, ordersList.Data[0].OrderNumber)
 	}
 }
 
@@ -425,7 +442,7 @@ func TestConfirmCODReadyStockOrderSetsPaymentStatusCODPending(t *testing.T) {
 	cr.addProduct("prod-1", "Stock Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	resp, err := svc.CreateOrder(t.Context(), CreateOrderRequest{
 		CustomerName:     "Proshanta",
@@ -459,7 +476,7 @@ func TestCreateOrderReadyStock(t *testing.T) {
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Proshanta",
@@ -516,7 +533,7 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	cr.addVariant("var-1", "prod-1", "M", "White", nil, 0)
 	dr.addDrop("drop-1", "DROP-001", "live", "cod_remaining_allowed", intPtr(250))
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Ahmed",
@@ -561,7 +578,7 @@ func TestCreateOrderEnforcesDropPaymentRules(t *testing.T) {
 	dr.addDrop("drop-advance", "DROP-ADVANCE", "live", "advance_required", intPtr(200))
 	dr.addDrop("drop-cod", "DROP-COD", "live", "cod_remaining_allowed", intPtr(200))
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	// 1. full_payment drop with advance_then_cod plan -> should fail
 	req1 := CreateOrderRequest{
@@ -663,7 +680,7 @@ func TestCreateOrderRejectsMixedFulfillmentTypes(t *testing.T) {
 	cr.addVariant("var-2", "prod-2", "M", "White", nil, 10)
 	dr.addDrop("drop-1", "DROP-001", "live", "advance_required", intPtr(200))
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Test",
@@ -705,7 +722,7 @@ func TestCreateOrderRejectsMixedDrops(t *testing.T) {
 	dr.addDrop("drop-1", "DROP-001", "live", "advance_required", intPtr(200))
 	dr.addDrop("drop-2", "DROP-002", "live", "advance_required", intPtr(200))
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Test",
@@ -741,7 +758,7 @@ func TestCreateOrderRejectsInvalidPhoneNumber(t *testing.T) {
 	cr := newFakeCatalogReader()
 	dr := newFakeDropReader()
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Invalid Phone",
@@ -769,7 +786,7 @@ func TestUpdateOrderStatusReservations(t *testing.T) {
 	cr.addProduct("prod-1", "Stock Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Proshanta",
@@ -825,7 +842,7 @@ func TestUpdateOrderStatusFailsDueToStockOut(t *testing.T) {
 	cr.addProduct("prod-1", "Low Stock Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 2) // stock is 2
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Ahmed",
@@ -858,7 +875,7 @@ func TestUpdateOrderStatusRollsBackReservedStockOnPartialFailure(t *testing.T) {
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10) // sufficient stock
 	cr.addVariant("var-2", "prod-1", "M", "Black", nil, 2)  // insufficient stock for requested 5
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Ahmed",
@@ -914,7 +931,7 @@ func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
 	cr.addProduct("prod-1", "Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Ahmed",
@@ -965,7 +982,7 @@ func TestUpdateOrderPendingOnly(t *testing.T) {
 	cr.addProduct("prod-1", "Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 
 	req := CreateOrderRequest{
 		CustomerName:     "Proshanta",

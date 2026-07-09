@@ -67,6 +67,9 @@ func TestLoginReturnsTokenForActiveUser(t *testing.T) {
 	if claims.Role != "admin" {
 		t.Fatalf("expected admin role, got %s", claims.Role)
 	}
+	if claims.Type != PrincipalTypeAdmin {
+		t.Fatalf("expected admin type, got %s", claims.Type)
+	}
 }
 
 func TestLoginRejectsWrongPassword(t *testing.T) {

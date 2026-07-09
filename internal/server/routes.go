@@ -34,14 +34,27 @@ func (s *Server) RegisterRoutes() http.Handler {
 	v1.GET("/products", s.catalogHandler.ListPublicProducts)
 	v1.GET("/products/:slug", s.catalogHandler.GetPublicProductBySlug)
 
-	// Public Ready Stock Checkout
-	v1.POST("/checkout/ready-stock", s.ordersHandler.CreateReadyStockCheckout)
-	v1.POST("/orders/lookup", s.ordersHandler.LookupPublicOrder)
+	// --- Auth (no JWT required) ---
 
+	// Admin login
 	authRoutes := v1.Group("/auth")
 	authRoutes.POST("/login", s.authHandler.Login)
 
-	adminRoutes := v1.Group("/admin", s.authMiddleware())
+	// Customer OTP auth
+	authRoutes.POST("/customer/request-otp", s.customerHandler.RequestOTP)
+	authRoutes.POST("/customer/verify-otp", s.customerHandler.VerifyOTP)
+
+	// --- Customer Routes (customer JWT required) ---
+	customerRoutes := v1.Group("/customer", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer))
+	customerRoutes.GET("/me", s.customerHandler.GetMe)
+	customerRoutes.PUT("/me", s.customerHandler.UpdateMe)
+	customerRoutes.GET("/me/orders", s.ordersHandler.ListMyOrders)
+
+	// Customer Checkout (authenticated)
+	v1.POST("/checkout/ready-stock", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.CreateReadyStockCheckout)
+
+	// --- Admin Routes (admin JWT required) ---
+	adminRoutes := v1.Group("/admin", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeAdmin))
 	adminRoutes.GET("/me", s.adminHandler.Me)
 
 	// Admin Users
@@ -52,6 +65,12 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminUserRoutes.PUT("/:id", s.adminHandler.UpdateUser)
 	adminUserRoutes.PUT("/:id/password", s.adminHandler.UpdateUserPassword)
 	adminUserRoutes.DELETE("/:id", s.adminHandler.DeleteUser)
+
+	// Admin Customers
+	adminRoutes.GET("/customers", s.customerHandler.ListCustomers)
+	adminRoutes.GET("/customers/:id", s.customerHandler.GetCustomer)
+	adminRoutes.PUT("/customers/:id", s.customerHandler.UpdateCustomer)
+	adminRoutes.DELETE("/customers/:id", s.customerHandler.DeleteCustomer)
 
 	// Catalog Categories
 	adminRoutes.POST("/categories", s.catalogHandler.CreateCategory)

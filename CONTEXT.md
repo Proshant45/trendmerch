@@ -181,5 +181,9 @@ A backend operator account used by people who manage catalog, orders, payments, 
 _Avoid_: Staff user, operator account
 
 **Customer Account**:
-An optional customer login/profile concept that may exist later, separate from the phone-number identity needed for guest checkout.
+A customer login backed by phone number OTP verification, enabling authenticated checkout and order history.
 _Avoid_: Customer auth, buyer login
+
+**One-Time Password (OTP)**:
+A short-lived 6-digit code sent to a customer's phone number to verify identity during login.
+_Avoid_: Verification code, PIN, auth code

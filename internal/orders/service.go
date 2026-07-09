@@ -3,9 +3,10 @@ package orders
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strings"
 	"time"
+
+	"trendmerch-api/internal/customer"
 )
 
 type Service interface {
@@ -17,43 +18,31 @@ type Service interface {
 	UpdateOrder(ctx context.Context, id string, req UpdateOrderRequest) (*OrderResponse, error)
 	UpdateOrderStatus(ctx context.Context, id string, req UpdateOrderStatusRequest) (*OrderResponse, error)
 	UpdateOrderPaymentStatus(ctx context.Context, id string, req UpdatePaymentStatusRequest) (*OrderResponse, error)
-	CreateReadyStockCheckout(ctx context.Context, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error)
-	LookupPublicOrder(ctx context.Context, req PublicOrderLookupRequest) (*PublicOrderLookupResponse, error)
+	CreateReadyStockCheckout(ctx context.Context, customerID string, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error)
+	ListOrdersByCustomer(ctx context.Context, customerID string, page, limit int) (*OrderListResponse, error)
 }
 
 type service struct {
-	repo          Repository
-	catalogReader CatalogReader
-	dropReader    DropReader
+	repo           Repository
+	catalogReader  CatalogReader
+	dropReader     DropReader
+	customerReader CustomerReader
 }
 
-func NewService(repo Repository, catalogReader CatalogReader, dropReader DropReader) Service {
+func NewService(repo Repository, catalogReader CatalogReader, dropReader DropReader, customerReader CustomerReader) Service {
 	return &service{
-		repo:          repo,
-		catalogReader: catalogReader,
-		dropReader:    dropReader,
+		repo:           repo,
+		catalogReader:  catalogReader,
+		dropReader:     dropReader,
+		customerReader: customerReader,
 	}
-}
-
-// Regex to normalize Bangladeshi mobile numbers.
-// Capture group contains the 11-digit mobile number starting with 013-019.
-var bdPhoneRegex = regexp.MustCompile(`^(?:\+88|88)?(01[3-9]\d{8})$`)
-
-func normalizeBDPhoneNumber(phone string) (string, error) {
-	// Strip spaces, dashes, and parentheses
-	cleaned := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(phone)
-	matches := bdPhoneRegex.FindStringSubmatch(cleaned)
-	if len(matches) < 2 {
-		return "", ErrInvalidPhoneNumber
-	}
-	return "+88" + matches[1], nil
 }
 
 // --- Service Implementations ---
 
 func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*OrderResponse, error) {
-	// 1. Phone Normalization
-	normalizedPhone, err := normalizeBDPhoneNumber(req.CustomerPhoneRaw)
+	// 1. Use CustomerReader to find or create customer by phone
+	custInfo, err := s.customerReader.GetOrCreateByPhone(ctx, req.CustomerPhoneRaw, req.CustomerName)
 	if err != nil {
 		return nil, err
 	}
@@ -72,21 +61,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		return nil, err
 	}
 
-	// 3. Upsert Customer Profile
-	cust := &Customer{
-		Name:            strings.TrimSpace(req.CustomerName),
-		PhoneRaw:        strings.TrimSpace(req.CustomerPhoneRaw),
-		PhoneNormalized: normalizedPhone,
-		Email:           strings.TrimSpace(req.CustomerEmail),
-		DefaultDistrict: strings.TrimSpace(req.District),
-		DefaultArea:     strings.TrimSpace(req.Area),
-		DefaultAddress:  strings.TrimSpace(req.DeliveryAddress),
-	}
-	if err := s.repo.GetOrCreateCustomerByPhone(ctx, cust); err != nil {
-		return nil, err
-	}
-
-	// 4. Validate Order Items
+	// 3. Validate Order Items
 	if len(req.Items) == 0 {
 		return nil, errors.New("order must contain at least one item")
 	}
@@ -186,7 +161,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		}
 	}
 
-	// 5. Calculate Subtotal, Total, and Advance
+	// 4. Calculate Subtotal, Total, and Advance
 	subtotal := 0
 	for _, item := range orderItems {
 		subtotal += item.LineTotal
@@ -225,7 +200,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		advanceRequired = total
 	}
 
-	// 6. Generate order number
+	// 5. Generate order number
 	orderNum, err := s.repo.NextOrderNumber(ctx)
 	if err != nil {
 		return nil, err
@@ -233,14 +208,14 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 
 	o := &Order{
 		OrderNumber:             orderNum,
-		CustomerID:              &cust.ID,
-		CustomerName:            cust.Name,
-		CustomerPhoneRaw:        cust.PhoneRaw,
-		CustomerPhoneNormalized: cust.PhoneNormalized,
-		CustomerEmail:           cust.Email,
-		DeliveryAddress:         cust.DefaultAddress,
-		District:                cust.DefaultDistrict,
-		Area:                    cust.DefaultArea,
+		CustomerID:              &custInfo.ID,
+		CustomerName:            custInfo.Name,
+		CustomerPhoneRaw:        custInfo.PhoneRaw,
+		CustomerPhoneNormalized: custInfo.PhoneNormalized,
+		CustomerEmail:           custInfo.Email,
+		DeliveryAddress:         strings.TrimSpace(req.DeliveryAddress),
+		District:                strings.TrimSpace(req.District),
+		Area:                    strings.TrimSpace(req.Area),
 		DeliveryZone:            deliveryZone,
 		SourcePlatform:          strings.TrimSpace(req.SourcePlatform),
 		SourceRef:               strings.TrimSpace(req.SourceRef),
@@ -265,7 +240,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		Items:                   orderItems,
 	}
 
-	// 7. Save Order to Database
+	// 6. Save Order to Database
 	if err := s.repo.CreateOrder(ctx, o); err != nil {
 		return nil, err
 	}
@@ -322,7 +297,7 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 	}
 
 	if req.CustomerPhoneRaw != nil {
-		normalized, err := normalizeBDPhoneNumber(*req.CustomerPhoneRaw)
+		normalized, err := customer.NormalizePhone(*req.CustomerPhoneRaw)
 		if err != nil {
 			return nil, err
 		}
@@ -355,27 +330,6 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 		o.DeliveryCharge = deliveryCharge
 	}
 
-	if o.Customer != nil {
-		if req.CustomerPhoneRaw != nil {
-			o.Customer.PhoneNormalized = o.CustomerPhoneNormalized
-			o.Customer.PhoneRaw = o.CustomerPhoneRaw
-		}
-		if req.CustomerName != nil {
-			o.Customer.Name = o.CustomerName
-		}
-		if req.CustomerEmail != nil {
-			o.Customer.Email = o.CustomerEmail
-		}
-		if req.DeliveryAddress != nil {
-			o.Customer.DefaultAddress = o.DeliveryAddress
-		}
-		if req.District != nil {
-			o.Customer.DefaultDistrict = o.District
-		}
-		if req.Area != nil {
-			o.Customer.DefaultArea = o.Area
-		}
-	}
 	if req.PrimaryPaymentMethod != nil {
 		o.PrimaryPaymentMethod = *req.PrimaryPaymentMethod
 	}
@@ -577,10 +531,17 @@ func (s *service) UpdateOrderPaymentStatus(ctx context.Context, id string, req U
 	return &resp, nil
 }
 
-func (s *service) CreateReadyStockCheckout(ctx context.Context, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error) {
+func (s *service) CreateReadyStockCheckout(ctx context.Context, customerID string, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error) {
 	if strings.TrimSpace(req.District) == "" {
 		return nil, ErrInvalidDeliveryZone
 	}
+
+	// Get customer data from customer module
+	custInfo, err := s.customerReader.GetCustomer(ctx, customerID)
+	if err != nil {
+		return nil, err
+	}
+
 	items := make([]CreateOrderItemRequest, 0, len(req.Items))
 	for _, item := range req.Items {
 		if item.Quantity <= 0 {
@@ -608,9 +569,9 @@ func (s *service) CreateReadyStockCheckout(ctx context.Context, req CreateReadyS
 	}
 
 	orderResp, err := s.CreateOrder(ctx, CreateOrderRequest{
-		CustomerName:         req.CustomerName,
-		CustomerPhoneRaw:     req.CustomerPhoneRaw,
-		CustomerEmail:        req.CustomerEmail,
+		CustomerName:         custInfo.Name,
+		CustomerPhoneRaw:     custInfo.PhoneRaw,
+		CustomerEmail:        custInfo.Email,
 		DeliveryAddress:      req.DeliveryAddress,
 		District:             req.District,
 		Area:                 req.Area,
@@ -638,20 +599,12 @@ func (s *service) CreateReadyStockCheckout(ctx context.Context, req CreateReadyS
 	return &resp, nil
 }
 
-func (s *service) LookupPublicOrder(ctx context.Context, req PublicOrderLookupRequest) (*PublicOrderLookupResponse, error) {
-	normalizedPhone, err := normalizeBDPhoneNumber(req.CustomerPhoneRaw)
-	if err != nil {
-		return nil, err
-	}
-	order, err := s.repo.FindOrderByNumber(ctx, strings.TrimSpace(req.OrderNumber))
-	if err != nil {
-		return nil, err
-	}
-	if order.CustomerPhoneNormalized != normalizedPhone {
-		return nil, ErrOrderNotFound
-	}
-	resp := ToPublicOrderLookupResponse(order)
-	return &resp, nil
+func (s *service) ListOrdersByCustomer(ctx context.Context, customerID string, page, limit int) (*OrderListResponse, error) {
+	return s.ListOrders(ctx, OrderFilter{
+		CustomerID: customerID,
+		Page:       page,
+		Limit:      limit,
+	})
 }
 
 func deliveryChargeForZone(zone string) (int, error) {

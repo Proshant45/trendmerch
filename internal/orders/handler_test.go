@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+
 
 func TestCreateOrderHandlerReturnsCreated(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -20,7 +23,7 @@ func TestCreateOrderHandlerReturnsCreated(t *testing.T) {
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	handler := NewHandler(NewService(repo, cr, dr))
+	handler := NewHandler(testNewService(repo, cr, dr))
 	router := gin.New()
 	router.POST("/orders", handler.CreateOrder)
 
@@ -69,13 +72,14 @@ func TestCreateReadyStockCheckoutHandlerReturnsCustomerConfirmation(t *testing.T
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	handler := NewHandler(NewService(repo, cr, dr))
+	handler := NewHandler(testNewService(repo, cr, dr))
 	router := gin.New()
-	router.POST("/checkout/ready-stock", handler.CreateReadyStockCheckout)
+	router.POST("/checkout/ready-stock", func(c *gin.Context) {
+		c.Set("user_id", "cust-1")
+		c.Next()
+	}, handler.CreateReadyStockCheckout)
 
 	body := `{
-		"customer_name": "Proshanta",
-		"customer_phone_raw": "01712345678",
 		"delivery_address": "Dhaka, Bangladesh",
 		"district": "Dhaka",
 		"delivery_zone": "inside_dhaka",
@@ -103,7 +107,7 @@ func TestCreateReadyStockCheckoutHandlerReturnsCustomerConfirmation(t *testing.T
 	}
 }
 
-func TestLookupPublicOrderHandlerReturnsTrackingDetailsWithoutAddress(t *testing.T) {
+func TestListMyOrdersHandlerReturnsOrders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	repo := newFakeRepository()
@@ -113,13 +117,11 @@ func TestLookupPublicOrderHandlerReturnsTrackingDetailsWithoutAddress(t *testing
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
-	created, err := svc.CreateReadyStockCheckout(t.Context(), CreateReadyStockCheckoutRequest{
-		CustomerName:     "Proshanta",
-		CustomerPhoneRaw: "01712345678",
-		DeliveryAddress:  "Dhaka, Bangladesh",
-		District:         "Dhaka",
-		DeliveryZone:     DeliveryZoneInsideDhaka,
+	svc := testNewService(repo, cr, dr)
+	_, err := svc.CreateReadyStockCheckout(context.Background(), "cust-1", CreateReadyStockCheckoutRequest{
+		DeliveryAddress: "Dhaka, Bangladesh",
+		District:        "Dhaka",
+		DeliveryZone:    DeliveryZoneInsideDhaka,
 		Items: []ReadyStockCheckoutItemRequest{
 			{VariantID: "var-1", Quantity: 1},
 		},
@@ -130,11 +132,12 @@ func TestLookupPublicOrderHandlerReturnsTrackingDetailsWithoutAddress(t *testing
 
 	handler := NewHandler(svc)
 	router := gin.New()
-	router.POST("/orders/lookup", handler.LookupPublicOrder)
+	router.GET("/customer/me/orders", func(c *gin.Context) {
+		c.Set("user_id", "cust-1")
+		c.Next()
+	}, handler.ListMyOrders)
 
-	body := `{"order_number":"` + created.OrderNumber + `","customer_phone_raw":"01712345678"}`
-	req := httptest.NewRequest(http.MethodPost, "/orders/lookup", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
+	req := httptest.NewRequest(http.MethodGet, "/customer/me/orders", nil)
 	rec := httptest.NewRecorder()
 
 	router.ServeHTTP(rec, req)
@@ -143,12 +146,12 @@ func TestLookupPublicOrderHandlerReturnsTrackingDetailsWithoutAddress(t *testing
 		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	var resp PublicOrderLookupResponse
+	var resp OrderListResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
-	if resp.OrderNumber != created.OrderNumber || resp.DeliveryAddress != "" {
-		t.Fatalf("unexpected lookup response: %+v", resp)
+	if len(resp.Data) != 1 {
+		t.Fatalf("expected 1 order, got %d", len(resp.Data))
 	}
 }
 
@@ -162,12 +165,12 @@ func TestUpdateOrderStatusHandlerReturnsBadRequestForInvalidTransition(t *testin
 	cr.addProduct("prod-1", "BDT Classic Tee", 500)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
-	svc := NewService(repo, cr, dr)
+	svc := testNewService(repo, cr, dr)
 	handler := NewHandler(svc)
 	router := gin.New()
 	router.PUT("/orders/:id/status", handler.UpdateOrderStatus)
 
-	created, _ := svc.CreateOrder(t.Context(), CreateOrderRequest{
+	created, _ := svc.CreateOrder(context.Background(), CreateOrderRequest{
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",

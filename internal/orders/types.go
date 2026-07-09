@@ -155,36 +155,64 @@ func CanTransitionPayment(from, to string) bool {
 	return targets[to]
 }
 
+// --- Cross-Module DTO Interfaces ---
+
+type CatalogProductInfo struct {
+	ID        string
+	Name      string
+	BasePrice int
+	Status    string
+}
+
+type CatalogVariantInfo struct {
+	ID             string
+	ProductID      string
+	Size           string
+	ColorName      string
+	TShirtType     string
+	PriceOverride  *int
+	Active         bool
+	AvailableStock int
+}
+
+type DropInfo struct {
+	ID            string
+	Code          string
+	Status        string
+	PaymentRule   string
+	AdvanceAmount *int
+}
+
+type CatalogReader interface {
+	GetProduct(ctx context.Context, productID string) (*CatalogProductInfo, error)
+	GetVariant(ctx context.Context, variantID string) (*CatalogVariantInfo, error)
+	ReserveStock(ctx context.Context, variantID string, quantity int) error
+	ReleaseStock(ctx context.Context, variantID string, quantity int) error
+}
+
+type DropReader interface {
+	GetDrop(ctx context.Context, dropID string) (*DropInfo, error)
+}
+
+// CustomerInfo is the cross-module DTO for customer data needed by orders.
+type CustomerInfo struct {
+	ID              string
+	Name            string
+	PhoneRaw        string
+	PhoneNormalized string
+	Email           string
+	DefaultDistrict string
+	DefaultArea     string
+	DefaultAddress  string
+}
+
+// CustomerReader provides cross-module access to customer data.
+type CustomerReader interface {
+	GetCustomer(ctx context.Context, customerID string) (*CustomerInfo, error)
+	GetOrCreateByPhone(ctx context.Context, phoneRaw string, name string) (*CustomerInfo, error)
+}
+
 // --- GORM Models ---
-
-type Customer struct {
-	ID                   string    `gorm:"type:uuid;primaryKey" json:"id"`
-	Name                 string    `gorm:"type:text" json:"name,omitempty"`
-	PhoneRaw             string    `gorm:"type:text;not null" json:"phone_raw"`
-	PhoneNormalized      string    `gorm:"type:text;uniqueIndex;not null" json:"phone_normalized"`
-	Email                string    `gorm:"type:text" json:"email,omitempty"`
-	DefaultDistrict      string    `gorm:"type:text" json:"default_district,omitempty"`
-	DefaultArea          string    `gorm:"type:text" json:"default_area,omitempty"`
-	DefaultAddress       string    `gorm:"type:text" json:"default_address,omitempty"`
-	FailedDeliveryCount  int       `gorm:"not null;default:0" json:"failed_delivery_count"`
-	SuccessfulOrderCount int       `gorm:"not null;default:0" json:"successful_order_count"`
-	Notes                string    `gorm:"type:text" json:"notes,omitempty"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
-}
-
-func (Customer) TableName() string { return "customers" }
-
-func (c *Customer) BeforeCreate(tx *gorm.DB) error {
-	if c.ID == "" {
-		id, err := uuid.NewV7()
-		if err != nil {
-			return err
-		}
-		c.ID = id.String()
-	}
-	return nil
-}
 
 type Order struct {
 	ID                      string      `gorm:"type:uuid;primaryKey" json:"id"`
@@ -223,7 +251,6 @@ type Order struct {
 	CompletedAt             *time.Time  `json:"completed_at,omitempty"`
 	CreatedAt               time.Time   `json:"created_at"`
 	UpdatedAt               time.Time   `json:"updated_at"`
-	Customer                *Customer   `gorm:"foreignKey:CustomerID" json:"customer,omitempty"`
 	Items                   []OrderItem `gorm:"foreignKey:OrderID" json:"items,omitempty"`
 }
 
@@ -278,45 +305,6 @@ func (oi *OrderItem) BeforeCreate(tx *gorm.DB) error {
 		oi.ID = id.String()
 	}
 	return nil
-}
-
-// --- Cross-Module DTO Interfaces ---
-
-type CatalogProductInfo struct {
-	ID        string
-	Name      string
-	BasePrice int
-	Status    string
-}
-
-type CatalogVariantInfo struct {
-	ID             string
-	ProductID      string
-	Size           string
-	ColorName      string
-	TShirtType     string
-	PriceOverride  *int
-	Active         bool
-	AvailableStock int
-}
-
-type DropInfo struct {
-	ID            string
-	Code          string
-	Status        string
-	PaymentRule   string
-	AdvanceAmount *int
-}
-
-type CatalogReader interface {
-	GetProduct(ctx context.Context, productID string) (*CatalogProductInfo, error)
-	GetVariant(ctx context.Context, variantID string) (*CatalogVariantInfo, error)
-	ReserveStock(ctx context.Context, variantID string, quantity int) error
-	ReleaseStock(ctx context.Context, variantID string, quantity int) error
-}
-
-type DropReader interface {
-	GetDrop(ctx context.Context, dropID string) (*DropInfo, error)
 }
 
 // --- Request DTOs ---
@@ -382,52 +370,33 @@ type ReadyStockCheckoutItemRequest struct {
 	Quantity  int    `json:"quantity" binding:"required,min=1"`
 }
 
+// CreateReadyStockCheckoutRequest is used for authenticated customer checkout.
+// Customer identity comes from the JWT; delivery details are provided per-order.
 type CreateReadyStockCheckoutRequest struct {
-	CustomerName     string                          `json:"customer_name" binding:"required"`
-	CustomerPhoneRaw string                          `json:"customer_phone_raw" binding:"required"`
-	CustomerEmail    string                          `json:"customer_email"`
-	DeliveryAddress  string                          `json:"delivery_address" binding:"required"`
-	District         string                          `json:"district" binding:"required"`
-	Area             string                          `json:"area"`
-	DeliveryZone     string                          `json:"delivery_zone" binding:"required"`
-	SourcePlatform   string                          `json:"source_platform"`
-	SourceRef        string                          `json:"source_ref"`
-	UtmSource        string                          `json:"utm_source"`
-	UtmMedium        string                          `json:"utm_medium"`
-	UtmCampaign      string                          `json:"utm_campaign"`
-	NotesCustomer    string                          `json:"notes_customer"`
-	Items            []ReadyStockCheckoutItemRequest `json:"items" binding:"required,min=1"`
-}
-
-type PublicOrderLookupRequest struct {
-	OrderNumber      string `json:"order_number" binding:"required"`
-	CustomerPhoneRaw string `json:"customer_phone_raw" binding:"required"`
+	DeliveryAddress string                          `json:"delivery_address" binding:"required"`
+	District        string                          `json:"district" binding:"required"`
+	Area            string                          `json:"area"`
+	DeliveryZone    string                          `json:"delivery_zone" binding:"required"`
+	SourcePlatform  string                          `json:"source_platform"`
+	SourceRef       string                          `json:"source_ref"`
+	UtmSource       string                          `json:"utm_source"`
+	UtmMedium       string                          `json:"utm_medium"`
+	UtmCampaign     string                          `json:"utm_campaign"`
+	NotesCustomer   string                          `json:"notes_customer"`
+	Items           []ReadyStockCheckoutItemRequest `json:"items" binding:"required,min=1"`
 }
 
 type OrderFilter struct {
 	OrderStatus   string
 	PaymentStatus string
 	OrderType     string
+	CustomerID    string
 	Search        string
 	Page          int
 	Limit         int
 }
 
 // --- Response DTOs ---
-
-type CustomerResponse struct {
-	ID                   string    `json:"id"`
-	Name                 string    `json:"name"`
-	PhoneNormalized      string    `json:"phone_normalized"`
-	Email                string    `json:"email"`
-	DefaultDistrict      string    `json:"default_district"`
-	DefaultArea          string    `json:"default_area"`
-	DefaultAddress       string    `json:"default_address"`
-	FailedDeliveryCount  int       `json:"failed_delivery_count"`
-	SuccessfulOrderCount int       `json:"successful_order_count"`
-	Notes                string    `json:"notes"`
-	CreatedAt            time.Time `json:"created_at"`
-}
 
 type OrderItemResponse struct {
 	ID                   string  `json:"id"`
@@ -482,7 +451,6 @@ type OrderResponse struct {
 	CompletedAt             *time.Time          `json:"completed_at,omitempty"`
 	CreatedAt               time.Time           `json:"created_at"`
 	UpdatedAt               time.Time           `json:"updated_at"`
-	Customer                *CustomerResponse   `json:"customer,omitempty"`
 	Items                   []OrderItemResponse `json:"items,omitempty"`
 }
 
@@ -521,43 +489,7 @@ type ReadyStockCheckoutConfirmationResponse struct {
 	Message         string                      `json:"message"`
 }
 
-type PublicOrderLookupResponse struct {
-	OrderNumber     string                      `json:"order_number"`
-	OrderStatus     string                      `json:"order_status"`
-	PaymentStatus   string                      `json:"payment_status"`
-	DeliveryStatus  string                      `json:"delivery_status"`
-	Total           int                         `json:"total"`
-	AmountDue       int                         `json:"amount_due"`
-	CustomerName    string                      `json:"customer_name"`
-	CustomerPhone   string                      `json:"customer_phone"`
-	DeliveryAddress string                      `json:"-"`
-	District        string                      `json:"district"`
-	Area            string                      `json:"area,omitempty"`
-	DeliveryZone    string                      `json:"delivery_zone"`
-	DeliveryCharge  int                         `json:"delivery_charge"`
-	Items           []CustomerOrderItemResponse `json:"items"`
-}
-
 // --- Conversion Helpers ---
-
-func ToCustomerResponse(c *Customer) *CustomerResponse {
-	if c == nil {
-		return nil
-	}
-	return &CustomerResponse{
-		ID:                   c.ID,
-		Name:                 c.Name,
-		PhoneNormalized:      c.PhoneNormalized,
-		Email:                c.Email,
-		DefaultDistrict:      c.DefaultDistrict,
-		DefaultArea:          c.DefaultArea,
-		DefaultAddress:       c.DefaultAddress,
-		FailedDeliveryCount:  c.FailedDeliveryCount,
-		SuccessfulOrderCount: c.SuccessfulOrderCount,
-		Notes:                c.Notes,
-		CreatedAt:            c.CreatedAt,
-	}
-}
 
 func ToOrderItemResponse(oi OrderItem) OrderItemResponse {
 	return OrderItemResponse{
@@ -617,31 +549,6 @@ func ToReadyStockCheckoutConfirmationResponse(o *Order) ReadyStockCheckoutConfir
 	}
 }
 
-func ToPublicOrderLookupResponse(o *Order) PublicOrderLookupResponse {
-	return PublicOrderLookupResponse{
-		OrderNumber:    o.OrderNumber,
-		OrderStatus:    o.OrderStatus,
-		PaymentStatus:  o.PaymentStatus,
-		DeliveryStatus: o.DeliveryStatus,
-		Total:          o.Total,
-		AmountDue:      o.AmountDue,
-		CustomerName:   o.CustomerName,
-		CustomerPhone:  maskPhone(o.CustomerPhoneNormalized),
-		District:       o.District,
-		Area:           o.Area,
-		DeliveryZone:   o.DeliveryZone,
-		DeliveryCharge: o.DeliveryCharge,
-		Items:          customerOrderItems(o),
-	}
-}
-
-func maskPhone(phone string) string {
-	if len(phone) < 5 {
-		return phone
-	}
-	return phone[:4] + "*******" + phone[len(phone)-2:]
-}
-
 func ToOrderResponse(o *Order) OrderResponse {
 	resp := OrderResponse{
 		ID:                      o.ID,
@@ -680,9 +587,6 @@ func ToOrderResponse(o *Order) OrderResponse {
 		CompletedAt:             o.CompletedAt,
 		CreatedAt:               o.CreatedAt,
 		UpdatedAt:               o.UpdatedAt,
-	}
-	if o.Customer != nil {
-		resp.Customer = ToCustomerResponse(o.Customer)
 	}
 	for _, item := range o.Items {
 		resp.Items = append(resp.Items, ToOrderItemResponse(item))

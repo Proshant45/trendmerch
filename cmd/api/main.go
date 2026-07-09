@@ -14,6 +14,7 @@ import (
 	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/catalog"
 	"trendmerch-api/internal/config"
+	"trendmerch-api/internal/customer"
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/drops"
 	"trendmerch-api/internal/orders"
@@ -78,6 +79,12 @@ func main() {
 	authSvc := auth.NewService(admin.NewAuthUserStore(adminRepo), jwtManager)
 	authHandler := auth.NewHandler(authSvc)
 
+	// Customer module
+	customerRepo := customer.NewRepository(db.DB())
+	otpSender := customer.NewConsoleSender()
+	customerSvc := customer.NewService(customerRepo, otpSender, jwtManager)
+	customerHandler := customer.NewHandler(customerSvc)
+
 	var imageSigner catalog.ImageUploadSigner
 	if cfg.Storage.Configured() {
 		imageSigner, err = storage.NewR2ImageSigner(context.Background(), cfg.Storage)
@@ -102,11 +109,12 @@ func main() {
 	// Orders module
 	ordersCatalogReader := orders.NewCatalogProductReader(catalogRepo)
 	ordersDropReader := orders.NewDropCampaignReader(dropsRepo)
+	ordersCustomerReader := orders.NewCustomerReader(customerSvc)
 	ordersRepo := orders.NewRepository(db.DB())
-	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader)
+	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader, ordersCustomerReader)
 	ordersHandler := orders.NewHandler(ordersSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, jwtManager)
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, jwtManager)
 	if err != nil {
 		slog.Error("configure server", "error", err)
 		os.Exit(1)

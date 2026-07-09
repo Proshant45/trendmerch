@@ -14,8 +14,10 @@ type JWTManager struct {
 
 type jwtClaims struct {
 	UserID string `json:"user_id"`
-	Email  string `json:"email"`
-	Role   string `json:"role"`
+	Email  string `json:"email,omitempty"`
+	Phone  string `json:"phone,omitempty"`
+	Role   string `json:"role,omitempty"`
+	Type   string `json:"type"`
 	jwt.RegisteredClaims
 }
 
@@ -31,7 +33,9 @@ func (m *JWTManager) Generate(principal Principal) (string, error) {
 	claims := jwtClaims{
 		UserID: principal.UserID,
 		Email:  principal.Email,
+		Phone:  principal.Phone,
 		Role:   principal.Role,
+		Type:   principal.Type,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   principal.UserID,
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -62,6 +66,8 @@ func (m *JWTManager) Parse(tokenString string) (Claims, error) {
 	return Claims{
 		UserID: claims.UserID,
 		Email:  claims.Email,
+		Phone:  claims.Phone,
 		Role:   claims.Role,
+		Type:   claims.Type,
 	}, nil
 }

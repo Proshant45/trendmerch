@@ -4,15 +4,25 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { ShoppingBag, Search, Menu, X } from "lucide-react";
 import { useCart } from "./cart-context";
+import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
 
 export default function Navbar() {
   const { setIsCartOpen, cartCount } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
+    async function checkAuth() {
+      try {
+        const auth = await checkCustomerAuth();
+        setIsAuthenticated(auth.authenticated);
+      } catch {
+        setIsAuthenticated(false);
+      }
+    }
+    checkAuth();
   }, []);
 
   return (
@@ -99,6 +109,12 @@ export default function Navbar() {
             >
               DROP
             </Link>
+            <Link
+              href={isAuthenticated ? "/account" : "/login"}
+              className="text-sm font-medium text-zinc-400 hover:text-white transition-colors"
+            >
+              {isAuthenticated ? "ACCOUNT" : "LOGIN"}
+            </Link>
           </nav>
 
           {/* Right Utilities */}
@@ -159,6 +175,13 @@ export default function Navbar() {
             className="block rounded-lg px-3 py-2 text-base font-semibold text-zinc-400 hover:bg-white/5 hover:text-white transition-all"
           >
             DROP
+          </Link>
+          <Link
+            href={isAuthenticated ? "/account" : "/login"}
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="block rounded-lg px-3 py-2 text-base font-semibold text-zinc-400 hover:bg-white/5 hover:text-white transition-all"
+          >
+            {isAuthenticated ? "ACCOUNT" : "LOGIN"}
           </Link>
         </div>
       )}

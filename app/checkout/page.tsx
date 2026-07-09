@@ -5,13 +5,15 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Space_Grotesk } from "next/font/google";
-import { ArrowLeft, Landmark, Truck, Wallet, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Landmark, Truck, Wallet, ShieldAlert, Loader2 as Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import { CartProvider, useCart } from "@/components/storefront/cart-context";
 import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
+import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
+import { checkoutReadyStock } from "@/lib/api/customer";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -21,6 +23,10 @@ const spaceGrotesk = Space_Grotesk({
 function CheckoutForm() {
   const router = useRouter();
   const { cart, cartTotal, clearCart } = useCart();
+
+  const [customer, setCustomer] = useState<any>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
   const [shippingInfo, setShippingInfo] = useState({
     name: "",
@@ -38,6 +44,37 @@ function CheckoutForm() {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Verify auth on mount
+  useEffect(() => {
+    async function initAuth() {
+      try {
+        const auth = await checkCustomerAuth();
+        if (auth.authenticated && auth.token && auth.user) {
+          setToken(auth.token);
+          setCustomer(auth.user);
+          setShippingInfo({
+            name: auth.user.name || "",
+            email: auth.user.email || "",
+            phone: auth.user.phone_normalized || "",
+            address: auth.user.default_address || "",
+            district: auth.user.default_district || "Dhaka",
+            zone: auth.user.default_district === "Dhaka" || !auth.user.default_district ? "inside_dhaka" : "outside_dhaka",
+          });
+        } else {
+          toast.error("Authentication Required", {
+            description: "Please log in to proceed to checkout.",
+          });
+          router.push("/login");
+        }
+      } catch {
+        router.push("/login");
+      } finally {
+        setIsLoadingAuth(false);
+      }
+    }
+    initAuth();
+  }, [router]);
 
   // Check if cart has preorder campaign items
   const hasPreorders = useMemo(() => {
@@ -124,39 +161,71 @@ function CheckoutForm() {
 
     setIsSubmitting(true);
 
-    // Simulate database write
-    setTimeout(() => {
-      const generatedOrderId = `TM-${Math.floor(100000 + Math.random() * 900000)}`;
-      const finalOrderData = {
-        orderId: generatedOrderId,
-        shipping: shippingInfo,
-        payment: {
-          method: paymentMethod,
-          sender: paymentMethod === "bkash" ? paymentInfo.senderNumber : null,
-          txId: paymentMethod === "bkash" ? paymentInfo.txId.toUpperCase() : null,
-        },
-        items: cart,
-        summary: {
-          subtotal: cartTotal,
-          shipping: shippingFee,
-          total: grandTotal,
-        },
-        createdAt: new Date().toISOString(),
-      };
+    const checkoutInput = {
+      delivery_address: shippingInfo.address,
+      district: shippingInfo.district,
+      delivery_zone: shippingInfo.zone,
+      notes_customer: shippingInfo.name + " (" + shippingInfo.email + ") - " + shippingInfo.phone + " | Notes: " + (paymentMethod === "bkash" ? "Paid via bKash. Sender: " + paymentInfo.senderNumber + ", TxID: " + paymentInfo.txId : "Cash on Delivery"),
+      items: cart.map((item) => ({
+        variant_id: item.id, // the cart stores variant ID/product ID as `id`
+        quantity: item.quantity,
+      })),
+    };
 
-      // Save order context in sessionStorage to present on Success page
-      sessionStorage.setItem("trendmerch_last_order", JSON.stringify(finalOrderData));
+    checkoutReadyStock(token!, checkoutInput)
+      .then((res) => {
+        const finalOrderData = {
+          orderId: res.order_number,
+          shipping: {
+            name: shippingInfo.name,
+            email: shippingInfo.email,
+            phone: res.customer_phone,
+            address: res.delivery_address,
+            district: res.district,
+            zone: res.delivery_zone,
+          },
+          payment: {
+            method: paymentMethod,
+            sender: paymentMethod === "bkash" ? paymentInfo.senderNumber : null,
+            txId: paymentMethod === "bkash" ? paymentInfo.txId.toUpperCase() : null,
+          },
+          items: cart,
+          summary: {
+            subtotal: cartTotal,
+            shipping: res.delivery_charge,
+            total: res.total,
+          },
+          createdAt: new Date().toISOString(),
+        };
 
-      // Reset cart state
-      clearCart();
+        // Save order context in sessionStorage to present on Success page
+        sessionStorage.setItem("trendmerch_last_order", JSON.stringify(finalOrderData));
 
-      toast.success("Order Placed Successfully!");
-      setIsSubmitting(false);
+        // Reset cart state
+        clearCart();
 
-      // Route to success page
-      router.push("/checkout/success");
-    }, 1500);
+        toast.success("Order Placed Successfully!");
+        setIsSubmitting(false);
+
+        // Route to success page
+        router.push("/checkout/success");
+      })
+      .catch((err) => {
+        toast.error(err instanceof Error ? err.message : "Failed to place order.");
+        setIsSubmitting(false);
+      });
   };
+
+  if (isLoadingAuth) {
+    return (
+      <div className="mx-auto max-w-xl text-center py-20 px-4">
+        <Loader2Icon className="animate-spin text-[#8aff00] h-10 w-10 mx-auto" />
+        <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest mt-4">
+          Verifying Customer Session...
+        </p>
+      </div>
+    );
+  }
 
   if (cart.length === 0) {
     return (

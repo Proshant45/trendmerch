@@ -226,6 +226,51 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
     return products.filter((p) => p.status === "active")
   }, [orderType, dropProducts, products])
 
+  const selectedDrop = React.useMemo(() => {
+    if (orderType !== "preorder" || !selectedDropId) return null
+    return drops.find((d) => d.id === selectedDropId) || null
+  }, [orderType, selectedDropId, drops])
+
+  const allowedPaymentPlans = React.useMemo(() => {
+    if (orderType !== "preorder" || !selectedDrop) {
+      return PAYMENT_PLANS
+    }
+    const rule = selectedDrop.payment_rule
+    if (rule === "full_payment") {
+      return ["full_prepaid", "manual_full"] as const
+    }
+    if (rule === "advance_required") {
+      return ["advance_then_manual", "full_prepaid", "manual_full"] as const
+    }
+    if (rule === "cod_remaining_allowed") {
+      return ["advance_then_cod", "advance_then_manual", "full_prepaid", "manual_full"] as const
+    }
+    return PAYMENT_PLANS
+  }, [orderType, selectedDrop])
+
+  // Reset payment plan if the selected one is not allowed anymore
+  React.useEffect(() => {
+    if (orderType === "preorder" && selectedDropId) {
+      if (!allowedPaymentPlans.includes(paymentPlan as any)) {
+        const fallbackPlan = allowedPaymentPlans[0] as PaymentPlan
+        setPaymentPlan(fallbackPlan)
+        if (fallbackPlan === "full_prepaid") {
+          setPrimaryPaymentMethod("bkash_manual")
+          setRemainingPaymentMethod("")
+        } else if (fallbackPlan === "advance_then_cod") {
+          setPrimaryPaymentMethod("bkash_manual")
+          setRemainingPaymentMethod("cod")
+        } else if (fallbackPlan === "advance_then_manual") {
+          setPrimaryPaymentMethod("bkash_manual")
+          setRemainingPaymentMethod("cash_manual")
+        } else if (fallbackPlan === "manual_full") {
+          setPrimaryPaymentMethod("cash_manual")
+          setRemainingPaymentMethod("")
+        }
+      }
+    }
+  }, [allowedPaymentPlans, paymentPlan, orderType, selectedDropId])
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6 pb-12">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -651,7 +696,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                   disabled={isPending}
                   className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none"
                 >
-                  {PAYMENT_PLANS.map((plan) => (
+                  {allowedPaymentPlans.map((plan) => (
                     <option key={plan} value={plan}>
                       {paymentPlanLabels[plan]}
                     </option>

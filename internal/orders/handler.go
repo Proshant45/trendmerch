@@ -157,7 +157,8 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrInsufficientStock),
 		errors.Is(err, ErrInvalidPricing),
 		errors.Is(err, ErrDropNotLive),
-		errors.Is(err, ErrInvalidPaymentPlan):
+		errors.Is(err, ErrInvalidPaymentPlan),
+		errors.Is(err, ErrInvalidPaymentPlanForDrop):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})

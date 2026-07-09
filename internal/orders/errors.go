@@ -29,4 +29,5 @@ var (
 	ErrInvalidPricing            = errors.New("order calculations resulted in negative prices")
 	ErrDropNotLive               = errors.New("associated drop is not in a live state for preorders")
 	ErrInvalidPaymentPlan        = errors.New("invalid payment plan selection")
+	ErrInvalidPaymentPlanForDrop = errors.New("payment plan selection violates drop campaign payment rules")
 )

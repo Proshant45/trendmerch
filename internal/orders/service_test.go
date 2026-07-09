@@ -292,7 +292,7 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 
 	cr.addProduct("prod-1", "BDT Preorder Tee", 700)
 	cr.addVariant("var-1", "prod-1", "M", "White", nil, 0)
-	dr.addDrop("drop-1", "DROP-001", "live", "advance_required", intPtr(250))
+	dr.addDrop("drop-1", "DROP-001", "live", "cod_remaining_allowed", intPtr(250))
 
 	svc := NewService(repo, cr, dr)
 
@@ -323,6 +323,105 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	}
 	if resp.Total != 1500 { // 1400 + 100
 		t.Errorf("expected total 1500, got %d", resp.Total)
+	}
+}
+
+func TestCreateOrderEnforcesDropPaymentRules(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Preorder Tee", 700)
+	cr.addVariant("var-1", "prod-1", "M", "White", nil, 0)
+	
+	dr.addDrop("drop-full", "DROP-FULL", "live", "full_payment", intPtr(700))
+	dr.addDrop("drop-advance", "DROP-ADVANCE", "live", "advance_required", intPtr(200))
+	dr.addDrop("drop-cod", "DROP-COD", "live", "cod_remaining_allowed", intPtr(200))
+
+	svc := NewService(repo, cr, dr)
+
+	// 1. full_payment drop with advance_then_cod plan -> should fail
+	req1 := CreateOrderRequest{
+		CustomerName:     "Ahmed",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypePreorder,
+		PaymentPlan:      PaymentPlanAdvanceThenCOD,
+		Items: []CreateOrderItemRequest{
+			{
+				ProductID: "prod-1",
+				VariantID: "var-1",
+				DropID:    "drop-full",
+				Quantity:  1,
+			},
+		},
+	}
+	_, err := svc.CreateOrder(t.Context(), req1)
+	if !errors.Is(err, ErrInvalidPaymentPlanForDrop) {
+		t.Errorf("expected ErrInvalidPaymentPlanForDrop, got %v", err)
+	}
+
+	// 2. advance_required drop with cod_only plan -> should fail
+	req2 := CreateOrderRequest{
+		CustomerName:     "Ahmed",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypePreorder,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{
+				ProductID: "prod-1",
+				VariantID: "var-1",
+				DropID:    "drop-advance",
+				Quantity:  1,
+			},
+		},
+	}
+	_, err = svc.CreateOrder(t.Context(), req2)
+	if !errors.Is(err, ErrInvalidPaymentPlanForDrop) {
+		t.Errorf("expected ErrInvalidPaymentPlanForDrop, got %v", err)
+	}
+
+	// 3. cod_remaining_allowed drop with cod_only plan -> should fail
+	req3 := CreateOrderRequest{
+		CustomerName:     "Ahmed",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypePreorder,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{
+				ProductID: "prod-1",
+				VariantID: "var-1",
+				DropID:    "drop-cod",
+				Quantity:  1,
+			},
+		},
+	}
+	_, err = svc.CreateOrder(t.Context(), req3)
+	if !errors.Is(err, ErrInvalidPaymentPlanForDrop) {
+		t.Errorf("expected ErrInvalidPaymentPlanForDrop, got %v", err)
+	}
+
+	// 4. full_payment drop with full_prepaid plan -> should succeed
+	req4 := CreateOrderRequest{
+		CustomerName:     "Ahmed",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		OrderType:        OrderTypePreorder,
+		PaymentPlan:      PaymentPlanFullPrepaid,
+		Items: []CreateOrderItemRequest{
+			{
+				ProductID: "prod-1",
+				VariantID: "var-1",
+				DropID:    "drop-full",
+				Quantity:  1,
+			},
+		},
+	}
+	_, err = svc.CreateOrder(t.Context(), req4)
+	if err != nil {
+		t.Errorf("unexpected error: %v", err)
 	}
 }
 

@@ -160,6 +160,17 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		})
 	}
 
+	// Validate Drop Payment Rule
+	if firstFulfillmentType == "preorder" && firstDropID != "" {
+		dropInfo, err := s.dropReader.GetDrop(ctx, firstDropID)
+		if err != nil {
+			return nil, err
+		}
+		if err := validatePaymentPlanAgainstDropRule(req.PaymentPlan, dropInfo.PaymentRule); err != nil {
+			return nil, err
+		}
+	}
+
 	// 5. Calculate Subtotal, Total, and Advance
 	subtotal := 0
 	for _, item := range orderItems {
@@ -368,6 +379,26 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 		o.PaymentPlan = *req.PaymentPlan
 	}
 
+	// Validate drop payment rule if preorder
+	var firstDropID string
+	var isPreorder bool
+	for _, item := range o.Items {
+		if item.FulfillmentType == "preorder" && item.DropID != nil {
+			isPreorder = true
+			firstDropID = *item.DropID
+			break
+		}
+	}
+	if isPreorder && firstDropID != "" {
+		dropInfo, err := s.dropReader.GetDrop(ctx, firstDropID)
+		if err != nil {
+			return nil, err
+		}
+		if err := validatePaymentPlanAgainstDropRule(o.PaymentPlan, dropInfo.PaymentRule); err != nil {
+			return nil, err
+		}
+	}
+
 	// Recalculate totals
 	total := o.Subtotal + o.DeliveryCharge - o.Discount
 	if total < 0 {
@@ -503,3 +534,22 @@ func (s *service) UpdateOrderPaymentStatus(ctx context.Context, id string, req U
 	resp := ToOrderResponse(o)
 	return &resp, nil
 }
+
+func validatePaymentPlanAgainstDropRule(paymentPlan string, paymentRule string) error {
+	switch paymentRule {
+	case "full_payment":
+		if paymentPlan != PaymentPlanFullPrepaid && paymentPlan != PaymentPlanManualFull {
+			return ErrInvalidPaymentPlanForDrop
+		}
+	case "advance_required":
+		if paymentPlan != PaymentPlanAdvanceThenManual && paymentPlan != PaymentPlanFullPrepaid && paymentPlan != PaymentPlanManualFull {
+			return ErrInvalidPaymentPlanForDrop
+		}
+	case "cod_remaining_allowed":
+		if paymentPlan == PaymentPlanCODOnly {
+			return ErrInvalidPaymentPlanForDrop
+		}
+	}
+	return nil
+}
+

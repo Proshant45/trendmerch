@@ -64,6 +64,16 @@ const (
 	DeliveryStatusReturned         = "returned"
 )
 
+const (
+	DeliveryZoneInsideDhaka  = "inside_dhaka"
+	DeliveryZoneOutsideDhaka = "outside_dhaka"
+
+	InsideDhakaDeliveryCharge  = 80
+	OutsideDhakaDeliveryCharge = 130
+)
+
+const PaymentMethodCOD = "cod"
+
 // --- Allowed Status Transition Maps ---
 
 var allowedOrderStatusTransitions = map[string]map[string]bool{
@@ -177,43 +187,44 @@ func (c *Customer) BeforeCreate(tx *gorm.DB) error {
 }
 
 type Order struct {
-	ID                       string      `gorm:"type:uuid;primaryKey" json:"id"`
-	OrderNumber              string      `gorm:"type:text;uniqueIndex;not null" json:"order_number"`
-	CustomerID               *string     `gorm:"type:uuid" json:"customer_id,omitempty"`
-	CustomerName             string      `gorm:"type:text;not null" json:"customer_name"`
-	CustomerPhoneRaw         string      `gorm:"type:text;not null" json:"customer_phone_raw"`
-	CustomerPhoneNormalized  string      `gorm:"type:text;not null" json:"customer_phone_normalized"`
-	CustomerEmail            string      `gorm:"type:text" json:"customer_email,omitempty"`
-	DeliveryAddress          string      `gorm:"type:text;not null" json:"delivery_address"`
-	District                 string      `gorm:"type:text" json:"district,omitempty"`
-	Area                     string      `gorm:"type:text" json:"area,omitempty"`
-	SourcePlatform           string      `gorm:"type:text" json:"source_platform,omitempty"`
-	SourceRef                string      `gorm:"type:text" json:"source_ref,omitempty"`
-	UtmSource                string      `gorm:"type:text" json:"utm_source,omitempty"`
-	UtmMedium                string      `gorm:"type:text" json:"utm_medium,omitempty"`
-	UtmCampaign              string      `gorm:"type:text" json:"utm_campaign,omitempty"`
-	OrderType                string      `gorm:"type:text;not null" json:"order_type"`
-	Subtotal                 int         `gorm:"not null" json:"subtotal"`
-	DeliveryCharge           int         `gorm:"not null;default:0" json:"delivery_charge"`
-	Discount                 int         `gorm:"not null;default:0" json:"discount"`
-	Total                    int         `gorm:"not null" json:"total"`
-	AdvanceRequired          int         `gorm:"not null;default:0" json:"advance_required"`
-	AmountDue                int         `gorm:"not null;default:0" json:"amount_due"`
-	PaymentPlan              string      `gorm:"type:text;not null" json:"payment_plan"`
-	PrimaryPaymentMethod     string      `gorm:"type:text" json:"primary_payment_method,omitempty"`
-	RemainingPaymentMethod   string      `gorm:"type:text" json:"remaining_payment_method,omitempty"`
-	PaymentStatus            string      `gorm:"type:text;not null;default:unpaid" json:"payment_status"`
-	OrderStatus              string      `gorm:"type:text;not null;default:pending_confirmation" json:"order_status"`
-	DeliveryStatus           string      `gorm:"type:text;not null;default:not_ready" json:"delivery_status"`
-	NotesCustomer            string      `gorm:"type:text" json:"notes_customer,omitempty"`
-	NotesAdmin               string      `gorm:"type:text" json:"notes_admin,omitempty"`
-	ConfirmedAt              *time.Time  `json:"confirmed_at,omitempty"`
-	CancelledAt              *time.Time  `json:"cancelled_at,omitempty"`
-	CompletedAt              *time.Time  `json:"completed_at,omitempty"`
-	CreatedAt                time.Time   `json:"created_at"`
-	UpdatedAt                time.Time   `json:"updated_at"`
-	Customer                 *Customer   `gorm:"foreignKey:CustomerID" json:"customer,omitempty"`
-	Items                    []OrderItem `gorm:"foreignKey:OrderID" json:"items,omitempty"`
+	ID                      string      `gorm:"type:uuid;primaryKey" json:"id"`
+	OrderNumber             string      `gorm:"type:text;uniqueIndex;not null" json:"order_number"`
+	CustomerID              *string     `gorm:"type:uuid" json:"customer_id,omitempty"`
+	CustomerName            string      `gorm:"type:text;not null" json:"customer_name"`
+	CustomerPhoneRaw        string      `gorm:"type:text;not null" json:"customer_phone_raw"`
+	CustomerPhoneNormalized string      `gorm:"type:text;not null" json:"customer_phone_normalized"`
+	CustomerEmail           string      `gorm:"type:text" json:"customer_email,omitempty"`
+	DeliveryAddress         string      `gorm:"type:text;not null" json:"delivery_address"`
+	District                string      `gorm:"type:text" json:"district,omitempty"`
+	Area                    string      `gorm:"type:text" json:"area,omitempty"`
+	DeliveryZone            string      `gorm:"type:text;not null" json:"delivery_zone"`
+	SourcePlatform          string      `gorm:"type:text" json:"source_platform,omitempty"`
+	SourceRef               string      `gorm:"type:text" json:"source_ref,omitempty"`
+	UtmSource               string      `gorm:"type:text" json:"utm_source,omitempty"`
+	UtmMedium               string      `gorm:"type:text" json:"utm_medium,omitempty"`
+	UtmCampaign             string      `gorm:"type:text" json:"utm_campaign,omitempty"`
+	OrderType               string      `gorm:"type:text;not null" json:"order_type"`
+	Subtotal                int         `gorm:"not null" json:"subtotal"`
+	DeliveryCharge          int         `gorm:"not null;default:0" json:"delivery_charge"`
+	Discount                int         `gorm:"not null;default:0" json:"discount"`
+	Total                   int         `gorm:"not null" json:"total"`
+	AdvanceRequired         int         `gorm:"not null;default:0" json:"advance_required"`
+	AmountDue               int         `gorm:"not null;default:0" json:"amount_due"`
+	PaymentPlan             string      `gorm:"type:text;not null" json:"payment_plan"`
+	PrimaryPaymentMethod    string      `gorm:"type:text" json:"primary_payment_method,omitempty"`
+	RemainingPaymentMethod  string      `gorm:"type:text" json:"remaining_payment_method,omitempty"`
+	PaymentStatus           string      `gorm:"type:text;not null;default:unpaid" json:"payment_status"`
+	OrderStatus             string      `gorm:"type:text;not null;default:pending_confirmation" json:"order_status"`
+	DeliveryStatus          string      `gorm:"type:text;not null;default:not_ready" json:"delivery_status"`
+	NotesCustomer           string      `gorm:"type:text" json:"notes_customer,omitempty"`
+	NotesAdmin              string      `gorm:"type:text" json:"notes_admin,omitempty"`
+	ConfirmedAt             *time.Time  `json:"confirmed_at,omitempty"`
+	CancelledAt             *time.Time  `json:"cancelled_at,omitempty"`
+	CompletedAt             *time.Time  `json:"completed_at,omitempty"`
+	CreatedAt               time.Time   `json:"created_at"`
+	UpdatedAt               time.Time   `json:"updated_at"`
+	Customer                *Customer   `gorm:"foreignKey:CustomerID" json:"customer,omitempty"`
+	Items                   []OrderItem `gorm:"foreignKey:OrderID" json:"items,omitempty"`
 }
 
 func (Order) TableName() string { return "orders" }
@@ -239,21 +250,21 @@ func (o *Order) BeforeCreate(tx *gorm.DB) error {
 }
 
 type OrderItem struct {
-	ID                    string    `gorm:"type:uuid;primaryKey" json:"id"`
-	OrderID               string    `gorm:"type:uuid;not null" json:"order_id"`
-	ProductID             *string   `gorm:"type:uuid" json:"product_id,omitempty"`
-	VariantID             *string   `gorm:"type:uuid" json:"variant_id,omitempty"`
-	DropID                *string   `gorm:"type:uuid" json:"drop_id,omitempty"`
-	ProductNameSnapshot   string    `gorm:"type:text;not null" json:"product_name_snapshot"`
-	VariantLabelSnapshot  string    `gorm:"type:text" json:"variant_label_snapshot,omitempty"`
-	TshirtTypeSnapshot    string    `gorm:"type:text" json:"tshirt_type_snapshot,omitempty"`
-	SizeSnapshot          string    `gorm:"type:text" json:"size_snapshot,omitempty"`
-	ColorSnapshot         string    `gorm:"type:text" json:"color_snapshot,omitempty"`
-	UnitPrice             int       `gorm:"not null" json:"unit_price"`
-	Quantity              int       `gorm:"not null" json:"quantity"`
-	LineTotal             int       `gorm:"not null" json:"line_total"`
-	FulfillmentType       string    `gorm:"type:text;not null" json:"fulfillment_type"`
-	CreatedAt             time.Time `json:"created_at"`
+	ID                   string    `gorm:"type:uuid;primaryKey" json:"id"`
+	OrderID              string    `gorm:"type:uuid;not null" json:"order_id"`
+	ProductID            *string   `gorm:"type:uuid" json:"product_id,omitempty"`
+	VariantID            *string   `gorm:"type:uuid" json:"variant_id,omitempty"`
+	DropID               *string   `gorm:"type:uuid" json:"drop_id,omitempty"`
+	ProductNameSnapshot  string    `gorm:"type:text;not null" json:"product_name_snapshot"`
+	VariantLabelSnapshot string    `gorm:"type:text" json:"variant_label_snapshot,omitempty"`
+	TshirtTypeSnapshot   string    `gorm:"type:text" json:"tshirt_type_snapshot,omitempty"`
+	SizeSnapshot         string    `gorm:"type:text" json:"size_snapshot,omitempty"`
+	ColorSnapshot        string    `gorm:"type:text" json:"color_snapshot,omitempty"`
+	UnitPrice            int       `gorm:"not null" json:"unit_price"`
+	Quantity             int       `gorm:"not null" json:"quantity"`
+	LineTotal            int       `gorm:"not null" json:"line_total"`
+	FulfillmentType      string    `gorm:"type:text;not null" json:"fulfillment_type"`
+	CreatedAt            time.Time `json:"created_at"`
 }
 
 func (OrderItem) TableName() string { return "order_items" }
@@ -275,20 +286,23 @@ type CatalogProductInfo struct {
 	ID        string
 	Name      string
 	BasePrice int
+	Status    string
 }
 
 type CatalogVariantInfo struct {
-	ID            string
-	ProductID     string
-	Size          string
-	ColorName     string
-	TShirtType    string
-	PriceOverride *int
+	ID             string
+	ProductID      string
+	Size           string
+	ColorName      string
+	TShirtType     string
+	PriceOverride  *int
+	Active         bool
+	AvailableStock int
 }
 
 type DropInfo struct {
-	ID               string
-	Code             string
+	ID            string
+	Code          string
 	Status        string
 	PaymentRule   string
 	AdvanceAmount *int
@@ -321,6 +335,7 @@ type CreateOrderRequest struct {
 	DeliveryAddress        string                   `json:"delivery_address" binding:"required"`
 	District               string                   `json:"district"`
 	Area                   string                   `json:"area"`
+	DeliveryZone           string                   `json:"delivery_zone" binding:"required"`
 	SourcePlatform         string                   `json:"source_platform"`
 	SourceRef              string                   `json:"source_ref"`
 	UtmSource              string                   `json:"utm_source"`
@@ -344,6 +359,7 @@ type UpdateOrderRequest struct {
 	DeliveryAddress        *string `json:"delivery_address"`
 	District               *string `json:"district"`
 	Area                   *string `json:"area"`
+	DeliveryZone           *string `json:"delivery_zone"`
 	DeliveryCharge         *int    `json:"delivery_charge"`
 	Discount               *int    `json:"discount"`
 	PaymentPlan            *string `json:"payment_plan"`
@@ -359,6 +375,33 @@ type UpdateOrderStatusRequest struct {
 
 type UpdatePaymentStatusRequest struct {
 	Status string `json:"status" binding:"required"`
+}
+
+type ReadyStockCheckoutItemRequest struct {
+	VariantID string `json:"variant_id" binding:"required"`
+	Quantity  int    `json:"quantity" binding:"required,min=1"`
+}
+
+type CreateReadyStockCheckoutRequest struct {
+	CustomerName     string                          `json:"customer_name" binding:"required"`
+	CustomerPhoneRaw string                          `json:"customer_phone_raw" binding:"required"`
+	CustomerEmail    string                          `json:"customer_email"`
+	DeliveryAddress  string                          `json:"delivery_address" binding:"required"`
+	District         string                          `json:"district" binding:"required"`
+	Area             string                          `json:"area"`
+	DeliveryZone     string                          `json:"delivery_zone" binding:"required"`
+	SourcePlatform   string                          `json:"source_platform"`
+	SourceRef        string                          `json:"source_ref"`
+	UtmSource        string                          `json:"utm_source"`
+	UtmMedium        string                          `json:"utm_medium"`
+	UtmCampaign      string                          `json:"utm_campaign"`
+	NotesCustomer    string                          `json:"notes_customer"`
+	Items            []ReadyStockCheckoutItemRequest `json:"items" binding:"required,min=1"`
+}
+
+type PublicOrderLookupRequest struct {
+	OrderNumber      string `json:"order_number" binding:"required"`
+	CustomerPhoneRaw string `json:"customer_phone_raw" binding:"required"`
 }
 
 type OrderFilter struct {
@@ -413,6 +456,7 @@ type OrderResponse struct {
 	DeliveryAddress         string              `json:"delivery_address"`
 	District                string              `json:"district,omitempty"`
 	Area                    string              `json:"area,omitempty"`
+	DeliveryZone            string              `json:"delivery_zone"`
 	SourcePlatform          string              `json:"source_platform,omitempty"`
 	SourceRef               string              `json:"source_ref,omitempty"`
 	UtmSource               string              `json:"utm_source,omitempty"`
@@ -447,6 +491,51 @@ type OrderListResponse struct {
 	Page  int             `json:"page"`
 	Limit int             `json:"limit"`
 	Data  []OrderResponse `json:"data"`
+}
+
+type CustomerOrderItemResponse struct {
+	ProductName  string `json:"product_name"`
+	VariantLabel string `json:"variant_label,omitempty"`
+	TShirtType   string `json:"tshirt_type,omitempty"`
+	Size         string `json:"size,omitempty"`
+	Color        string `json:"color,omitempty"`
+	UnitPrice    int    `json:"unit_price"`
+	Quantity     int    `json:"quantity"`
+	LineTotal    int    `json:"line_total"`
+}
+
+type ReadyStockCheckoutConfirmationResponse struct {
+	OrderNumber     string                      `json:"order_number"`
+	OrderStatus     string                      `json:"order_status"`
+	PaymentStatus   string                      `json:"payment_status"`
+	DeliveryStatus  string                      `json:"delivery_status"`
+	Total           int                         `json:"total"`
+	AmountDue       int                         `json:"amount_due"`
+	CustomerPhone   string                      `json:"customer_phone"`
+	DeliveryAddress string                      `json:"delivery_address"`
+	District        string                      `json:"district"`
+	Area            string                      `json:"area,omitempty"`
+	DeliveryZone    string                      `json:"delivery_zone"`
+	DeliveryCharge  int                         `json:"delivery_charge"`
+	Items           []CustomerOrderItemResponse `json:"items"`
+	Message         string                      `json:"message"`
+}
+
+type PublicOrderLookupResponse struct {
+	OrderNumber     string                      `json:"order_number"`
+	OrderStatus     string                      `json:"order_status"`
+	PaymentStatus   string                      `json:"payment_status"`
+	DeliveryStatus  string                      `json:"delivery_status"`
+	Total           int                         `json:"total"`
+	AmountDue       int                         `json:"amount_due"`
+	CustomerName    string                      `json:"customer_name"`
+	CustomerPhone   string                      `json:"customer_phone"`
+	DeliveryAddress string                      `json:"-"`
+	District        string                      `json:"district"`
+	Area            string                      `json:"area,omitempty"`
+	DeliveryZone    string                      `json:"delivery_zone"`
+	DeliveryCharge  int                         `json:"delivery_charge"`
+	Items           []CustomerOrderItemResponse `json:"items"`
 }
 
 // --- Conversion Helpers ---
@@ -488,6 +577,71 @@ func ToOrderItemResponse(oi OrderItem) OrderItemResponse {
 	}
 }
 
+func ToCustomerOrderItemResponse(oi OrderItem) CustomerOrderItemResponse {
+	return CustomerOrderItemResponse{
+		ProductName:  oi.ProductNameSnapshot,
+		VariantLabel: oi.VariantLabelSnapshot,
+		TShirtType:   oi.TshirtTypeSnapshot,
+		Size:         oi.SizeSnapshot,
+		Color:        oi.ColorSnapshot,
+		UnitPrice:    oi.UnitPrice,
+		Quantity:     oi.Quantity,
+		LineTotal:    oi.LineTotal,
+	}
+}
+
+func customerOrderItems(o *Order) []CustomerOrderItemResponse {
+	items := make([]CustomerOrderItemResponse, 0, len(o.Items))
+	for _, item := range o.Items {
+		items = append(items, ToCustomerOrderItemResponse(item))
+	}
+	return items
+}
+
+func ToReadyStockCheckoutConfirmationResponse(o *Order) ReadyStockCheckoutConfirmationResponse {
+	return ReadyStockCheckoutConfirmationResponse{
+		OrderNumber:     o.OrderNumber,
+		OrderStatus:     o.OrderStatus,
+		PaymentStatus:   o.PaymentStatus,
+		DeliveryStatus:  o.DeliveryStatus,
+		Total:           o.Total,
+		AmountDue:       o.AmountDue,
+		CustomerPhone:   o.CustomerPhoneNormalized,
+		DeliveryAddress: o.DeliveryAddress,
+		District:        o.District,
+		Area:            o.Area,
+		DeliveryZone:    o.DeliveryZone,
+		DeliveryCharge:  o.DeliveryCharge,
+		Items:           customerOrderItems(o),
+		Message:         "Order submitted and pending confirmation.",
+	}
+}
+
+func ToPublicOrderLookupResponse(o *Order) PublicOrderLookupResponse {
+	return PublicOrderLookupResponse{
+		OrderNumber:    o.OrderNumber,
+		OrderStatus:    o.OrderStatus,
+		PaymentStatus:  o.PaymentStatus,
+		DeliveryStatus: o.DeliveryStatus,
+		Total:          o.Total,
+		AmountDue:      o.AmountDue,
+		CustomerName:   o.CustomerName,
+		CustomerPhone:  maskPhone(o.CustomerPhoneNormalized),
+		District:       o.District,
+		Area:           o.Area,
+		DeliveryZone:   o.DeliveryZone,
+		DeliveryCharge: o.DeliveryCharge,
+		Items:          customerOrderItems(o),
+	}
+}
+
+func maskPhone(phone string) string {
+	if len(phone) < 5 {
+		return phone
+	}
+	return phone[:4] + "*******" + phone[len(phone)-2:]
+}
+
 func ToOrderResponse(o *Order) OrderResponse {
 	resp := OrderResponse{
 		ID:                      o.ID,
@@ -500,6 +654,7 @@ func ToOrderResponse(o *Order) OrderResponse {
 		DeliveryAddress:         o.DeliveryAddress,
 		District:                o.District,
 		Area:                    o.Area,
+		DeliveryZone:            o.DeliveryZone,
 		SourcePlatform:          o.SourcePlatform,
 		SourceRef:               o.SourceRef,
 		UtmSource:               o.UtmSource,

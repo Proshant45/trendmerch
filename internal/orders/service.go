@@ -17,6 +17,8 @@ type Service interface {
 	UpdateOrder(ctx context.Context, id string, req UpdateOrderRequest) (*OrderResponse, error)
 	UpdateOrderStatus(ctx context.Context, id string, req UpdateOrderStatusRequest) (*OrderResponse, error)
 	UpdateOrderPaymentStatus(ctx context.Context, id string, req UpdatePaymentStatusRequest) (*OrderResponse, error)
+	CreateReadyStockCheckout(ctx context.Context, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error)
+	LookupPublicOrder(ctx context.Context, req PublicOrderLookupRequest) (*PublicOrderLookupResponse, error)
 }
 
 type service struct {
@@ -64,6 +66,12 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		return nil, ErrInvalidPaymentPlan
 	}
 
+	deliveryZone := strings.ToLower(strings.TrimSpace(req.DeliveryZone))
+	deliveryCharge, err := deliveryChargeForZone(deliveryZone)
+	if err != nil {
+		return nil, err
+	}
+
 	// 3. Upsert Customer Profile
 	cust := &Customer{
 		Name:            strings.TrimSpace(req.CustomerName),
@@ -91,10 +99,17 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 	firstDropID := ""
 
 	for _, itemReq := range req.Items {
+		if itemReq.Quantity <= 0 {
+			return nil, ErrInvalidPricing
+		}
+
 		// Fetch product and variant info from CatalogReader
 		varInfo, err := s.catalogReader.GetVariant(ctx, itemReq.VariantID)
 		if err != nil {
 			return nil, err
+		}
+		if varInfo.ProductID != itemReq.ProductID {
+			return nil, ErrProductNotFound
 		}
 		prodInfo, err := s.catalogReader.GetProduct(ctx, itemReq.ProductID)
 		if err != nil {
@@ -145,18 +160,18 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		lineTotal := unitPrice * qty
 
 		orderItems = append(orderItems, OrderItem{
-			ProductID:             &itemReq.ProductID,
-			VariantID:             &itemReq.VariantID,
-			DropID:                dropIDPtr,
-			ProductNameSnapshot:   prodInfo.Name,
-			VariantLabelSnapshot:  varInfo.ColorName + " / " + varInfo.Size,
-			TshirtTypeSnapshot:    varInfo.TShirtType,
-			SizeSnapshot:          varInfo.Size,
-			ColorSnapshot:         varInfo.ColorName,
-			UnitPrice:             unitPrice,
-			Quantity:              qty,
-			LineTotal:             lineTotal,
-			FulfillmentType:       fulfillmentType,
+			ProductID:            &itemReq.ProductID,
+			VariantID:            &itemReq.VariantID,
+			DropID:               dropIDPtr,
+			ProductNameSnapshot:  prodInfo.Name,
+			VariantLabelSnapshot: varInfo.ColorName + " / " + varInfo.Size,
+			TshirtTypeSnapshot:   varInfo.TShirtType,
+			SizeSnapshot:         varInfo.Size,
+			ColorSnapshot:        varInfo.ColorName,
+			UnitPrice:            unitPrice,
+			Quantity:             qty,
+			LineTotal:            lineTotal,
+			FulfillmentType:      fulfillmentType,
 		})
 	}
 
@@ -177,10 +192,6 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		subtotal += item.LineTotal
 	}
 
-	deliveryCharge := req.DeliveryCharge
-	if deliveryCharge < 0 {
-		deliveryCharge = 0
-	}
 	discount := req.Discount
 	if discount < 0 {
 		discount = 0
@@ -230,6 +241,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		DeliveryAddress:         cust.DefaultAddress,
 		District:                cust.DefaultDistrict,
 		Area:                    cust.DefaultArea,
+		DeliveryZone:            deliveryZone,
 		SourcePlatform:          strings.TrimSpace(req.SourcePlatform),
 		SourceRef:               strings.TrimSpace(req.SourceRef),
 		UtmSource:               strings.TrimSpace(req.UtmSource),
@@ -333,6 +345,15 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 	if req.Area != nil {
 		o.Area = *req.Area
 	}
+	if req.DeliveryZone != nil {
+		deliveryZone := strings.ToLower(strings.TrimSpace(*req.DeliveryZone))
+		deliveryCharge, err := deliveryChargeForZone(deliveryZone)
+		if err != nil {
+			return nil, err
+		}
+		o.DeliveryZone = deliveryZone
+		o.DeliveryCharge = deliveryCharge
+	}
 
 	if o.Customer != nil {
 		if req.CustomerPhoneRaw != nil {
@@ -369,9 +390,6 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 	}
 
 	// Pricing updates
-	if req.DeliveryCharge != nil {
-		o.DeliveryCharge = *req.DeliveryCharge
-	}
 	if req.Discount != nil {
 		o.Discount = *req.Discount
 	}
@@ -463,26 +481,35 @@ func (s *service) UpdateOrderStatus(ctx context.Context, id string, req UpdateOr
 	}
 
 	oldStatus := o.OrderStatus
-	o.OrderStatus = newStatus
-
-	now := time.Now()
-	if newStatus == OrderStatusConfirmed {
-		o.ConfirmedAt = &now
-		o.DeliveryStatus = DeliveryStatusReadyForShipment
-	} else if newStatus == OrderStatusCancelled {
-		o.CancelledAt = &now
-	} else if newStatus == OrderStatusCompleted {
-		o.CompletedAt = &now
-	}
 
 	// Trigger stock reservation when transitioning from pending_confirmation to confirmed
 	if oldStatus == OrderStatusPendingConfirmation && newStatus == OrderStatusConfirmed {
+		type reservedItem struct {
+			variantID string
+			quantity  int
+		}
+		var reserved []reservedItem
+		var reserveErr error
+
 		for _, item := range o.Items {
 			if item.FulfillmentType == "stock" && item.VariantID != nil {
 				if err := s.catalogReader.ReserveStock(ctx, *item.VariantID, item.Quantity); err != nil {
-					return nil, err
+					reserveErr = err
+					break
 				}
+				reserved = append(reserved, reservedItem{
+					variantID: *item.VariantID,
+					quantity:  item.Quantity,
+				})
 			}
+		}
+
+		if reserveErr != nil {
+			// Rollback successful stock reservations
+			for _, r := range reserved {
+				_ = s.catalogReader.ReleaseStock(ctx, r.variantID, r.quantity)
+			}
+			return nil, reserveErr
 		}
 	}
 
@@ -493,6 +520,21 @@ func (s *service) UpdateOrderStatus(ctx context.Context, id string, req UpdateOr
 				_ = s.catalogReader.ReleaseStock(ctx, *item.VariantID, item.Quantity)
 			}
 		}
+	}
+
+	o.OrderStatus = newStatus
+
+	now := time.Now()
+	if newStatus == OrderStatusConfirmed {
+		o.ConfirmedAt = &now
+		o.DeliveryStatus = DeliveryStatusReadyForShipment
+		if o.OrderType == OrderTypeReadyStock && o.PaymentPlan == PaymentPlanCODOnly {
+			o.PaymentStatus = PaymentStatusCODPending
+		}
+	} else if newStatus == OrderStatusCancelled {
+		o.CancelledAt = &now
+	} else if newStatus == OrderStatusCompleted {
+		o.CompletedAt = &now
 	}
 
 	if err := s.repo.UpdateOrder(ctx, o); err != nil {
@@ -535,6 +577,94 @@ func (s *service) UpdateOrderPaymentStatus(ctx context.Context, id string, req U
 	return &resp, nil
 }
 
+func (s *service) CreateReadyStockCheckout(ctx context.Context, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error) {
+	if strings.TrimSpace(req.District) == "" {
+		return nil, ErrInvalidDeliveryZone
+	}
+	items := make([]CreateOrderItemRequest, 0, len(req.Items))
+	for _, item := range req.Items {
+		if item.Quantity <= 0 {
+			return nil, ErrInvalidPricing
+		}
+		variant, err := s.catalogReader.GetVariant(ctx, item.VariantID)
+		if err != nil {
+			return nil, err
+		}
+		if !variant.Active || variant.AvailableStock < item.Quantity {
+			return nil, ErrInsufficientStock
+		}
+		product, err := s.catalogReader.GetProduct(ctx, variant.ProductID)
+		if err != nil {
+			return nil, err
+		}
+		if product.Status != "active" {
+			return nil, ErrProductNotFound
+		}
+		items = append(items, CreateOrderItemRequest{
+			ProductID: variant.ProductID,
+			VariantID: variant.ID,
+			Quantity:  item.Quantity,
+		})
+	}
+
+	orderResp, err := s.CreateOrder(ctx, CreateOrderRequest{
+		CustomerName:         req.CustomerName,
+		CustomerPhoneRaw:     req.CustomerPhoneRaw,
+		CustomerEmail:        req.CustomerEmail,
+		DeliveryAddress:      req.DeliveryAddress,
+		District:             req.District,
+		Area:                 req.Area,
+		DeliveryZone:         req.DeliveryZone,
+		SourcePlatform:       req.SourcePlatform,
+		SourceRef:            req.SourceRef,
+		UtmSource:            req.UtmSource,
+		UtmMedium:            req.UtmMedium,
+		UtmCampaign:          req.UtmCampaign,
+		OrderType:            OrderTypeReadyStock,
+		PaymentPlan:          PaymentPlanCODOnly,
+		PrimaryPaymentMethod: PaymentMethodCOD,
+		NotesCustomer:        req.NotesCustomer,
+		Items:                items,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	order, err := s.repo.FindOrderByID(ctx, orderResp.ID)
+	if err != nil {
+		return nil, err
+	}
+	resp := ToReadyStockCheckoutConfirmationResponse(order)
+	return &resp, nil
+}
+
+func (s *service) LookupPublicOrder(ctx context.Context, req PublicOrderLookupRequest) (*PublicOrderLookupResponse, error) {
+	normalizedPhone, err := normalizeBDPhoneNumber(req.CustomerPhoneRaw)
+	if err != nil {
+		return nil, err
+	}
+	order, err := s.repo.FindOrderByNumber(ctx, strings.TrimSpace(req.OrderNumber))
+	if err != nil {
+		return nil, err
+	}
+	if order.CustomerPhoneNormalized != normalizedPhone {
+		return nil, ErrOrderNotFound
+	}
+	resp := ToPublicOrderLookupResponse(order)
+	return &resp, nil
+}
+
+func deliveryChargeForZone(zone string) (int, error) {
+	switch zone {
+	case DeliveryZoneInsideDhaka:
+		return InsideDhakaDeliveryCharge, nil
+	case DeliveryZoneOutsideDhaka:
+		return OutsideDhakaDeliveryCharge, nil
+	default:
+		return 0, ErrInvalidDeliveryZone
+	}
+}
+
 func validatePaymentPlanAgainstDropRule(paymentPlan string, paymentRule string) error {
 	switch paymentRule {
 	case "full_payment":
@@ -552,4 +682,3 @@ func validatePaymentPlanAgainstDropRule(paymentPlan string, paymentRule string) 
 	}
 	return nil
 }
-

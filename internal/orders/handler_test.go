@@ -28,6 +28,7 @@ func TestCreateOrderHandlerReturnsCreated(t *testing.T) {
 		"customer_name": "Proshanta",
 		"customer_phone_raw": "01712345678",
 		"delivery_address": "Dhaka, Bangladesh",
+		"delivery_zone": "inside_dhaka",
 		"order_type": "ready_stock",
 		"payment_plan": "cod_only",
 		"items": [
@@ -58,6 +59,99 @@ func TestCreateOrderHandlerReturnsCreated(t *testing.T) {
 	}
 }
 
+func TestCreateReadyStockCheckoutHandlerReturnsCustomerConfirmation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	handler := NewHandler(NewService(repo, cr, dr))
+	router := gin.New()
+	router.POST("/checkout/ready-stock", handler.CreateReadyStockCheckout)
+
+	body := `{
+		"customer_name": "Proshanta",
+		"customer_phone_raw": "01712345678",
+		"delivery_address": "Dhaka, Bangladesh",
+		"district": "Dhaka",
+		"delivery_zone": "inside_dhaka",
+		"items": [
+			{"variant_id": "var-1", "quantity": 1}
+		]
+	}`
+
+	req := httptest.NewRequest(http.MethodPost, "/checkout/ready-stock", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected status 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp ReadyStockCheckoutConfirmationResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.Total != 580 || resp.PaymentStatus != PaymentStatusUnpaid || resp.DeliveryAddress == "" {
+		t.Fatalf("unexpected checkout confirmation: %+v", resp)
+	}
+}
+
+func TestLookupPublicOrderHandlerReturnsTrackingDetailsWithoutAddress(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+	created, err := svc.CreateReadyStockCheckout(t.Context(), CreateReadyStockCheckoutRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka, Bangladesh",
+		District:         "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
+		Items: []ReadyStockCheckoutItemRequest{
+			{VariantID: "var-1", Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected checkout error: %v", err)
+	}
+
+	handler := NewHandler(svc)
+	router := gin.New()
+	router.POST("/orders/lookup", handler.LookupPublicOrder)
+
+	body := `{"order_number":"` + created.OrderNumber + `","customer_phone_raw":"01712345678"}`
+	req := httptest.NewRequest(http.MethodPost, "/orders/lookup", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp PublicOrderLookupResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.OrderNumber != created.OrderNumber || resp.DeliveryAddress != "" {
+		t.Fatalf("unexpected lookup response: %+v", resp)
+	}
+}
+
 func TestUpdateOrderStatusHandlerReturnsBadRequestForInvalidTransition(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -77,6 +171,7 @@ func TestUpdateOrderStatusHandlerReturnsBadRequestForInvalidTransition(t *testin
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        "ready_stock",
 		PaymentPlan:      "cod_only",
 		Items: []CreateOrderItemRequest{

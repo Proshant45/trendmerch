@@ -30,6 +30,14 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 	v1 := r.Group("/v1")
 
+	// Public Catalog
+	v1.GET("/products", s.catalogHandler.ListPublicProducts)
+	v1.GET("/products/:slug", s.catalogHandler.GetPublicProductBySlug)
+
+	// Public Ready Stock Checkout
+	v1.POST("/checkout/ready-stock", s.ordersHandler.CreateReadyStockCheckout)
+	v1.POST("/orders/lookup", s.ordersHandler.LookupPublicOrder)
+
 	authRoutes := v1.Group("/auth")
 	authRoutes.POST("/login", s.authHandler.Login)
 

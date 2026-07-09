@@ -74,6 +74,151 @@ func TestCreateProductHandlerAllowsOmittedSlugAndIntegerPrice(t *testing.T) {
 	}
 }
 
+func TestPublicListProductsReturnsActiveProductsWithAvailabilitySummary(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	cat, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Gents"})
+	if err != nil {
+		t.Fatalf("unexpected category error: %v", err)
+	}
+	active, err := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: cat.ID, Name: "Active Tee", BasePrice: intPtr(600)})
+	if err != nil {
+		t.Fatalf("unexpected active product error: %v", err)
+	}
+	if _, err := svc.CreateVariant(t.Context(), active.ID, CreateVariantRequest{Size: "L", ColorName: "Black", StockQuantity: 5}); err != nil {
+		t.Fatalf("unexpected variant error: %v", err)
+	}
+	paused, err := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: cat.ID, Name: "Paused Tee", BasePrice: intPtr(700)})
+	if err != nil {
+		t.Fatalf("unexpected paused product error: %v", err)
+	}
+	if _, err := svc.UpdateProduct(t.Context(), paused.ID, UpdateProductRequest{Status: stringPtr(ProductStatusPaused)}); err != nil {
+		t.Fatalf("unexpected paused update error: %v", err)
+	}
+	if _, err := svc.UpdateProduct(t.Context(), active.ID, UpdateProductRequest{Status: stringPtr(ProductStatusActive)}); err != nil {
+		t.Fatalf("unexpected active update error: %v", err)
+	}
+
+	handler := NewHandler(svc)
+	router := gin.New()
+	router.GET("/products", handler.ListPublicProducts)
+
+	req := httptest.NewRequest(http.MethodGet, "/products", nil)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp PublicProductListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.Total != 1 || len(resp.Data) != 1 {
+		t.Fatalf("expected one active public product, got total=%d len=%d", resp.Total, len(resp.Data))
+	}
+	if resp.Data[0].Slug != "active-tee" {
+		t.Fatalf("expected active product slug, got %s", resp.Data[0].Slug)
+	}
+	if !resp.Data[0].Availability.Available {
+		t.Error("expected product to be available")
+	}
+	if resp.Data[0].Availability.AvailableStockTotal != 5 {
+		t.Errorf("expected available stock 5, got %d", resp.Data[0].Availability.AvailableStockTotal)
+	}
+	if resp.Data[0].Availability.VariantCount != 1 || resp.Data[0].Availability.AvailableVariantCount != 1 {
+		t.Errorf("unexpected availability counts: %+v", resp.Data[0].Availability)
+	}
+}
+
+func TestPublicGetProductBySlugRejectsNonActiveProduct(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	cat, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Gents"})
+	if err != nil {
+		t.Fatalf("unexpected category error: %v", err)
+	}
+	product, err := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: cat.ID, Name: "Draft Tee", BasePrice: intPtr(600)})
+	if err != nil {
+		t.Fatalf("unexpected product error: %v", err)
+	}
+	if product.Status != ProductStatusDraft {
+		t.Fatalf("expected draft product, got %s", product.Status)
+	}
+
+	handler := NewHandler(svc)
+	router := gin.New()
+	router.GET("/products/:slug", handler.GetPublicProductBySlug)
+
+	req := httptest.NewRequest(http.MethodGet, "/products/draft-tee", nil)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected status 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPublicListProductsParsesCategorySlugFeaturedSearchAndPagination(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	gents, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Gents"})
+	if err != nil {
+		t.Fatalf("unexpected gents category error: %v", err)
+	}
+	womens, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Womens"})
+	if err != nil {
+		t.Fatalf("unexpected womens category error: %v", err)
+	}
+	featured, err := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: gents.ID, Name: "Dhaka Graphic Tee", BasePrice: intPtr(600), IsFeatured: true})
+	if err != nil {
+		t.Fatalf("unexpected featured product error: %v", err)
+	}
+	other, err := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: womens.ID, Name: "Dhaka Crop Tee", BasePrice: intPtr(650), IsFeatured: true})
+	if err != nil {
+		t.Fatalf("unexpected other product error: %v", err)
+	}
+	if _, err := svc.UpdateProduct(t.Context(), featured.ID, UpdateProductRequest{Status: stringPtr(ProductStatusActive)}); err != nil {
+		t.Fatalf("unexpected featured update error: %v", err)
+	}
+	if _, err := svc.UpdateProduct(t.Context(), other.ID, UpdateProductRequest{Status: stringPtr(ProductStatusActive)}); err != nil {
+		t.Fatalf("unexpected other update error: %v", err)
+	}
+
+	handler := NewHandler(svc)
+	router := gin.New()
+	router.GET("/products", handler.ListPublicProducts)
+
+	req := httptest.NewRequest(http.MethodGet, "/products?category_slug=gents&featured=true&search=graphic&page=1&limit=10&sort=name_asc", nil)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp PublicProductListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.Page != 1 || resp.Limit != 10 {
+		t.Fatalf("expected parsed pagination page=1 limit=10, got page=%d limit=%d", resp.Page, resp.Limit)
+	}
+	if resp.Total != 1 || len(resp.Data) != 1 || resp.Data[0].Slug != "dhaka-graphic-tee" {
+		t.Fatalf("expected only gents featured graphic product, got total=%d data=%+v", resp.Total, resp.Data)
+	}
+}
+
 func TestCreateProductHandlerRejectsFractionalPrice(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

@@ -36,6 +36,12 @@ const (
 	ProductImageContentTypeGIF  = "image/gif"
 
 	MaxProductImageUploadBytes int64 = 5 * 1024 * 1024
+
+	PublicProductSortNewest    = "newest"
+	PublicProductSortNameAsc   = "name_asc"
+	PublicProductSortNameDesc  = "name_desc"
+	PublicProductSortPriceAsc  = "price_asc"
+	PublicProductSortPriceDesc = "price_desc"
 )
 
 // --- GORM Models ---
@@ -76,6 +82,7 @@ type Product struct {
 	Slug        string    `gorm:"type:text;uniqueIndex;not null" json:"slug"`
 	Description string    `gorm:"type:text" json:"description,omitempty"`
 	BasePrice   int       `gorm:"not null" json:"base_price"`
+	IsFeatured  bool      `gorm:"column:is_featured;not null;default:false" json:"is_featured"`
 	Status      string    `gorm:"type:text;not null;default:draft" json:"status"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
@@ -198,6 +205,7 @@ type CreateProductRequest struct {
 	Slug        string `json:"slug"`
 	Description string `json:"description"`
 	BasePrice   *int   `json:"base_price" binding:"required"`
+	IsFeatured  bool   `json:"is_featured"`
 }
 
 type UpdateProductRequest struct {
@@ -206,6 +214,7 @@ type UpdateProductRequest struct {
 	Slug        *string `json:"slug"`
 	Description *string `json:"description"`
 	BasePrice   *int    `json:"base_price"`
+	IsFeatured  *bool   `json:"is_featured"`
 	Status      *string `json:"status"`
 }
 
@@ -255,6 +264,15 @@ type ProductFilter struct {
 	Status     string
 }
 
+type PublicProductFilter struct {
+	CategorySlug string
+	Featured     *bool
+	Search       string
+	Page         int
+	Limit        int
+	Sort         string
+}
+
 type OptionalInt struct {
 	Value int
 	Set   bool
@@ -298,6 +316,7 @@ type ProductResponse struct {
 	Slug        string                 `json:"slug"`
 	Description string                 `json:"description,omitempty"`
 	BasePrice   int                    `json:"base_price"`
+	IsFeatured  bool                   `json:"is_featured"`
 	Status      string                 `json:"status"`
 	CreatedAt   time.Time              `json:"created_at"`
 	UpdatedAt   time.Time              `json:"updated_at"`
@@ -341,6 +360,49 @@ type ImageUploadURLResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
+type AvailabilitySummary struct {
+	Available             bool `json:"available"`
+	AvailableStockTotal   int  `json:"available_stock_total"`
+	VariantCount          int  `json:"variant_count"`
+	AvailableVariantCount int  `json:"available_variant_count"`
+}
+
+type PublicProductResponse struct {
+	Name         string                       `json:"name"`
+	Slug         string                       `json:"slug"`
+	Description  string                       `json:"description,omitempty"`
+	BasePrice    int                          `json:"base_price"`
+	IsFeatured   bool                         `json:"is_featured"`
+	Availability AvailabilitySummary          `json:"availability"`
+	Variants     []PublicVariantResponse      `json:"variants,omitempty"`
+	Images       []PublicProductImageResponse `json:"images,omitempty"`
+}
+
+type PublicVariantResponse struct {
+	ID             string `json:"id"`
+	Size           string `json:"size"`
+	ColorName      string `json:"color_name"`
+	ColorHex       string `json:"color_hex,omitempty"`
+	TShirtType     string `json:"tshirt_type"`
+	ResolvedPrice  int    `json:"resolved_price"`
+	AvailableStock int    `json:"available_stock"`
+}
+
+type PublicProductImageResponse struct {
+	URL       string `json:"url"`
+	AltText   string `json:"alt_text,omitempty"`
+	ImageType string `json:"image_type"`
+	SortOrder int    `json:"sort_order"`
+	IsPrimary bool   `json:"is_primary"`
+}
+
+type PublicProductListResponse struct {
+	Total int64                   `json:"total"`
+	Page  int                     `json:"page"`
+	Limit int                     `json:"limit"`
+	Data  []PublicProductResponse `json:"data"`
+}
+
 // --- Converters ---
 
 func ToCategoryResponse(c *Category) CategoryResponse {
@@ -364,6 +426,7 @@ func ToProductResponse(p *Product) ProductResponse {
 		Slug:        p.Slug,
 		Description: p.Description,
 		BasePrice:   p.BasePrice,
+		IsFeatured:  p.IsFeatured,
 		Status:      p.Status,
 		CreatedAt:   p.CreatedAt,
 		UpdatedAt:   p.UpdatedAt,
@@ -400,6 +463,70 @@ func ToVariantResponse(v *ProductVariant, basePrice int) VariantResponse {
 		CreatedAt:      v.CreatedAt,
 		UpdatedAt:      v.UpdatedAt,
 	}
+}
+
+func ToPublicProductResponse(p *Product) PublicProductResponse {
+	resp := PublicProductResponse{
+		Name:         p.Name,
+		Slug:         p.Slug,
+		Description:  p.Description,
+		BasePrice:    p.BasePrice,
+		IsFeatured:   p.IsFeatured,
+		Availability: availabilitySummary(p.Variants),
+	}
+	for i := range p.Variants {
+		if !p.Variants[i].Active {
+			continue
+		}
+		resp.Variants = append(resp.Variants, ToPublicVariantResponse(&p.Variants[i], p.BasePrice))
+	}
+	for i := range p.Images {
+		resp.Images = append(resp.Images, ToPublicProductImageResponse(&p.Images[i]))
+	}
+	return resp
+}
+
+func ToPublicVariantResponse(v *ProductVariant, basePrice int) PublicVariantResponse {
+	resolved := basePrice
+	if v.PriceOverride != nil {
+		resolved = *v.PriceOverride
+	}
+	return PublicVariantResponse{
+		ID:             v.ID,
+		Size:           v.Size,
+		ColorName:      v.ColorName,
+		ColorHex:       v.ColorHex,
+		TShirtType:     v.TShirtType,
+		ResolvedPrice:  resolved,
+		AvailableStock: v.AvailableStock(),
+	}
+}
+
+func ToPublicProductImageResponse(i *ProductImage) PublicProductImageResponse {
+	return PublicProductImageResponse{
+		URL:       i.URL,
+		AltText:   i.AltText,
+		ImageType: i.ImageType,
+		SortOrder: i.SortOrder,
+		IsPrimary: i.IsPrimary,
+	}
+}
+
+func availabilitySummary(variants []ProductVariant) AvailabilitySummary {
+	summary := AvailabilitySummary{}
+	for i := range variants {
+		if !variants[i].Active {
+			continue
+		}
+		summary.VariantCount++
+		available := variants[i].AvailableStock()
+		summary.AvailableStockTotal += available
+		if available > 0 {
+			summary.AvailableVariantCount++
+		}
+	}
+	summary.Available = summary.AvailableVariantCount > 0
+	return summary
 }
 
 func ToProductImageResponse(i *ProductImage) ProductImageResponse {

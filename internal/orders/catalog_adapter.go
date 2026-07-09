@@ -23,6 +23,7 @@ func (r *CatalogProductReader) GetProduct(ctx context.Context, productID string)
 		ID:        p.ID,
 		Name:      p.Name,
 		BasePrice: p.BasePrice,
+		Status:    p.Status,
 	}, nil
 }
 
@@ -32,12 +33,14 @@ func (r *CatalogProductReader) GetVariant(ctx context.Context, variantID string)
 		return nil, ErrProductNotFound
 	}
 	return &CatalogVariantInfo{
-		ID:            v.ID,
-		ProductID:     v.ProductID,
-		Size:          v.Size,
-		ColorName:     v.ColorName,
-		TShirtType:    v.TShirtType,
-		PriceOverride: v.PriceOverride,
+		ID:             v.ID,
+		ProductID:      v.ProductID,
+		Size:           v.Size,
+		ColorName:      v.ColorName,
+		TShirtType:     v.TShirtType,
+		PriceOverride:  v.PriceOverride,
+		Active:         v.Active,
+		AvailableStock: v.AvailableStock(),
 	}, nil
 }
 

@@ -127,21 +127,32 @@ func newFakeCatalogReader() *fakeCatalogReader {
 }
 
 func (cr *fakeCatalogReader) addProduct(id, name string, basePrice int) {
+	cr.addProductWithStatus(id, name, basePrice, "active")
+}
+
+func (cr *fakeCatalogReader) addProductWithStatus(id, name string, basePrice int, status string) {
 	cr.products[id] = &CatalogProductInfo{
 		ID:        id,
 		Name:      name,
 		BasePrice: basePrice,
+		Status:    status,
 	}
 }
 
 func (cr *fakeCatalogReader) addVariant(id, productID, size, color string, priceOverride *int, stock int) {
+	cr.addVariantWithActive(id, productID, size, color, priceOverride, stock, true)
+}
+
+func (cr *fakeCatalogReader) addVariantWithActive(id, productID, size, color string, priceOverride *int, stock int, active bool) {
 	cr.variants[id] = &CatalogVariantInfo{
-		ID:            id,
-		ProductID:     productID,
-		Size:          size,
-		ColorName:     color,
-		TShirtType:    "regular",
-		PriceOverride: priceOverride,
+		ID:             id,
+		ProductID:      productID,
+		Size:           size,
+		ColorName:      color,
+		TShirtType:     "regular",
+		PriceOverride:  priceOverride,
+		Active:         active,
+		AvailableStock: stock,
 	}
 	cr.stock[id] = stock
 	cr.reserved[id] = 0
@@ -202,10 +213,10 @@ func newFakeDropReader() *fakeDropReader {
 
 func (dr *fakeDropReader) addDrop(id, code, status, paymentRule string, advanceAmount *int) {
 	dr.drops[id] = &DropInfo{
-		ID:               id,
-		Code:             code,
-		Status:           status,
-		PaymentRule:      paymentRule,
+		ID:            id,
+		Code:          code,
+		Status:        status,
+		PaymentRule:   paymentRule,
 		AdvanceAmount: advanceAmount,
 	}
 }
@@ -230,6 +241,216 @@ func strPtr(s string) *string {
 
 // --- Tests ---
 
+func TestCreateOrderCalculatesDeliveryChargeFromDeliveryZone(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+
+	resp, err := svc.CreateOrder(t.Context(), CreateOrderRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka, Bangladesh",
+		District:         "Dhaka",
+		DeliveryZone:     DeliveryZoneOutsideDhaka,
+		OrderType:        OrderTypeReadyStock,
+		DeliveryCharge:   999,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error creating order: %v", err)
+	}
+	if resp.DeliveryCharge != OutsideDhakaDeliveryCharge {
+		t.Fatalf("expected outside Dhaka charge %d, got %d", OutsideDhakaDeliveryCharge, resp.DeliveryCharge)
+	}
+	if resp.Total != 500+OutsideDhakaDeliveryCharge {
+		t.Fatalf("expected backend-calculated total, got %d", resp.Total)
+	}
+}
+
+func TestCreateOrderRejectsInvalidDeliveryZone(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+
+	_, err := svc.CreateOrder(t.Context(), CreateOrderRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka, Bangladesh",
+		DeliveryZone:     "dhaka",
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 1},
+		},
+	})
+	if !errors.Is(err, ErrInvalidDeliveryZone) {
+		t.Fatalf("expected ErrInvalidDeliveryZone, got %v", err)
+	}
+}
+
+func TestCreateReadyStockCheckoutCreatesCODOrderFromVariantIDs(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+
+	resp, err := svc.CreateReadyStockCheckout(t.Context(), CreateReadyStockCheckoutRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "12 Road, Dhaka",
+		District:         "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
+		NotesCustomer:    "Call before delivery",
+		Items: []ReadyStockCheckoutItemRequest{
+			{VariantID: "var-1", Quantity: 2},
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected checkout error: %v", err)
+	}
+	if resp.OrderStatus != OrderStatusPendingConfirmation || resp.PaymentStatus != PaymentStatusUnpaid {
+		t.Fatalf("expected pending/unpaid, got %s/%s", resp.OrderStatus, resp.PaymentStatus)
+	}
+	if resp.DeliveryCharge != InsideDhakaDeliveryCharge {
+		t.Fatalf("expected inside Dhaka delivery charge, got %d", resp.DeliveryCharge)
+	}
+	if resp.Total != 1080 || resp.AmountDue != 1080 {
+		t.Fatalf("expected total/amount_due 1080, got %d/%d", resp.Total, resp.AmountDue)
+	}
+	if resp.DeliveryAddress != "12 Road, Dhaka" {
+		t.Fatalf("expected creation response to include delivery address")
+	}
+	if len(resp.Items) != 1 || resp.Items[0].ProductName != "BDT Classic Tee" || resp.Items[0].Quantity != 2 {
+		t.Fatalf("unexpected checkout items: %+v", resp.Items)
+	}
+}
+
+func TestCreateReadyStockCheckoutRejectsUnavailableVariant(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 0)
+
+	svc := NewService(repo, cr, dr)
+
+	_, err := svc.CreateReadyStockCheckout(t.Context(), CreateReadyStockCheckoutRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "12 Road, Dhaka",
+		District:         "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
+		Items: []ReadyStockCheckoutItemRequest{
+			{VariantID: "var-1", Quantity: 1},
+		},
+	})
+	if !errors.Is(err, ErrInsufficientStock) {
+		t.Fatalf("expected ErrInsufficientStock, got %v", err)
+	}
+}
+
+func TestLookupPublicOrderRequiresOrderNumberAndPhoneAndHidesAddress(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+	created, err := svc.CreateReadyStockCheckout(t.Context(), CreateReadyStockCheckoutRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "12 Road, Dhaka",
+		District:         "Dhaka",
+		Area:             "Mirpur",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
+		Items: []ReadyStockCheckoutItemRequest{
+			{VariantID: "var-1", Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected checkout error: %v", err)
+	}
+
+	lookup, err := svc.LookupPublicOrder(t.Context(), PublicOrderLookupRequest{
+		OrderNumber:      created.OrderNumber,
+		CustomerPhoneRaw: "01712345678",
+	})
+	if err != nil {
+		t.Fatalf("unexpected lookup error: %v", err)
+	}
+	if lookup.CustomerPhone != "+880*******78" {
+		t.Fatalf("expected masked phone, got %s", lookup.CustomerPhone)
+	}
+	if lookup.DeliveryAddress != "" {
+		t.Fatalf("expected public lookup to hide full street address")
+	}
+	if lookup.District != "Dhaka" || lookup.Area != "Mirpur" {
+		t.Fatalf("expected district/area in lookup, got %s/%s", lookup.District, lookup.Area)
+	}
+
+	_, err = svc.LookupPublicOrder(t.Context(), PublicOrderLookupRequest{
+		OrderNumber:      created.OrderNumber,
+		CustomerPhoneRaw: "01812345678",
+	})
+	if !errors.Is(err, ErrOrderNotFound) {
+		t.Fatalf("expected not found for wrong phone, got %v", err)
+	}
+}
+
+func TestConfirmCODReadyStockOrderSetsPaymentStatusCODPending(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Stock Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+
+	svc := NewService(repo, cr, dr)
+
+	resp, err := svc.CreateOrder(t.Context(), CreateOrderRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected create error: %v", err)
+	}
+
+	confirmed, err := svc.UpdateOrderStatus(t.Context(), resp.ID, UpdateOrderStatusRequest{Status: OrderStatusConfirmed})
+	if err != nil {
+		t.Fatalf("unexpected confirmation error: %v", err)
+	}
+	if confirmed.PaymentStatus != PaymentStatusCODPending {
+		t.Fatalf("expected payment status cod_pending, got %s", confirmed.PaymentStatus)
+	}
+}
+
 func TestCreateOrderReadyStock(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()
@@ -244,6 +465,7 @@ func TestCreateOrderReadyStock(t *testing.T) {
 		CustomerName:     "Proshanta",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka, Bangladesh",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypeReadyStock,
 		DeliveryCharge:   60,
 		Discount:         50,
@@ -268,14 +490,14 @@ func TestCreateOrderReadyStock(t *testing.T) {
 	if resp.Subtotal != 1000 {
 		t.Errorf("expected subtotal 1000, got %d", resp.Subtotal)
 	}
-	if resp.Total != 1010 { // 1000 + 60 - 50
-		t.Errorf("expected total 1010, got %d", resp.Total)
+	if resp.Total != 1030 { // 1000 + 80 - 50
+		t.Errorf("expected total 1030, got %d", resp.Total)
 	}
 	if resp.AdvanceRequired != 0 {
 		t.Errorf("expected advance required 0, got %d", resp.AdvanceRequired)
 	}
-	if resp.AmountDue != 1010 {
-		t.Errorf("expected amount due 1010, got %d", resp.AmountDue)
+	if resp.AmountDue != 1030 {
+		t.Errorf("expected amount due 1030, got %d", resp.AmountDue)
 	}
 	if resp.OrderStatus != OrderStatusPendingConfirmation {
 		t.Errorf("expected status pending_confirmation, got %s", resp.OrderStatus)
@@ -300,6 +522,7 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "+8801812345678",
 		DeliveryAddress:  "Chittagong",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypePreorder,
 		DeliveryCharge:   100,
 		PaymentPlan:      PaymentPlanAdvanceThenCOD,
@@ -321,8 +544,8 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	if resp.AdvanceRequired != 500 { // 250 * 2
 		t.Errorf("expected advance required 500, got %d", resp.AdvanceRequired)
 	}
-	if resp.Total != 1500 { // 1400 + 100
-		t.Errorf("expected total 1500, got %d", resp.Total)
+	if resp.Total != 1480 { // 1400 + 80
+		t.Errorf("expected total 1480, got %d", resp.Total)
 	}
 }
 
@@ -333,7 +556,7 @@ func TestCreateOrderEnforcesDropPaymentRules(t *testing.T) {
 
 	cr.addProduct("prod-1", "Preorder Tee", 700)
 	cr.addVariant("var-1", "prod-1", "M", "White", nil, 0)
-	
+
 	dr.addDrop("drop-full", "DROP-FULL", "live", "full_payment", intPtr(700))
 	dr.addDrop("drop-advance", "DROP-ADVANCE", "live", "advance_required", intPtr(200))
 	dr.addDrop("drop-cod", "DROP-COD", "live", "cod_remaining_allowed", intPtr(200))
@@ -345,6 +568,7 @@ func TestCreateOrderEnforcesDropPaymentRules(t *testing.T) {
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypePreorder,
 		PaymentPlan:      PaymentPlanAdvanceThenCOD,
 		Items: []CreateOrderItemRequest{
@@ -366,6 +590,7 @@ func TestCreateOrderEnforcesDropPaymentRules(t *testing.T) {
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypePreorder,
 		PaymentPlan:      PaymentPlanCODOnly,
 		Items: []CreateOrderItemRequest{
@@ -387,6 +612,7 @@ func TestCreateOrderEnforcesDropPaymentRules(t *testing.T) {
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypePreorder,
 		PaymentPlan:      PaymentPlanCODOnly,
 		Items: []CreateOrderItemRequest{
@@ -408,6 +634,7 @@ func TestCreateOrderEnforcesDropPaymentRules(t *testing.T) {
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypePreorder,
 		PaymentPlan:      PaymentPlanFullPrepaid,
 		Items: []CreateOrderItemRequest{
@@ -442,12 +669,14 @@ func TestCreateOrderRejectsMixedFulfillmentTypes(t *testing.T) {
 		CustomerName:     "Test",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypeManual,
 		PaymentPlan:      PaymentPlanCODOnly,
 		Items: []CreateOrderItemRequest{
 			{
 				ProductID: "prod-1",
 				VariantID: "var-1", // ready stock
+				Quantity:  1,
 			},
 			{
 				ProductID: "prod-2",
@@ -482,6 +711,7 @@ func TestCreateOrderRejectsMixedDrops(t *testing.T) {
 		CustomerName:     "Test",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypePreorder,
 		PaymentPlan:      PaymentPlanCODOnly,
 		Items: []CreateOrderItemRequest{
@@ -517,6 +747,7 @@ func TestCreateOrderRejectsInvalidPhoneNumber(t *testing.T) {
 		CustomerName:     "Invalid Phone",
 		CustomerPhoneRaw: "12345", // too short
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypeReadyStock,
 		PaymentPlan:      PaymentPlanCODOnly,
 		Items: []CreateOrderItemRequest{
@@ -544,6 +775,7 @@ func TestUpdateOrderStatusReservations(t *testing.T) {
 		CustomerName:     "Proshanta",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypeReadyStock,
 		PaymentPlan:      PaymentPlanCODOnly,
 		Items: []CreateOrderItemRequest{
@@ -599,6 +831,7 @@ func TestUpdateOrderStatusFailsDueToStockOut(t *testing.T) {
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypeReadyStock,
 		PaymentPlan:      PaymentPlanCODOnly,
 		Items: []CreateOrderItemRequest{
@@ -616,6 +849,63 @@ func TestUpdateOrderStatusFailsDueToStockOut(t *testing.T) {
 	}
 }
 
+func TestUpdateOrderStatusRollsBackReservedStockOnPartialFailure(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "BDT Classic Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10) // sufficient stock
+	cr.addVariant("var-2", "prod-1", "M", "Black", nil, 2)  // insufficient stock for requested 5
+
+	svc := NewService(repo, cr, dr)
+
+	req := CreateOrderRequest{
+		CustomerName:     "Ahmed",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 3},
+			{ProductID: "prod-1", VariantID: "var-2", Quantity: 5},
+		},
+	}
+
+	resp, err := svc.CreateOrder(t.Context(), req)
+	if err != nil {
+		t.Fatalf("unexpected order creation error: %v", err)
+	}
+
+	_, err = svc.UpdateOrderStatus(t.Context(), resp.ID, UpdateOrderStatusRequest{
+		Status: OrderStatusConfirmed,
+	})
+	if !errors.Is(err, ErrInsufficientStock) {
+		t.Fatalf("expected ErrInsufficientStock, got %v", err)
+	}
+
+	// Verify that stock was not reserved / was rolled back for all variants
+	if cr.reserved["var-1"] != 0 {
+		t.Errorf("expected reserved stock for var-1 to be 0 after rollback, got %d", cr.reserved["var-1"])
+	}
+	if cr.reserved["var-2"] != 0 {
+		t.Errorf("expected reserved stock for var-2 to be 0, got %d", cr.reserved["var-2"])
+	}
+
+	// Verify order status in DB remains pending_confirmation and unpaid
+	dbOrder, err := repo.FindOrderByID(t.Context(), resp.ID)
+	if err != nil {
+		t.Fatalf("failed to find order in DB: %v", err)
+	}
+	if dbOrder.OrderStatus != OrderStatusPendingConfirmation {
+		t.Errorf("expected order status in DB to remain pending_confirmation, got %s", dbOrder.OrderStatus)
+	}
+	if dbOrder.PaymentStatus != PaymentStatusUnpaid {
+		t.Errorf("expected payment status in DB to remain unpaid, got %s", dbOrder.PaymentStatus)
+	}
+}
+
 func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()
@@ -630,6 +920,7 @@ func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
 		CustomerName:     "Ahmed",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypeReadyStock,
 		PaymentPlan:      PaymentPlanAdvanceThenCOD,
 		Items: []CreateOrderItemRequest{
@@ -639,8 +930,8 @@ func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
 
 	resp, _ := svc.CreateOrder(t.Context(), req)
 
-	if resp.AmountDue != 500 {
-		t.Errorf("expected initial amount due 500, got %d", resp.AmountDue)
+	if resp.AmountDue != 580 {
+		t.Errorf("expected initial amount due 580, got %d", resp.AmountDue)
 	}
 
 	// Transition to advance_paid
@@ -650,8 +941,8 @@ func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if resp2.AmountDue != 300 { // 500 - 200 (default advance)
-		t.Errorf("expected amount due after advance 300, got %d", resp2.AmountDue)
+	if resp2.AmountDue != 380 { // 580 - 200 (default advance)
+		t.Errorf("expected amount due after advance 380, got %d", resp2.AmountDue)
 	}
 
 	// Transition to paid
@@ -680,6 +971,7 @@ func TestUpdateOrderPendingOnly(t *testing.T) {
 		CustomerName:     "Proshanta",
 		CustomerPhoneRaw: "01712345678",
 		DeliveryAddress:  "Dhaka",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
 		OrderType:        OrderTypeReadyStock,
 		PaymentPlan:      PaymentPlanCODOnly,
 		Items: []CreateOrderItemRequest{

@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,16 @@ func (r *fakeRepository) FindProductBySlug(ctx context.Context, slug string) (*P
 	return nil, ErrProductNotFound
 }
 
+func (r *fakeRepository) FindPublicProductBySlug(ctx context.Context, slug string) (*Product, error) {
+	for _, p := range r.products {
+		if p.Slug == slug && p.Status == ProductStatusActive {
+			r.populateProductRelations(p)
+			return p, nil
+		}
+	}
+	return nil, ErrProductNotFound
+}
+
 func (r *fakeRepository) ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error) {
 	var prods []Product
 	for _, p := range r.products {
@@ -149,6 +160,58 @@ func (r *fakeRepository) ListProducts(ctx context.Context, filter ProductFilter)
 		prods = append(prods, *p)
 	}
 	return prods, nil
+}
+
+func (r *fakeRepository) ListPublicProducts(ctx context.Context, filter PublicProductFilter) (int64, []Product, error) {
+	var prods []Product
+	for _, p := range r.products {
+		if p.Status != ProductStatusActive {
+			continue
+		}
+		if filter.CategorySlug != "" {
+			cat, ok := r.categories[p.CategoryID]
+			if !ok || cat.Slug != filter.CategorySlug || cat.DeletedAt != nil || cat.Status != CategoryStatusActive {
+				continue
+			}
+		}
+		if filter.Featured != nil && p.IsFeatured != *filter.Featured {
+			continue
+		}
+		if filter.Search != "" {
+			search := strings.ToLower(filter.Search)
+			if !strings.Contains(strings.ToLower(p.Name), search) && !strings.Contains(strings.ToLower(p.Description), search) {
+				continue
+			}
+		}
+		r.populateProductRelations(p)
+		prods = append(prods, *p)
+	}
+
+	sort.Slice(prods, func(i, j int) bool {
+		switch filter.Sort {
+		case PublicProductSortNameAsc:
+			return prods[i].Name < prods[j].Name
+		case PublicProductSortNameDesc:
+			return prods[i].Name > prods[j].Name
+		case PublicProductSortPriceAsc:
+			return prods[i].BasePrice < prods[j].BasePrice
+		case PublicProductSortPriceDesc:
+			return prods[i].BasePrice > prods[j].BasePrice
+		default:
+			return prods[i].CreatedAt.After(prods[j].CreatedAt)
+		}
+	})
+
+	total := int64(len(prods))
+	start := (filter.Page - 1) * filter.Limit
+	if start >= len(prods) {
+		return total, []Product{}, nil
+	}
+	end := start + filter.Limit
+	if end > len(prods) {
+		end = len(prods)
+	}
+	return total, prods[start:end], nil
 }
 
 func (r *fakeRepository) UpdateProduct(ctx context.Context, p *Product) error {
@@ -304,6 +367,10 @@ func intPtr(v int) *int {
 }
 
 func boolPtr(v bool) *bool {
+	return &v
+}
+
+func stringPtr(v string) *string {
 	return &v
 }
 

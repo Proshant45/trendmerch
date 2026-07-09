@@ -3,6 +3,7 @@ package catalog
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -180,6 +181,63 @@ func (h *Handler) DeleteProduct(c *gin.Context) {
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) ListPublicProducts(c *gin.Context) {
+	filter := PublicProductFilter{
+		CategorySlug: c.Query("category_slug"),
+		Search:       c.Query("search"),
+		Sort:         c.Query("sort"),
+	}
+
+	if featuredRaw, ok := c.GetQuery("featured"); ok {
+		featured, err := strconv.ParseBool(featuredRaw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid featured filter"})
+			return
+		}
+		filter.Featured = &featured
+	}
+	if pageRaw := c.Query("page"); pageRaw != "" {
+		page, err := strconv.Atoi(pageRaw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid page"})
+			return
+		}
+		filter.Page = page
+	}
+	if limitRaw := c.Query("limit"); limitRaw != "" {
+		limit, err := strconv.Atoi(limitRaw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid limit"})
+			return
+		}
+		filter.Limit = limit
+	}
+
+	resp, err := h.svc.ListPublicProducts(c.Request.Context(), filter)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) GetPublicProductBySlug(c *gin.Context) {
+	slug := c.Param("slug")
+	if slug == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing product slug"})
+		return
+	}
+
+	resp, err := h.svc.GetPublicProductBySlug(c.Request.Context(), slug)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
 }
 
 // --- Variants ---

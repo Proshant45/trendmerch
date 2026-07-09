@@ -18,6 +18,38 @@ func NewHandler(svc Service) *Handler {
 
 // --- Orders ---
 
+func (h *Handler) CreateReadyStockCheckout(c *gin.Context) {
+	var req CreateReadyStockCheckoutRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	resp, err := h.svc.CreateReadyStockCheckout(c.Request.Context(), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) LookupPublicOrder(c *gin.Context) {
+	var req PublicOrderLookupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	resp, err := h.svc.LookupPublicOrder(c.Request.Context(), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 func (h *Handler) CreateOrder(c *gin.Context) {
 	var req CreateOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -158,7 +190,8 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrInvalidPricing),
 		errors.Is(err, ErrDropNotLive),
 		errors.Is(err, ErrInvalidPaymentPlan),
-		errors.Is(err, ErrInvalidPaymentPlanForDrop):
+		errors.Is(err, ErrInvalidPaymentPlanForDrop),
+		errors.Is(err, ErrInvalidDeliveryZone):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})

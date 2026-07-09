@@ -350,6 +350,7 @@ customer_email text null
 delivery_address text not null
 district text null
 area text null
+delivery_zone text not null default 'inside_dhaka' -- inside_dhaka, outside_dhaka
 source_platform text null -- website, facebook, instagram, tiktok, whatsapp, admin_manual
 source_ref text null -- post URL, campaign code, referral note
 utm_source text null

@@ -26,7 +26,9 @@ type Repository interface {
 	CreateProduct(ctx context.Context, p *Product) error
 	FindProductByID(ctx context.Context, id string) (*Product, error)
 	FindProductBySlug(ctx context.Context, slug string) (*Product, error)
+	FindPublicProductBySlug(ctx context.Context, slug string) (*Product, error)
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
+	ListPublicProducts(ctx context.Context, filter PublicProductFilter) (int64, []Product, error)
 	UpdateProduct(ctx context.Context, p *Product) error
 	DeleteProduct(ctx context.Context, id string) error
 
@@ -191,6 +193,53 @@ func (r *SQLRepository) ListProducts(ctx context.Context, filter ProductFilter) 
 	return products, nil
 }
 
+func (r *SQLRepository) FindPublicProductBySlug(ctx context.Context, slug string) (*Product, error) {
+	var p Product
+	if err := preloadProductRelations(r.db.WithContext(ctx)).Where("slug = ? AND status = ?", strings.ToLower(strings.TrimSpace(slug)), ProductStatusActive).First(&p).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProductNotFound
+		}
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (r *SQLRepository) ListPublicProducts(ctx context.Context, filter PublicProductFilter) (int64, []Product, error) {
+	var total int64
+	var products []Product
+
+	query := r.db.WithContext(ctx).Model(&Product{}).Where("products.status = ?", ProductStatusActive)
+
+	if filter.CategorySlug != "" {
+		query = query.Joins("JOIN categories ON categories.id = products.category_id").
+			Where("categories.slug = ? AND categories.deleted_at IS NULL AND categories.status = ?", filter.CategorySlug, CategoryStatusActive)
+	}
+	if filter.Featured != nil {
+		query = query.Where("products.is_featured = ?", *filter.Featured)
+	}
+	if filter.Search != "" {
+		search := "%" + strings.ToLower(strings.TrimSpace(filter.Search)) + "%"
+		query = query.Where("lower(products.name) LIKE ? OR lower(products.description) LIKE ?", search, search)
+	}
+
+	if err := query.Count(&total).Error; err != nil {
+		return 0, nil, err
+	}
+
+	order := publicProductSortOrder(filter.Sort)
+
+	offset := (filter.Page - 1) * filter.Limit
+	if err := preloadProductRelations(query).
+		Order(order).
+		Offset(offset).
+		Limit(filter.Limit).
+		Find(&products).Error; err != nil {
+		return 0, nil, err
+	}
+
+	return total, products, nil
+}
+
 func (r *SQLRepository) UpdateProduct(ctx context.Context, p *Product) error {
 	if err := r.db.WithContext(ctx).Save(p).Error; err != nil {
 		if isUniqueViolation(err) {
@@ -326,6 +375,19 @@ func (r *SQLRepository) UnsetPrimaryProductImages(ctx context.Context, productID
 		"is_primary": false,
 		"updated_at": gorm.Expr("now()"),
 	}).Error
+}
+
+func publicProductSortOrder(sort string) string {
+	sortOrders := map[string]string{
+		PublicProductSortNameAsc:   "products.name asc",
+		PublicProductSortNameDesc:  "products.name desc",
+		PublicProductSortPriceAsc:  "products.base_price asc",
+		PublicProductSortPriceDesc: "products.base_price desc",
+	}
+	if order, ok := sortOrders[sort]; ok {
+		return order
+	}
+	return "products.created_at desc"
 }
 
 func preloadProductRelations(db *gorm.DB) *gorm.DB {

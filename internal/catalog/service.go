@@ -24,6 +24,10 @@ type Service interface {
 	UpdateProduct(ctx context.Context, id string, req UpdateProductRequest) (*ProductResponse, error)
 	DeleteProduct(ctx context.Context, id string) error
 
+	// Public Products
+	ListPublicProducts(ctx context.Context, filter PublicProductFilter) (*PublicProductListResponse, error)
+	GetPublicProductBySlug(ctx context.Context, slug string) (*PublicProductResponse, error)
+
 	// Variants
 	CreateVariant(ctx context.Context, productID string, req CreateVariantRequest) (*VariantResponse, error)
 	ListVariants(ctx context.Context, productID string) ([]VariantResponse, error)
@@ -159,6 +163,7 @@ func (s *service) CreateProduct(ctx context.Context, req CreateProductRequest) (
 		Slug:        slug,
 		Description: strings.TrimSpace(req.Description),
 		BasePrice:   *req.BasePrice,
+		IsFeatured:  req.IsFeatured,
 		Status:      ProductStatusDraft,
 	}
 
@@ -221,6 +226,9 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 		}
 		p.BasePrice = *req.BasePrice
 	}
+	if req.IsFeatured != nil {
+		p.IsFeatured = *req.IsFeatured
+	}
 	if req.Status != nil {
 		status := strings.ToLower(strings.TrimSpace(*req.Status))
 		if status != ProductStatusDraft && status != ProductStatusActive && status != ProductStatusPaused && status != ProductStatusArchived {
@@ -239,6 +247,56 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 
 func (s *service) DeleteProduct(ctx context.Context, id string) error {
 	return s.repo.DeleteProduct(ctx, id)
+}
+
+func (s *service) ListPublicProducts(ctx context.Context, filter PublicProductFilter) (*PublicProductListResponse, error) {
+	filter = normalizePublicProductFilter(filter)
+	total, products, err := s.repo.ListPublicProducts(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+
+	resps := make([]PublicProductResponse, len(products))
+	for i := range products {
+		resps[i] = ToPublicProductResponse(&products[i])
+	}
+
+	return &PublicProductListResponse{
+		Total: total,
+		Page:  filter.Page,
+		Limit: filter.Limit,
+		Data:  resps,
+	}, nil
+}
+
+func (s *service) GetPublicProductBySlug(ctx context.Context, slug string) (*PublicProductResponse, error) {
+	p, err := s.repo.FindPublicProductBySlug(ctx, sanitizeSlug(slug))
+	if err != nil {
+		return nil, err
+	}
+	resp := ToPublicProductResponse(p)
+	return &resp, nil
+}
+
+func normalizePublicProductFilter(filter PublicProductFilter) PublicProductFilter {
+	filter.CategorySlug = sanitizeSlug(filter.CategorySlug)
+	filter.Search = strings.TrimSpace(filter.Search)
+	if filter.Page <= 0 {
+		filter.Page = 1
+	}
+	if filter.Limit <= 0 {
+		filter.Limit = 20
+	}
+	if filter.Limit > 100 {
+		filter.Limit = 100
+	}
+	switch filter.Sort {
+	case PublicProductSortNameAsc, PublicProductSortNameDesc, PublicProductSortPriceAsc, PublicProductSortPriceDesc, PublicProductSortNewest:
+		// supported
+	default:
+		filter.Sort = PublicProductSortNewest
+	}
+	return filter
 }
 
 // --- Variants ---

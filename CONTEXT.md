@@ -76,6 +76,10 @@ _Avoid_: Backorder, reservation
 Product quantity already available for confirmation and dispatch without waiting for drop production.
 _Avoid_: Inventory-first product, warehouse stock
 
+**Ready Stock Checkout**:
+The public guest checkout workflow for ordering ready-stock product variants before admin confirmation and stock reservation.
+_Avoid_: Cart checkout, stock purchase flow
+
 **Order**:
 A commercial commitment to supply items to a customer, created through checkout, admin entry, social/offline intake, or after an approved custom or bulk request.
 _Avoid_: Purchase, transaction
@@ -131,6 +135,10 @@ _Avoid_: Paid order, cash payment
 **Delivery**:
 The courier fulfillment workflow for a shippable order, including booking, tracking, delivery, failure, and return states.
 _Avoid_: Shipping, shipment
+
+**Delivery Zone**:
+The delivery pricing bucket selected for an order, starting with inside Dhaka and outside Dhaka.
+_Avoid_: Delivery category, shipping zone
 
 **Delivery Failure**:
 A failed courier delivery attempt that must record a reason and may affect future payment requirements for the customer.

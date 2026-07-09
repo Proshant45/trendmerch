@@ -30,4 +30,6 @@ var (
 	ErrDropNotLive               = errors.New("associated drop is not in a live state for preorders")
 	ErrInvalidPaymentPlan        = errors.New("invalid payment plan selection")
 	ErrInvalidPaymentPlanForDrop = errors.New("payment plan selection violates drop campaign payment rules")
+	ErrInvalidDeliveryZone       = errors.New("invalid delivery zone")
+	ErrInvalidDistrict           = errors.New("district is required")
 )

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Space_Grotesk } from "next/font/google";
@@ -12,7 +12,14 @@ import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
 import ProductCard from "@/components/storefront/product-card";
-import { preorders, readyStock } from "@/lib/mock-data";
+import {
+  getPublicProductBySlug,
+  listPublicProducts,
+  orderedImageUrls,
+  toStorefrontProduct,
+  type PublicProduct,
+  type StorefrontProduct,
+} from "@/lib/api/public-catalog";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -27,12 +34,22 @@ function ProductDetails({ id }: { id: string }) {
   const router = useRouter();
   const { addToCart, setIsCartOpen } = useCart();
   const [selectedSize, setSelectedSize] = useState("L");
+  const [selectedColor, setSelectedColor] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState("spec"); // spec, delivery, care
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
 
   const [calcHeight, setCalcHeight] = useState("");
   const [calcWeight, setCalcWeight] = useState("");
+
+  // `id` is the public product slug. Public catalog products are ready-stock.
+  const [publicProduct, setPublicProduct] = useState<PublicProduct | null>(null);
+  const [relatedProducts, setRelatedProducts] = useState<StorefrontProduct[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Gallery active view (main image vs alternate back hover view)
+  const [galleryIndex, setGalleryIndex] = useState(0); // 0 = main, 1 = hoverImage
 
   const calculatedSize = useMemo(() => {
     const w = parseFloat(calcWeight);
@@ -44,23 +61,128 @@ function ProductDetails({ id }: { id: string }) {
     return "XXL";
   }, [calcWeight, calcHeight]);
 
-  // Find product by id
-  const product = useMemo(() => {
-    return [...preorders, ...readyStock].find((p) => p.id === id);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProduct() {
+      setIsLoading(true);
+      setLoadError(null);
+      setGalleryIndex(0);
+
+      try {
+        const data = await getPublicProductBySlug(id);
+        if (cancelled) return;
+        setPublicProduct(data);
+        // Seed size + color from the first in-stock variant (or first variant).
+        const seed =
+          data.variants?.find((v) => v.available_stock > 0) ?? data.variants?.[0];
+        if (seed) {
+          setSelectedSize(seed.size);
+          setSelectedColor(seed.color_name);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setPublicProduct(null);
+        setLoadError(
+          err instanceof Error ? err.message : "Could not load this product."
+        );
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    async function loadRelated() {
+      // Pull a few other products for the "You may also like" rail.
+      try {
+        const res = await listPublicProducts({ sort: "newest", limit: 8 });
+        if (cancelled) return;
+        setRelatedProducts(
+          res.data
+            .filter((p) => p.slug !== id)
+            .slice(0, 3)
+            .map(toStorefrontProduct)
+        );
+      } catch {
+        if (!cancelled) setRelatedProducts([]);
+      }
+    }
+
+    loadProduct();
+    loadRelated();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
-  // Gallery active view (main image vs alternate back hover view)
-  const [galleryIndex, setGalleryIndex] = useState(0); // 0 = main, 1 = hoverImage
+  const product = useMemo(
+    () => (publicProduct ? toStorefrontProduct(publicProduct) : null),
+    [publicProduct]
+  );
 
-  // Related products recommendations (3 items)
-  const relatedProducts = useMemo(() => {
-    if (!product) return [];
-    return [...preorders, ...readyStock]
-      .filter((p) => p.id !== id && p.category === product.category)
-      .slice(0, 3);
-  }, [product, id]);
+  const variants = useMemo(
+    () => publicProduct?.variants ?? [],
+    [publicProduct]
+  );
+  const hasVariants = variants.length > 0;
 
-  if (!product) {
+  // Unique sizes derived from real variants (fallback keeps the UI usable if a
+  // product has no variants yet).
+  const sizeOptions = useMemo(() => {
+    const unique = Array.from(new Set(variants.map((v) => v.size)));
+    return unique.length > 0 ? unique : ["M", "L", "XL", "XXL"];
+  }, [variants]);
+
+  // Colors available for the currently selected size, de-duplicated by name.
+  const colorOptions = useMemo(() => {
+    const seen = new Map<string, { name: string; hex?: string; inStock: boolean }>();
+    for (const v of variants) {
+      if (v.size !== selectedSize) continue;
+      const existing = seen.get(v.color_name);
+      if (existing) {
+        existing.inStock = existing.inStock || v.available_stock > 0;
+      } else {
+        seen.set(v.color_name, {
+          name: v.color_name,
+          hex: v.color_hex,
+          inStock: v.available_stock > 0,
+        });
+      }
+    }
+    return Array.from(seen.values());
+  }, [variants, selectedSize]);
+
+  // The concrete variant the current size + color resolves to.
+  const selectedVariant = useMemo(
+    () =>
+      variants.find(
+        (v) => v.size === selectedSize && v.color_name === selectedColor
+      ) ?? null,
+    [variants, selectedSize, selectedColor]
+  );
+
+  // Picking a size may invalidate the chosen color; snap to the first color
+  // (preferring an in-stock one) available for that size.
+  const handleSelectSize = (size: string) => {
+    setSelectedSize(size);
+    if (!hasVariants) return;
+    const colorsForSize = variants.filter((v) => v.size === size);
+    const nextColor =
+      colorsForSize.find((v) => v.available_stock > 0) ?? colorsForSize[0];
+    if (nextColor) setSelectedColor(nextColor.color_name);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="py-24 text-center">
+        <p className="font-mono text-sm font-bold text-zinc-500 animate-pulse uppercase tracking-widest">
+          Loading Product...
+        </p>
+      </div>
+    );
+  }
+
+  if (!product || loadError) {
     return (
       <div className="py-24 text-center">
         <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-black uppercase text-white mb-4">
@@ -73,35 +195,39 @@ function ProductDetails({ id }: { id: string }) {
     );
   }
 
-  const isPreorder = product.type === "preorder";
-  const images = product.hoverImage ? [product.image, product.hoverImage] : [product.image];
+  const isPreorder = false;
+  const galleryUrls = orderedImageUrls(publicProduct!);
+  const images = galleryUrls.length > 0 ? galleryUrls : [product.image];
+
+  // Price reflects the resolved variant; fall back to the product's min price.
+  const displayPrice = selectedVariant?.resolved_price ?? product.price;
+  const selectedStock = selectedVariant?.available_stock ?? 0;
+  // Only block purchase when we actually have variants to reason about.
+  const canPurchase = !hasVariants || (!!selectedVariant && selectedStock > 0);
 
   const handleQuantityChange = (val: number) => {
     if (val < 1) return;
     setQuantity(val);
   };
 
+  const buildCartItem = () => ({
+    id: product.id,
+    variantId: selectedVariant?.id,
+    name: product.name,
+    price: displayPrice,
+    size: selectedSize,
+    color: selectedVariant?.color_name ?? (selectedColor || undefined),
+    image: product.image,
+    type: product.type,
+  });
+
   const handleAdd = () => {
-    addToCart({
-      id: product.id,
-      name: product.name,
-      price: product.price,
-      size: selectedSize,
-      image: product.image,
-      type: product.type,
-    }, quantity);
+    addToCart(buildCartItem(), quantity);
   };
 
   const handleExpressCheckout = (e: React.MouseEvent) => {
     e.preventDefault();
-    addToCart({
-      id: product.id,
-      name: product.name,
-      price: product.price,
-      size: selectedSize,
-      image: product.image,
-      type: product.type,
-    }, quantity);
+    addToCart(buildCartItem(), quantity);
     setIsCartOpen(false);
     router.push("/checkout");
   };
@@ -159,18 +285,20 @@ function ProductDetails({ id }: { id: string }) {
         <div className="lg:col-span-6 flex flex-col space-y-6 md:space-y-8">
           <div>
             <span className="text-[10px] font-mono font-black text-zinc-500 tracking-widest block uppercase mb-1">
-              Category: {product.category}
+              {publicProduct!.availability.available
+                ? "Ready Stock // In Inventory"
+                : "Currently Sold Out"}
             </span>
             <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl font-black uppercase tracking-tight text-white leading-none">
               {product.name}
             </h1>
             <div className="mt-4 flex items-center space-x-4">
               <span className="font-mono text-2xl font-black text-[#8aff00]">
-                {product.price.toLocaleString()} BDT
+                {displayPrice.toLocaleString()} BDT
               </span>
               <div className="h-4 w-px bg-white/15" />
               <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                {isPreorder ? "Estimated Production: 10 days" : "Ready to Dispatch"}
+                {canPurchase ? "Ready to Dispatch" : "Sold Out"}
               </span>
             </div>
           </div>
@@ -194,14 +322,24 @@ function ProductDetails({ id }: { id: string }) {
                   ● 41 out of 50 production preorder slots locked. Next batch starts immediately when campaign closes.
                 </span>
               </div>
-            ) : product.badgeText === "Limited Stock" ? (
+            ) : !canPurchase ? (
+              <div className="flex items-center space-x-2.5 text-red-400">
+                <span className="relative flex h-2 w-2">
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                </span>
+                <span className="font-bold uppercase tracking-wider text-[10px]">
+                  ✕ Sold Out{hasVariants ? ` in ${selectedSize}${selectedColor ? ` / ${selectedColor}` : ""}` : ""}. Try another size or color.
+                </span>
+              </div>
+            ) : hasVariants && selectedStock <= 5 ? (
               <div className="flex items-center space-x-2.5 text-amber-400">
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                 </span>
                 <span className="font-bold uppercase tracking-wider text-[10px]">
-                  ⚠️ Low Stock Alert: Only 3 items remaining in Size {selectedSize}!
+                  ⚠️ Low Stock Alert: Only {selectedStock} left in {selectedSize}
+                  {selectedColor ? ` / ${selectedColor}` : ""}!
                 </span>
               </div>
             ) : (
@@ -229,16 +367,14 @@ function ProductDetails({ id }: { id: string }) {
                 Size Guide
               </button>
             </div>
-            <div className="flex space-x-2">
-              {["M", "L", "XL", "XXL"].map((size) => (
+            <div className="flex flex-wrap gap-2">
+              {sizeOptions.map((size) => (
                 <button
                   key={size}
-                  onClick={() => setSelectedSize(size)}
-                  className={`h-9 w-9 text-xs font-black rounded flex items-center justify-center transition-all ${
+                  onClick={() => handleSelectSize(size)}
+                  className={`h-9 min-w-9 px-2 text-xs font-black rounded flex items-center justify-center transition-all ${
                     selectedSize === size
-                      ? isPreorder
-                        ? "bg-[#8aff00] text-black"
-                        : "bg-white text-black"
+                      ? "bg-white text-black"
                       : "bg-white/10 text-zinc-300 hover:bg-white/20"
                   }`}
                 >
@@ -247,6 +383,41 @@ function ProductDetails({ id }: { id: string }) {
               ))}
             </div>
           </div>
+
+          {/* Color Selector (from variants) */}
+          {hasVariants && colorOptions.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider">
+                <span className="text-zinc-400">Select Color</span>
+                <span className="text-zinc-500 font-mono">{selectedColor}</span>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {colorOptions.map((color) => (
+                  <button
+                    key={color.name}
+                    onClick={() => setSelectedColor(color.name)}
+                    disabled={!color.inStock}
+                    title={color.inStock ? color.name : `${color.name} (Sold Out)`}
+                    className={`relative h-9 w-9 rounded-full border-2 transition-all flex items-center justify-center ${
+                      selectedColor === color.name
+                        ? "border-[#8aff00] ring-2 ring-[#8aff00]/30"
+                        : "border-white/15 hover:border-white/40"
+                    } ${!color.inStock ? "opacity-40 cursor-not-allowed" : ""}`}
+                  >
+                    <span
+                      className="h-6 w-6 rounded-full border border-white/10"
+                      style={{ backgroundColor: color.hex || "#3f3f46" }}
+                    />
+                    {!color.inStock && (
+                      <span className="absolute inset-0 flex items-center justify-center text-[8px] font-black text-white">
+                        ✕
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Quantity and CTA Container */}
           <div className="flex flex-col sm:flex-row gap-4 border-y border-white/5 py-6">
@@ -273,19 +444,17 @@ function ProductDetails({ id }: { id: string }) {
             <div className="flex-1 flex gap-3">
               <button
                 onClick={handleAdd}
-                className={`flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] ${
-                  isPreorder
-                    ? "bg-[#8aff00] text-black hover:bg-[#a3ff33]"
-                    : "bg-white text-black hover:bg-zinc-200"
-                }`}
+                disabled={!canPurchase}
+                className={`flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] bg-white text-black hover:bg-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white`}
               >
                 <ShoppingCart className="h-4 w-4" />
-                <span>{isPreorder ? "Preorder" : "Add to Bag"}</span>
+                <span>{canPurchase ? "Add to Bag" : "Sold Out"}</span>
               </button>
               <button
                 onClick={handleExpressCheckout}
                 type="button"
-                className="flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] border border-white/10 hover:border-white/20 text-white bg-zinc-900/30 cursor-pointer"
+                disabled={!canPurchase}
+                className="flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] border border-white/10 hover:border-white/20 text-white bg-zinc-900/30 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Instant Checkout
               </button>

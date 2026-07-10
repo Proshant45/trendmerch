@@ -4,7 +4,7 @@ import React from "react";
 import Image from "next/image";
 import { X, Plus, Minus, Trash2, ShoppingBag, AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCart } from "./cart-context";
+import { cartKey, useCart } from "./cart-context";
 import { readyStock } from "@/lib/mock-data";
 
 export default function CartDrawer() {
@@ -119,7 +119,7 @@ export default function CartDrawer() {
             ) : (
               cart.map((item) => (
                 <div
-                  key={`${item.id}-${item.size}`}
+                  key={cartKey(item)}
                   className="flex items-start py-4 border-b border-white/5 last:border-b-0"
                 >
                   {/* Thumbnail */}
@@ -140,7 +140,8 @@ export default function CartDrawer() {
                           {item.name}
                         </h4>
                         <p className="text-[10px] text-zinc-500 font-bold mt-0.5">
-                          Size: {item.size} |{" "}
+                          Size: {item.size}
+                          {item.color ? ` / ${item.color}` : ""} |{" "}
                           {item.type === "preorder" ? (
                             <span className="text-[#8aff00] font-black uppercase">
                               Preorder
@@ -162,7 +163,7 @@ export default function CartDrawer() {
                       <div className="flex items-center border border-white/10 rounded-md bg-zinc-900/50">
                         <button
                           onClick={() =>
-                            updateQuantity(item.id, item.size, item.quantity - 1)
+                            updateQuantity(cartKey(item), item.quantity - 1)
                           }
                           className="p-1 px-2 text-zinc-400 hover:text-white transition-colors"
                         >
@@ -173,7 +174,7 @@ export default function CartDrawer() {
                         </span>
                         <button
                           onClick={() =>
-                            updateQuantity(item.id, item.size, item.quantity + 1)
+                            updateQuantity(cartKey(item), item.quantity + 1)
                           }
                           className="p-1 px-2 text-zinc-400 hover:text-white transition-colors"
                         >
@@ -182,7 +183,7 @@ export default function CartDrawer() {
                       </div>
 
                       <button
-                        onClick={() => removeFromCart(item.id, item.size)}
+                        onClick={() => removeFromCart(cartKey(item))}
                         className="text-zinc-500 hover:text-red-500 transition-colors p-1"
                         aria-label="Remove item"
                       >

@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
 import { useCart } from "./cart-context";
+import type { StorefrontVariant } from "@/lib/api/public-catalog";
 
 interface ProductCardProps {
   id: string;
@@ -15,7 +16,10 @@ interface ProductCardProps {
   type: "preorder" | "ready_stock";
   badgeText?: string;
   description?: string;
+  variants?: StorefrontVariant[];
 }
+
+const DEFAULT_SIZES = ["M", "L", "XL", "XXL"];
 
 export default function ProductCard({
   id,
@@ -26,21 +30,42 @@ export default function ProductCard({
   type,
   badgeText,
   description,
+  variants,
 }: ProductCardProps) {
   const { addToCart } = useCart();
-  const [selectedSize, setSelectedSize] = useState<string>("L");
   const [isHovered, setIsHovered] = useState(false);
 
-  const sizes = ["M", "L", "XL", "XXL"];
+  // Size options come from real variants when available.
+  const sizes =
+    variants && variants.length > 0
+      ? Array.from(new Set(variants.map((v) => v.size)))
+      : DEFAULT_SIZES;
+
+  const [selectedSize, setSelectedSize] = useState<string>(
+    () => sizes[0] ?? "L"
+  );
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+
+    // Resolve the selected size to a concrete, preferably in-stock, variant so
+    // the cart carries a real variant_id for checkout.
+    const resolved =
+      variants && variants.length > 0
+        ? variants.find((v) => v.size === selectedSize && v.availableStock > 0) ??
+          variants.find((v) => v.availableStock > 0) ??
+          variants.find((v) => v.size === selectedSize) ??
+          variants[0]
+        : undefined;
+
     addToCart({
       id,
+      variantId: resolved?.id,
       name,
-      price,
-      size: selectedSize,
+      price: resolved?.price ?? price,
+      size: resolved?.size ?? selectedSize,
+      color: resolved?.colorName,
       image,
       type,
     });

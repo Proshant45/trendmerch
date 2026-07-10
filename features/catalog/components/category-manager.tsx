@@ -34,6 +34,8 @@ import {
 import {
   CATEGORY_STATUSES,
   categoryStatusLabels,
+  buildCategoryTree,
+  getDescendantIds,
   type Category,
 } from "@/lib/domain/catalog"
 
@@ -45,6 +47,8 @@ const selectClassName =
   "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
 
 export function CategoryManager({ categories }: CategoryManagerProps) {
+  const treeCategories = buildCategoryTree(categories)
+
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
 
@@ -154,10 +158,19 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {categories.map((c) => (
+            {treeCategories.map((c) => (
               <TableRow key={c.id}>
                 <TableCell className="font-mono text-xs">{c.slug}</TableCell>
-                <TableCell className="font-medium text-sm">{c.name}</TableCell>
+                <TableCell className="font-medium text-sm">
+                  <div className="flex items-center">
+                    {c.depth > 0 && (
+                      <span className="text-muted-foreground mr-1.5 font-mono select-none">
+                        {"\u00A0".repeat((c.depth - 1) * 4)}└─
+                      </span>
+                    )}
+                    {c.name}
+                  </div>
+                </TableCell>
                 <TableCell className="text-sm max-w-xs truncate" title={c.description}>
                   {c.description || <span className="text-muted-foreground italic">No description</span>}
                 </TableCell>
@@ -198,7 +211,7 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
               </TableRow>
             ))}
 
-            {categories.length === 0 && (
+            {treeCategories.length === 0 && (
               <TableRow>
                 <TableCell
                   colSpan={6}
@@ -265,22 +278,47 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
                   </Field>
                 </div>
 
-                <Field data-invalid={Boolean(formState.fieldErrors?.sort_order)}>
-                  <FieldLabel htmlFor="cat-sort">Sort Order</FieldLabel>
-                  <Input
-                    id="cat-sort"
-                    name="sort_order"
-                    type="number"
-                    min="0"
-                    step="1"
-                    defaultValue={0}
-                    disabled={isPending}
-                    required
-                  />
-                  <FieldError
-                    errors={formState.fieldErrors?.sort_order?.map((message) => ({ message }))}
-                  />
-                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field data-invalid={Boolean(formState.fieldErrors?.parent_category_id)}>
+                    <FieldLabel htmlFor="cat-parent">Parent Category (Optional)</FieldLabel>
+                    <select
+                      id="cat-parent"
+                      name="parent_category_id"
+                      className={selectClassName}
+                      disabled={isPending}
+                      defaultValue=""
+                    >
+                      <option value="">None (Root Category)</option>
+                      {treeCategories.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {"\u00A0".repeat(cat.depth * 2)}
+                          {cat.depth > 0 ? "└─ " : ""}
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                    <FieldError
+                      errors={formState.fieldErrors?.parent_category_id?.map((message) => ({ message }))}
+                    />
+                  </Field>
+
+                  <Field data-invalid={Boolean(formState.fieldErrors?.sort_order)}>
+                    <FieldLabel htmlFor="cat-sort">Sort Order</FieldLabel>
+                    <Input
+                      id="cat-sort"
+                      name="sort_order"
+                      type="number"
+                      min="0"
+                      step="1"
+                      defaultValue={0}
+                      disabled={isPending}
+                      required
+                    />
+                    <FieldError
+                      errors={formState.fieldErrors?.sort_order?.map((message) => ({ message }))}
+                    />
+                  </Field>
+                </div>
 
                 <Field data-invalid={Boolean(formState.fieldErrors?.description)}>
                   <FieldLabel htmlFor="cat-desc">Description (Optional)</FieldLabel>
@@ -366,6 +404,37 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
                       />
                     </Field>
                   </div>
+
+                  <Field data-invalid={Boolean(formState.fieldErrors?.parent_category_id)}>
+                    <FieldLabel htmlFor="edit-cat-parent">Parent Category (Optional)</FieldLabel>
+                    <select
+                      id="edit-cat-parent"
+                      name="parent_category_id"
+                      className={selectClassName}
+                      disabled={isPending}
+                      defaultValue={editingCategory.parent_category_id ?? ""}
+                    >
+                      <option value="">None (Root Category)</option>
+                      {treeCategories
+                        .filter((cat) => {
+                          const forbidden = new Set<string>([
+                            editingCategory.id,
+                            ...getDescendantIds(editingCategory.id, categories),
+                          ])
+                          return !forbidden.has(cat.id)
+                        })
+                        .map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {"\u00A0".repeat(cat.depth * 2)}
+                            {cat.depth > 0 ? "└─ " : ""}
+                            {cat.name}
+                          </option>
+                        ))}
+                    </select>
+                    <FieldError
+                      errors={formState.fieldErrors?.parent_category_id?.map((message) => ({ message }))}
+                    />
+                  </Field>
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field data-invalid={Boolean(formState.fieldErrors?.sort_order)}>

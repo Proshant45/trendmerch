@@ -412,6 +412,10 @@ const categorySchema = z.object({
     (val) => (val === "" || val === null ? 0 : Number(val)),
     z.number().int().min(0, "Sort order must be a non-negative integer."),
   ),
+  parent_category_id: z.preprocess(
+    (val) => (val === "" || val === "null" || val === undefined || val === null ? null : val),
+    z.string().uuid("Please select a valid parent category.").nullable(),
+  ),
 })
 
 const updateCategorySchema = z.object({
@@ -427,6 +431,10 @@ const updateCategorySchema = z.object({
       .optional(),
   ),
   status: z.enum(CATEGORY_STATUSES).optional(),
+  parent_category_id: z.preprocess(
+    (val) => (val === "" || val === "null" || val === undefined || val === null ? null : val),
+    z.string().uuid("Please select a valid parent category.").nullable(),
+  ).optional(),
 })
 
 export async function createCategoryAction(
@@ -438,6 +446,7 @@ export async function createCategoryAction(
     slug: formData.get("slug"),
     description: formData.get("description"),
     sort_order: formData.get("sort_order"),
+    parent_category_id: formData.get("parent_category_id"),
   })
 
   if (!parsed.success) {
@@ -476,6 +485,7 @@ export async function updateCategoryAction(
     description: formData.get("description"),
     sort_order: formData.get("sort_order"),
     status: formData.get("status"),
+    parent_category_id: formData.get("parent_category_id"),
   })
 
   if (!parsed.success) {

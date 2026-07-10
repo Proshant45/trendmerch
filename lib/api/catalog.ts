@@ -16,6 +16,7 @@ export type CreateCategoryInput = {
   slug?: string
   description?: string
   sort_order?: number
+  parent_category_id?: string | null
 }
 
 export type UpdateCategoryInput = {
@@ -24,6 +25,7 @@ export type UpdateCategoryInput = {
   description?: string
   sort_order?: number
   status?: CategoryStatus
+  parent_category_id?: string | null
 }
 
 export async function listCategories(token: string) {

@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   PRODUCT_STATUSES,
   productStatusLabels,
+  buildCategoryTree,
   type Category,
   type Product,
 } from "@/lib/domain/catalog"
@@ -42,6 +43,8 @@ export function ProductForm({
   product?: Product
   mode: "create" | "edit"
 }) {
+  const treeCategories = buildCategoryTree(categories)
+
   const [state, formAction, isPending] = useActionState(
     action,
     initialCatalogFormState
@@ -115,8 +118,10 @@ export function ProductForm({
               <option value="" disabled>
                 Select a category
               </option>
-              {categories.map((cat) => (
+              {treeCategories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
+                  {"\u00A0".repeat(cat.depth * 2)}
+                  {cat.depth > 0 ? "└─ " : ""}
                   {cat.name}
                 </option>
               ))}

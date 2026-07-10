@@ -33,6 +33,7 @@ export type UpdateUserInput = {
 
 export type CategorySummary = {
   id: string
+  parent_category_id?: string | null
   name: string
   slug: string
   status: "active" | "inactive"

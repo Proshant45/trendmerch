@@ -14,7 +14,13 @@ import {
 } from "@/components/ui/table"
 import { listCategories, listProducts } from "@/lib/api/catalog"
 import { requireAdminToken } from "@/lib/auth/session"
-import { PRODUCT_STATUSES, productStatusLabels, type ProductStatus } from "@/lib/domain/catalog"
+import {
+  PRODUCT_STATUSES,
+  productStatusLabels,
+  buildCategoryTree,
+  getCategoryPath,
+  type ProductStatus,
+} from "@/lib/domain/catalog"
 import { formatDateTime } from "@/lib/format/date"
 
 type ProductsPageProps = {
@@ -49,8 +55,7 @@ export default async function AdminProductsPage({
     }).catch(() => []),
   ])
 
-  // Map category ID to Category Name for easy lookup
-  const categoryMap = new Map(categories.map((c) => [c.id, c.name]))
+  const treeCategories = buildCategoryTree(categories)
 
   return (
     <>
@@ -75,8 +80,10 @@ export default async function AdminProductsPage({
               className={selectClassName}
             >
               <option value="">All categories</option>
-              {categories.map((cat) => (
+              {treeCategories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
+                  {"\u00A0".repeat(cat.depth * 2)}
+                  {cat.depth > 0 ? "└─ " : ""}
                   {cat.name}
                 </option>
               ))}
@@ -127,8 +134,8 @@ export default async function AdminProductsPage({
                     {product.slug}
                   </TableCell>
                   <TableCell className="font-medium">{product.name}</TableCell>
-                  <TableCell>
-                    {categoryMap.get(product.category_id) ?? "Unknown"}
+                  <TableCell className="text-sm font-medium">
+                    {getCategoryPath(product.category_id, categories) || "Unknown"}
                   </TableCell>
                   <TableCell className="font-medium">৳{product.base_price}</TableCell>
                   <TableCell>

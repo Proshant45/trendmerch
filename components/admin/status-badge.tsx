@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge"
 import {
   type CategoryStatus,
   categoryStatusLabels,
@@ -31,9 +30,9 @@ export function StatusBadge({
   tone?: BadgeTone
 }) {
   return (
-    <Badge variant="outline" className={cn("capitalize", toneClasses[tone])}>
+    <span className={cn("inline-flex items-center font-mono text-[9.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border", toneClasses[tone])}>
       {label}
-    </Badge>
+    </span>
   )
 }
 

@@ -79,7 +79,7 @@ export function AdminNav({
         <div key={section.title} className="grid gap-1">
           <p
             className={cn(
-              "px-3 text-[0.68rem] font-semibold uppercase text-muted-foreground",
+              "px-3 text-[10px] font-black uppercase tracking-wider text-muted-foreground/80",
               collapsed && "sr-only"
             )}
           >
@@ -93,10 +93,10 @@ export function AdminNav({
                 (item.href !== "/admin" && pathname.startsWith(item.href))
               const className = cn(
                 "group relative flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors",
-                "hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
+                "hover:bg-muted/75 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
                 collapsed && "justify-center px-0",
                 active &&
-                  "bg-foreground text-background hover:bg-foreground hover:text-background",
+                  "bg-muted text-foreground hover:bg-muted hover:text-foreground font-semibold",
                 item.disabled &&
                   "pointer-events-none text-muted-foreground/45 hover:bg-transparent hover:text-muted-foreground/45"
               )
@@ -110,7 +110,7 @@ export function AdminNav({
                   {active && (
                     <span
                       className={cn(
-                        "absolute inset-y-2 left-0 w-0.5 rounded-r bg-orange-500",
+                        "absolute inset-y-2.5 left-0 w-0.5 rounded-r bg-orange-500",
                         collapsed && "left-1"
                       )}
                       aria-hidden

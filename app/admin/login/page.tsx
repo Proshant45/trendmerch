@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import Image from "next/image"
+import { Inter } from "next/font/google"
 
 import { AdminLoginForm } from "@/features/auth/components/admin-login-form"
 import {
@@ -10,6 +11,11 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-sans",
+})
+
 export const metadata: Metadata = {
   title: "Admin Login | TrendMerch",
   description: "Staff sign in for TrendMerch operations.",
@@ -17,7 +23,7 @@ export const metadata: Metadata = {
 
 export default function AdminLoginPage() {
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/30 px-4 py-10">
+    <main className={`${inter.variable} font-sans flex min-h-svh items-center justify-center bg-muted/30 px-4 py-10`}>
       <section className="grid w-full max-w-sm gap-6">
         <div className="flex items-center justify-center">
           <Image

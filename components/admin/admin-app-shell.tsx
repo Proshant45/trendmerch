@@ -92,7 +92,7 @@ function SidebarFooter({
         )}
       >
         <div
-          className="flex size-9 shrink-0 items-center justify-center rounded-md bg-foreground text-xs font-semibold text-background"
+          className="flex size-9 shrink-0 items-center justify-center rounded-md bg-secondary text-xs font-bold text-foreground border border-border/60"
           title={user.name}
         >
           {initials(user.name)}
@@ -211,7 +211,7 @@ function UserMenu({
           />
         }
       >
-        <span className="flex size-7 items-center justify-center rounded-md bg-foreground text-[0.7rem] font-semibold text-background">
+        <span className="flex size-7 items-center justify-center rounded-md bg-secondary text-[0.7rem] font-bold text-foreground border border-border/60">
           {initials(user.name)}
         </span>
         <span className="hidden max-w-28 truncate text-sm font-medium sm:block">
@@ -326,7 +326,7 @@ export function AdminAppShell({
   )
 
   return (
-    <div className="min-h-svh bg-muted/30 text-foreground">
+    <div className="min-h-svh bg-muted/15 text-foreground">
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-30 hidden border-r bg-background transition-[width] duration-200 ease-out lg:flex lg:flex-col",

@@ -10,11 +10,11 @@ export function PageHeader({
   actions?: ReactNode
 }) {
   return (
-    <header className="flex flex-col gap-3 border-b bg-background px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <header className="flex flex-col gap-3 border-b border-border/60 bg-card/40 backdrop-blur-sm px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
       <div className="grid gap-1">
-        <h1 className="text-xl font-semibold leading-7">{title}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
         {description && (
-          <p className="max-w-3xl text-sm text-muted-foreground">
+          <p className="max-w-3xl text-sm text-muted-foreground font-medium leading-relaxed">
             {description}
           </p>
         )}

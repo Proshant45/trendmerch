@@ -1,7 +1,13 @@
+import { Inter } from "next/font/google"
 import { AdminAppShell } from "@/components/admin/admin-app-shell"
 import type { AdminNavSection } from "@/components/admin/admin-nav"
 import { logoutAdminAction } from "@/features/auth/actions/admin-session"
 import { requireAdminUser } from "@/lib/auth/session"
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-sans",
+})
 
 const navSections: AdminNavSection[] = [
   {
@@ -111,13 +117,15 @@ export default async function AdminOperationsLayout({
   const user = await requireAdminUser()
 
   return (
-    <AdminAppShell
-      logoutAction={logoutAdminAction}
-      navSections={navSections}
-      user={user}
-    >
-      {children}
-      {modal}
-    </AdminAppShell>
+    <div className={`${inter.variable} font-sans`}>
+      <AdminAppShell
+        logoutAction={logoutAdminAction}
+        navSections={navSections}
+        user={user}
+      >
+        {children}
+        {modal}
+      </AdminAppShell>
+    </div>
   )
 }

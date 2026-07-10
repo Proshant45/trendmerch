@@ -162,7 +162,7 @@ export default async function AdminReviewsPage({ searchParams }: ReviewsPageProp
       </div>
 
       {/* Table view */}
-      <div className="rounded-xl border bg-card overflow-hidden">
+      <div className="rounded-xl border border-border/60 shadow-sm bg-card overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>

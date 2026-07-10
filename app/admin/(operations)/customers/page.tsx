@@ -73,7 +73,7 @@ export default async function AdminCustomersPage({
           </Button>
         </form>
 
-        <div className="overflow-hidden rounded-md border bg-background">
+        <div className="overflow-hidden rounded-xl border border-border/60 shadow-sm bg-card">
           <Table>
             <TableHeader>
               <TableRow>

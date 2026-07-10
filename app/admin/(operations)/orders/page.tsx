@@ -134,7 +134,7 @@ export default async function AdminOrdersPage({ searchParams }: OrdersPageProps)
       </div>
 
       {/* Table view */}
-      <div className="rounded-xl border bg-card overflow-hidden">
+      <div className="rounded-xl border border-border/60 shadow-sm bg-card overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>

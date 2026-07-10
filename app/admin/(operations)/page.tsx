@@ -37,19 +37,21 @@ function MetricCard({ card }: { card: DashboardCard }) {
   const Icon = card.icon
 
   return (
-    <Card className="rounded-md">
-      <CardHeader className="gap-2">
+    <Card className="rounded-xl border border-border/60 shadow-sm hover:shadow-md/50 transition-all duration-200 bg-card">
+      <CardHeader className="gap-2 pb-2">
         <div className="flex items-center justify-between gap-3">
-          <CardTitle className="text-sm">{card.title}</CardTitle>
-          <Icon className="size-4 text-muted-foreground" aria-hidden />
+          <CardTitle className="text-xs font-black uppercase tracking-wider text-muted-foreground/80">{card.title}</CardTitle>
+          <div className="p-2 bg-muted rounded-full text-foreground/70 flex items-center justify-center shrink-0">
+            <Icon className="size-4" aria-hidden />
+          </div>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-2">
-        <div className="flex min-h-8 items-center justify-between gap-2">
-          <p className="text-2xl font-semibold tracking-normal">{card.value}</p>
+      <CardContent className="grid gap-1.5">
+        <div className="flex min-h-8 items-baseline justify-between gap-2">
+          <p className="text-3xl font-bold tracking-tight text-foreground">{card.value}</p>
           {card.badge && <StatusBadge label={card.badge} tone="gray" />}
         </div>
-        <p className="text-sm text-muted-foreground">{card.detail}</p>
+        <p className="text-[11.5px] font-medium text-muted-foreground leading-normal">{card.detail}</p>
       </CardContent>
     </Card>
   )
@@ -142,19 +144,19 @@ export default async function AdminDashboardPage() {
         title="Dashboard"
         description="Operational overview for staff users. Cards marked Real API are using the current backend; pending cards are held for their domain endpoints."
       />
-      <div className="grid gap-6 p-4 sm:p-6">
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-8 p-4 sm:p-6">
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {realCards.map((card) => (
             <MetricCard key={card.title} card={card} />
           ))}
         </section>
 
-        <section className="grid gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold">Operational queues</h2>
+        <section className="grid gap-4">
+          <div className="flex items-center justify-between gap-3 border-b border-border/40 pb-2">
+            <h2 className="text-xs font-black uppercase tracking-wider text-foreground">Operational queues</h2>
             <StatusBadge label="Awaiting endpoints" tone="amber" />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {operationalCards.map((card) => (
               <MetricCard key={card.title} card={card} />
             ))}

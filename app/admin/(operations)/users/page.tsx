@@ -1,7 +1,6 @@
 import {
   PencilIcon,
   PlusIcon,
-  RotateCcwIcon,
   UserXIcon,
 } from "lucide-react"
 import Link from "next/link"
@@ -12,6 +11,7 @@ import {
   StaffRoleBadge,
   UserStatusBadge,
 } from "@/components/admin/status-badge"
+import { FilterRow, type FilterField } from "@/components/admin/filter-row"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -42,9 +42,6 @@ function firstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
 
-const selectClassName =
-  "h-8 rounded-lg border border-input bg-background px-2.5 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-
 export default async function AdminUsersPage({
   searchParams,
 }: UsersPageProps) {
@@ -63,59 +60,49 @@ export default async function AdminUsersPage({
   const token = await requireAdminToken()
   const users = await listUsers(token, { role, status })
 
+  const filterFields: FilterField[] = [
+    {
+      type: "select",
+      name: "role",
+      label: "Role",
+      placeholder: "All roles",
+      options: STAFF_ROLES.map((option) => ({
+        value: option,
+        label: staffRoleLabels[option],
+      })),
+      defaultValue: role,
+    },
+    {
+      type: "select",
+      name: "status",
+      label: "Status",
+      placeholder: "All statuses",
+      options: USER_STATUSES.map((option) => ({
+        value: option,
+        label: userStatusLabels[option],
+      })),
+      defaultValue: status,
+    },
+  ]
+
   return (
     <>
       <PageHeader
         title="Users"
         description="Create and maintain internal staff users. Roles are limited to admin and manager."
         actions={
-          <Button render={<Link href="/admin/users/new" />}>
-            <PlusIcon aria-hidden />
-            New user
+          <Button size="sm" className="font-semibold gap-1.5" render={<Link href="/admin/users/new" />}>
+            <PlusIcon className="size-4" /> New User
           </Button>
         }
       />
 
       <div className="grid gap-4 p-4 sm:p-6">
-        <form className="flex flex-wrap items-end gap-3" action="/admin/users">
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">Role</span>
-            <select
-              name="role"
-              defaultValue={role ?? ""}
-              className={selectClassName}
-            >
-              <option value="">All roles</option>
-              {STAFF_ROLES.map((option) => (
-                <option key={option} value={option}>
-                  {staffRoleLabels[option]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">Status</span>
-            <select
-              name="status"
-              defaultValue={status ?? ""}
-              className={selectClassName}
-            >
-              <option value="">All statuses</option>
-              {USER_STATUSES.map((option) => (
-                <option key={option} value={option}>
-                  {userStatusLabels[option]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button type="submit" variant="outline">
-            Apply filters
-          </Button>
-          <Button variant="ghost" render={<Link href="/admin/users" />}>
-            <RotateCcwIcon aria-hidden />
-            Reset
-          </Button>
-        </form>
+        <FilterRow
+          action="/admin/users"
+          fields={filterFields}
+          resetUrl="/admin/users"
+        />
 
         <div className="overflow-hidden rounded-xl border border-border/60 shadow-sm bg-card">
           <Table>

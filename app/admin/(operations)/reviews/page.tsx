@@ -76,13 +76,14 @@ export default async function AdminReviewsPage({ searchParams }: ReviewsPageProp
   }
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeader
         title="Reviews Moderation"
       />
 
-      {/* Tabs and Filters Toolbar */}
-      <div className="flex flex-col gap-4 bg-card p-4 rounded-xl border">
+      <div className="grid gap-4 p-4 sm:p-6">
+        {/* Tabs and Filters Toolbar */}
+        <div className="flex flex-col gap-4 bg-card p-4 rounded-xl border">
         <div className="flex flex-wrap items-center justify-between gap-4">
           {/* Review Type Tabs (as links) */}
           <div className="flex items-center gap-2">
@@ -320,5 +321,6 @@ export default async function AdminReviewsPage({ searchParams }: ReviewsPageProp
         )}
       </div>
     </div>
+  </>
   )
 }

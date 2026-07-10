@@ -1,12 +1,11 @@
 import {
   PencilIcon,
-  RotateCcwIcon,
   UserXIcon,
-  SearchIcon,
 } from "lucide-react"
 import Link from "next/link"
 
 import { PageHeader } from "@/components/admin/page-header"
+import { FilterRow, type FilterField } from "@/components/admin/filter-row"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -29,9 +28,6 @@ function firstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
 
-const inputClassName =
-  "h-8 rounded-lg border border-input bg-background px-3 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 w-full sm:w-64"
-
 export default async function AdminCustomersPage({
   searchParams,
 }: CustomersPageProps) {
@@ -47,6 +43,15 @@ export default async function AdminCustomersPage({
     limit: 20,
   })
 
+  const filterFields: FilterField[] = [
+    {
+      type: "text",
+      name: "search",
+      placeholder: "Search customers...",
+      defaultValue: search,
+    },
+  ]
+
   return (
     <>
       <PageHeader
@@ -55,23 +60,12 @@ export default async function AdminCustomersPage({
       />
 
       <div className="grid gap-4 p-4 sm:p-6">
-        <form className="flex flex-wrap items-end gap-3" action="/admin/customers">
-          <div className="relative flex items-center">
-            <SearchIcon className="absolute left-2.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-            <input
-              type="text"
-              name="search"
-              placeholder="Search customers..."
-              defaultValue={search}
-              className={`${inputClassName} pl-9`}
-            />
-          </div>
-          <Button type="submit">Search</Button>
-          <Button variant="ghost" render={<Link href="/admin/customers" />}>
-            <RotateCcwIcon aria-hidden />
-            Reset
-          </Button>
-        </form>
+        <FilterRow
+          action="/admin/customers"
+          fields={filterFields}
+          resetUrl="/admin/customers"
+          submitLabel="Search"
+        />
 
         <div className="overflow-hidden rounded-xl border border-border/60 shadow-sm bg-card">
           <Table>

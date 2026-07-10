@@ -1,8 +1,9 @@
-import { EyeIcon, PlusIcon, RotateCcwIcon } from "lucide-react"
+import { EyeIcon, PlusIcon } from "lucide-react"
 import Link from "next/link"
 
 import { PageHeader } from "@/components/admin/page-header"
 import { DropStatusBadge } from "@/components/admin/status-badge"
+import { FilterRow, type FilterField } from "@/components/admin/filter-row"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -25,9 +26,6 @@ function firstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
 
-const selectClassName =
-  "h-8 rounded-lg border border-input bg-background px-2.5 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-
 export default async function AdminDropsPage({
   searchParams,
 }: DropsPageProps) {
@@ -45,56 +43,45 @@ export default async function AdminDropsPage({
     search: searchParam || undefined,
   }).catch(() => [])
 
+  const filterFields: FilterField[] = [
+    {
+      type: "select",
+      name: "status",
+      label: "Status",
+      placeholder: "All statuses",
+      options: DROP_STATUSES.map((status) => ({
+        value: status,
+        label: dropStatusLabels[status],
+      })),
+      defaultValue: statusParam,
+    },
+    {
+      type: "text",
+      name: "search",
+      label: "Search",
+      placeholder: "Search code or name...",
+      defaultValue: searchParam,
+    },
+  ]
+
   return (
     <>
       <PageHeader
         title="Drops"
         description="Manage the TrendMerch preorder drops, status transitions, and drop campaign products."
         actions={
-          <Button render={<Link href="/admin/drops/new" />}>
-            <PlusIcon aria-hidden />
-            New drop
+          <Button size="sm" className="font-semibold gap-1.5" render={<Link href="/admin/drops/new" />}>
+            <PlusIcon className="size-4" /> New Drop
           </Button>
         }
       />
 
       <div className="grid gap-4 p-4 sm:p-6">
-        <form className="flex flex-wrap items-end gap-3" action="/admin/drops">
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">Status</span>
-            <select
-              name="status"
-              defaultValue={statusParam ?? ""}
-              className={selectClassName}
-            >
-              <option value="">All statuses</option>
-              {DROP_STATUSES.map((option) => (
-                <option key={option} value={option}>
-                  {dropStatusLabels[option]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">Search</span>
-            <input
-              type="text"
-              name="search"
-              defaultValue={searchParam ?? ""}
-              placeholder="Search code or name..."
-              className="h-8 rounded-lg border border-input bg-background px-2.5 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            />
-          </label>
-
-          <Button type="submit" variant="outline">
-            Apply filters
-          </Button>
-          <Button variant="ghost" render={<Link href="/admin/drops" />}>
-            <RotateCcwIcon aria-hidden />
-            Reset
-          </Button>
-        </form>
+        <FilterRow
+          action="/admin/drops"
+          fields={filterFields}
+          resetUrl="/admin/drops"
+        />
 
         <div className="overflow-hidden rounded-xl border border-border/60 shadow-sm bg-card">
           <Table>

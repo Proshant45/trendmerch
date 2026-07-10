@@ -33,6 +33,25 @@ const SORT_MAP: Record<string, PublicProductSort | undefined> = {
   name_asc: "name_asc",
 };
 
+function getDescendantSlugs(parentSlug: string, categoriesList: PublicCategory[]): string[] {
+  const parent = categoriesList.find((c) => c.slug === parentSlug);
+  if (!parent) return [parentSlug];
+
+  const slugs = [parentSlug];
+  const queue = [parent.id];
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    const children = categoriesList.filter((c) => c.parent_category_id === currentId);
+    children.forEach((child) => {
+      slugs.push(child.slug);
+      queue.push(child.id);
+    });
+  }
+
+  return slugs;
+}
+
 export default function Shop() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORY);
@@ -68,15 +87,56 @@ export default function Shop() {
       setIsLoading(true);
       setError(null);
       try {
-        const res = await listPublicProducts({
-          category_slug:
-            selectedCategory === ALL_CATEGORY ? undefined : selectedCategory,
-          search: searchQuery.trim() || undefined,
-          sort: SORT_MAP[sortBy],
-          limit: 60,
-        });
-        if (!cancelled) {
-          setProducts(res.data.map(toStorefrontProduct));
+        if (selectedCategory === ALL_CATEGORY) {
+          const res = await listPublicProducts({
+            search: searchQuery.trim() || undefined,
+            sort: SORT_MAP[sortBy],
+            limit: 60,
+          });
+          if (!cancelled) {
+            setProducts(res.data.map(toStorefrontProduct));
+          }
+        } else {
+          // Resolve descendant category slugs
+          const slugs = getDescendantSlugs(selectedCategory, categories);
+
+          // Fetch products in parallel for all slugs
+          const results = await Promise.all(
+            slugs.map((slug) =>
+              listPublicProducts({
+                category_slug: slug,
+                search: searchQuery.trim() || undefined,
+                sort: SORT_MAP[sortBy],
+                limit: 60,
+              }).catch(() => ({ data: [] }))
+            )
+          );
+
+          if (!cancelled) {
+            // Merge all data
+            const allProducts = results.flatMap((res) => res.data);
+
+            // Deduplicate by slug
+            const uniqueMap = new Map();
+            allProducts.forEach((p) => {
+              uniqueMap.set(p.slug, p);
+            });
+            const uniqueProducts = Array.from(uniqueMap.values());
+
+            // Client-side sort
+            const sorted = [...uniqueProducts].sort((a, b) => {
+              if (sortBy === "price_asc") {
+                return a.base_price - b.base_price;
+              } else if (sortBy === "price_desc") {
+                return b.base_price - a.base_price;
+              } else if (sortBy === "name_asc") {
+                return a.name.localeCompare(b.name);
+              }
+              return 0;
+            });
+
+            setProducts(sorted.map(toStorefrontProduct));
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -96,15 +156,23 @@ export default function Shop() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [selectedCategory, searchQuery, sortBy, refreshTick]);
+  }, [selectedCategory, categories, searchQuery, sortBy, refreshTick]);
 
-  const categoryFilters = [
-    { label: ALL_CATEGORY, slug: ALL_CATEGORY },
-    ...categories.map((category) => ({
-      label: category.name,
-      slug: category.slug,
-    })),
-  ];
+  // Identify root categories and active parent branch
+  const rootCategories = categories.filter(
+    (c) => !c.parent_category_id || !categories.some((p) => p.id === c.parent_category_id)
+  );
+
+  const activeCategory = categories.find((c) => c.slug === selectedCategory);
+  const activeParent = activeCategory
+    ? (!activeCategory.parent_category_id || !categories.some((p) => p.id === activeCategory.parent_category_id)
+        ? activeCategory
+        : categories.find((p) => p.id === activeCategory.parent_category_id))
+    : null;
+
+  const subcategories = activeParent
+    ? categories.filter((c) => c.parent_category_id === activeParent.id)
+    : [];
 
   const processedProducts = products;
 
@@ -135,22 +203,73 @@ export default function Shop() {
         <section className="py-10 flex-1">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             {/* Filter and Control Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-8 mb-8 border-b border-border">
-              {/* Category Buttons */}
-              <div className="flex flex-wrap gap-2 order-2 lg:order-1">
-                {categoryFilters.map((category) => (
+            <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 pb-8 mb-8 border-b border-border">
+              {/* Category Filters Container */}
+              <div className="flex flex-col gap-2 order-2 lg:order-1 flex-1">
+                {/* Parent Row */}
+                <div className="flex flex-wrap gap-2">
                   <button
-                    key={category.slug}
-                    onClick={() => setSelectedCategory(category.slug)}
+                    onClick={() => setSelectedCategory(ALL_CATEGORY)}
                     className={`px-4 py-2 rounded text-[11px] font-black uppercase tracking-wider border transition-all ${
-                      selectedCategory === category.slug
+                      selectedCategory === ALL_CATEGORY
                         ? "bg-[#8aff00] text-black border-[#8aff00]"
                         : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
                     }`}
                   >
-                    {category.label}
+                    All
                   </button>
-                ))}
+                  {rootCategories.map((category) => {
+                    const isParentActive = activeParent?.id === category.id;
+                    const isChildActive = isParentActive && selectedCategory !== category.slug;
+                    const isDirectlyActive = selectedCategory === category.slug;
+
+                    let btnClass = "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground";
+                    if (isDirectlyActive) {
+                      btnClass = "bg-[#8aff00] text-black border-[#8aff00]";
+                    } else if (isChildActive) {
+                      btnClass = "border-brand-green-text text-brand-green-text bg-brand-green-text/10";
+                    }
+
+                    return (
+                      <button
+                        key={category.slug}
+                        onClick={() => setSelectedCategory(category.slug)}
+                        className={`px-4 py-2 rounded text-[11px] font-black uppercase tracking-wider border transition-all ${btnClass}`}
+                      >
+                        {category.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Subcategories Row */}
+                {activeParent && subcategories.length > 0 && (
+                  <div className="flex flex-wrap gap-2 p-2 bg-muted/30 rounded-lg border border-border/40 max-w-fit animate-fade-in">
+                    <button
+                      onClick={() => setSelectedCategory(activeParent.slug)}
+                      className={`px-3 py-1.5 rounded text-[10px] font-black uppercase tracking-wider border transition-all ${
+                        selectedCategory === activeParent.slug
+                          ? "bg-[#8aff00] text-black border-[#8aff00]"
+                          : "bg-background text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
+                      }`}
+                    >
+                      View All {activeParent.name}
+                    </button>
+                    {subcategories.map((subcat) => (
+                      <button
+                        key={subcat.slug}
+                        onClick={() => setSelectedCategory(subcat.slug)}
+                        className={`px-3 py-1.5 rounded text-[10px] font-black uppercase tracking-wider border transition-all ${
+                          selectedCategory === subcat.slug
+                            ? "bg-[#8aff00] text-black border-[#8aff00]"
+                            : "bg-background text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
+                        }`}
+                      >
+                        {subcat.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Search and Sort */}

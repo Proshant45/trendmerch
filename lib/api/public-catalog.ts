@@ -5,6 +5,7 @@ import type { Product } from "@/lib/mock-data"
 
 export type PublicCategory = {
   id: string
+  parent_category_id?: string | null
   name: string
   slug: string
   description?: string

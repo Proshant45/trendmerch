@@ -111,29 +111,21 @@ export default function Shop() {
   return (
     <CartProvider>
       <div
-        className={`${spaceGrotesk.variable} dark bg-[#09090b] text-white min-h-screen flex flex-col font-sans antialiased`}
+        className={`${spaceGrotesk.variable} bg-background text-foreground min-h-screen flex flex-col font-sans antialiased`}
       >
         {/* Navigation */}
         <Navbar />
 
         {/* Shop Hero Section */}
-        <section className="relative overflow-hidden border-b border-white/5 py-12 md:py-16">
-          {/* Cyberpunk Grid Background */}
-          <div className="absolute inset-0 -z-20 cyber-grid opacity-50 [mask-image:radial-gradient(ellipse_at_center,transparent_20%,black_80%)] pointer-events-none" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-b from-transparent via-[#09090b]/40 to-[#09090b] pointer-events-none" />
-
-          {/* Ambient Glows */}
-          <div className="absolute right-[-10%] top-[10%] -z-10 h-[300px] w-[300px] rounded-full bg-[#8aff00]/5 blur-[100px] pointer-events-none" />
-          <div className="absolute left-[-10%] bottom-[10%] -z-10 h-[250px] w-[250px] rounded-full bg-purple-500/5 blur-[80px] pointer-events-none" />
-
+        <section className="relative overflow-hidden border-b border-border bg-muted/20 py-12 md:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-2">
+            <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-2">
               ● Dispatch Within 24 Hours
             </span>
-            <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white">
+            <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-foreground">
               Ready Stock Shop
             </h1>
-            <p className="mt-2 text-zinc-400 text-xs sm:text-sm max-w-xl font-medium leading-relaxed">
+            <p className="mt-2 text-muted-foreground text-xs sm:text-sm max-w-xl font-medium leading-relaxed">
               Available in inventory for immediate courier shipping across Bangladesh. COD option available at checkout.
             </p>
           </div>
@@ -143,7 +135,7 @@ export default function Shop() {
         <section className="py-10 flex-1">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             {/* Filter and Control Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-8 mb-8 border-b border-white/5">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-8 mb-8 border-b border-border">
               {/* Category Buttons */}
               <div className="flex flex-wrap gap-2 order-2 lg:order-1">
                 {categoryFilters.map((category) => (
@@ -153,7 +145,7 @@ export default function Shop() {
                     className={`px-4 py-2 rounded text-[11px] font-black uppercase tracking-wider border transition-all ${
                       selectedCategory === category.slug
                         ? "bg-[#8aff00] text-black border-[#8aff00]"
-                        : "bg-zinc-900/40 text-zinc-400 border-white/5 hover:border-white/10 hover:text-white"
+                        : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
                     }`}
                   >
                     {category.label}
@@ -165,13 +157,13 @@ export default function Shop() {
               <div className="flex flex-col sm:flex-row gap-3 order-1 lg:order-2 w-full lg:w-auto">
                 {/* Search Input */}
                 <div className="relative flex-1 sm:w-64">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <input
                     type="text"
                     placeholder="Search Products..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full rounded bg-zinc-900 border border-white/10 pl-9 pr-4 py-2 text-xs font-bold uppercase tracking-wider text-white placeholder-zinc-600 focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                    className="w-full rounded bg-muted border border-border pl-9 pr-4 py-2 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
                   />
                 </div>
 
@@ -180,7 +172,7 @@ export default function Shop() {
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="w-full rounded bg-zinc-900 border border-white/10 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all h-[34px] cursor-pointer"
+                    className="w-full rounded bg-muted border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all h-[34px] cursor-pointer"
                   >
                     <option value="default">SORT BY: DEFAULT</option>
                     <option value="price_asc">PRICE: LOW TO HIGH</option>
@@ -194,25 +186,25 @@ export default function Shop() {
             {/* Products Grid */}
             {isLoading ? (
               <div className="py-24 text-center">
-                <p className="font-mono text-sm font-bold text-zinc-500 animate-pulse">
+                <p className="font-mono text-sm font-bold text-muted-foreground animate-pulse">
                   LOADING PRODUCTS...
                 </p>
               </div>
             ) : error ? (
               <div className="py-24 text-center">
-                <p className="font-mono text-sm font-bold text-red-400">
+                <p className="font-mono text-sm font-bold text-destructive">
                   {error}
                 </p>
                 <button
                   onClick={() => setRefreshTick((t) => t + 1)}
-                  className="mt-4 text-xs font-black text-[#8aff00] uppercase tracking-widest hover:underline"
+                  className="mt-4 text-xs font-black text-brand-green-text uppercase tracking-widest hover:underline"
                 >
                   Retry
                 </button>
               </div>
             ) : processedProducts.length === 0 ? (
               <div className="py-24 text-center">
-                <p className="font-mono text-sm font-bold text-zinc-500">
+                <p className="font-mono text-sm font-bold text-muted-foreground">
                   NO PRODUCTS MATCH THE FILTER CRITERIA.
                 </p>
                 <button
@@ -221,7 +213,7 @@ export default function Shop() {
                     setSearchQuery("");
                     setSortBy("default");
                   }}
-                  className="mt-4 text-xs font-black text-[#8aff00] uppercase tracking-widest hover:underline"
+                  className="mt-4 text-xs font-black text-brand-green-text uppercase tracking-widest hover:underline"
                 >
                   Clear Filters
                 </button>

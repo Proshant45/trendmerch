@@ -175,7 +175,7 @@ function ProductDetails({ id }: { id: string }) {
   if (isLoading) {
     return (
       <div className="py-24 text-center">
-        <p className="font-mono text-sm font-bold text-zinc-500 animate-pulse uppercase tracking-widest">
+        <p className="font-mono text-sm font-bold text-muted-foreground animate-pulse uppercase tracking-widest">
           Loading Product...
         </p>
       </div>
@@ -185,10 +185,10 @@ function ProductDetails({ id }: { id: string }) {
   if (!product || loadError) {
     return (
       <div className="py-24 text-center">
-        <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-black uppercase text-white mb-4">
+        <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-black uppercase text-foreground mb-4">
           Product Not Found
         </h2>
-        <Link href="/shop" className="text-xs font-black text-[#8aff00] uppercase tracking-widest hover:underline">
+        <Link href="/shop" className="text-xs font-black text-brand-green-text uppercase tracking-widest hover:underline">
           Go Back To Shop
         </Link>
       </div>
@@ -237,7 +237,7 @@ function ProductDetails({ id }: { id: string }) {
       {/* Back link */}
       <Link
         href={isPreorder ? "/drop" : "/shop"}
-        className="inline-flex items-center text-xs font-black uppercase tracking-widest text-zinc-500 hover:text-[#8aff00] transition-colors mb-8"
+        className="inline-flex items-center text-xs font-black uppercase tracking-widest text-muted-foreground hover:text-brand-green-text transition-colors mb-8"
       >
         <ArrowLeft className="mr-2 h-4 w-4" />
         <span>Back to {isPreorder ? "Drop" : "Shop"}</span>
@@ -246,7 +246,7 @@ function ProductDetails({ id }: { id: string }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
         {/* Left Column: Image Gallery */}
         <div className="lg:col-span-6 space-y-4">
-          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/10 bg-zinc-950">
+          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-border bg-muted/10">
             <Image
               src={images[galleryIndex]}
               alt={product.name}
@@ -256,7 +256,7 @@ function ProductDetails({ id }: { id: string }) {
             />
             {product.badgeText && (
               <span className={`absolute top-4 left-4 z-10 rounded px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${
-                isPreorder ? "bg-[#8aff00] text-black" : "border border-white/20 bg-zinc-900/80 text-white"
+                isPreorder ? "bg-[#8aff00] text-black" : "border border-border bg-card text-foreground"
               }`}>
                 {product.badgeText}
               </span>
@@ -271,7 +271,7 @@ function ProductDetails({ id }: { id: string }) {
                   key={idx}
                   onClick={() => setGalleryIndex(idx)}
                   className={`relative h-20 w-15 rounded-lg overflow-hidden border transition-all ${
-                    galleryIndex === idx ? "border-[#8aff00]" : "border-white/10 opacity-60 hover:opacity-100"
+                    galleryIndex === idx ? "border-brand-green-text" : "border-border opacity-60 hover:opacity-100"
                   }`}
                 >
                   <Image src={img} alt={`Thumbnail ${idx + 1}`} fill className="object-cover" />
@@ -284,41 +284,41 @@ function ProductDetails({ id }: { id: string }) {
         {/* Right Column: Purchasing Details */}
         <div className="lg:col-span-6 flex flex-col space-y-6 md:space-y-8">
           <div>
-            <span className="text-[10px] font-mono font-black text-zinc-500 tracking-widest block uppercase mb-1">
+            <span className="text-[10px] font-mono font-black text-muted-foreground tracking-widest block uppercase mb-1">
               {publicProduct!.availability.available
                 ? "Ready Stock // In Inventory"
                 : "Currently Sold Out"}
             </span>
-            <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl font-black uppercase tracking-tight text-white leading-none">
+            <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl font-black uppercase tracking-tight text-foreground leading-none">
               {product.name}
             </h1>
             <div className="mt-4 flex items-center space-x-4">
-              <span className="font-mono text-2xl font-black text-[#8aff00]">
+              <span className="font-mono text-2xl font-black text-brand-green-text">
                 {displayPrice.toLocaleString()} BDT
               </span>
-              <div className="h-4 w-px bg-white/15" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <div className="h-4 w-px bg-border" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 {canPurchase ? "Ready to Dispatch" : "Sold Out"}
               </span>
             </div>
           </div>
 
-          <p className="text-zinc-400 text-sm font-medium leading-relaxed">
+          <p className="text-muted-foreground text-sm font-medium leading-relaxed">
             {product.description || "Premium Bangladesh-crafted streetwear. Features heavyweight fabrics built for structural drapes."}
           </p>
 
           {/* Dynamic Urgency / Stock Status Indicator */}
-          <div className="py-4 px-4.5 rounded-xl border border-white/5 bg-zinc-900/10 text-xs">
+          <div className="py-4 px-4.5 rounded-xl border border-border bg-muted/20 text-xs">
             {isPreorder ? (
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider">
-                  <span className="text-zinc-500">Campaign Status</span>
-                  <span className="text-[#8aff00] font-black">82% Slots Booked</span>
+                  <span className="text-muted-foreground">Campaign Status</span>
+                  <span className="text-brand-green-text font-black">82% Slots Booked</span>
                 </div>
-                <div className="w-full h-1.5 bg-zinc-900 rounded-full overflow-hidden border border-white/5">
+                <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden border border-border">
                   <div className="h-full bg-[#8aff00] rounded-full animate-pulse shadow-[0_0_10px_rgba(138,255,0,0.5)]" style={{ width: "82%" }} />
                 </div>
-                <span className="text-[10px] text-zinc-400 leading-normal block">
+                <span className="text-[10px] text-muted-foreground leading-normal block">
                   ● 41 out of 50 production preorder slots locked. Next batch starts immediately when campaign closes.
                 </span>
               </div>
@@ -358,11 +358,11 @@ function ProductDetails({ id }: { id: string }) {
           {/* Size Selector */}
           <div className="space-y-2">
             <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider">
-              <span className="text-zinc-400">Select Size</span>
+              <span className="text-muted-foreground">Select Size</span>
               <button
                 onClick={() => setIsSizeGuideOpen(true)}
                 type="button"
-                className="text-[#8aff00] font-black hover:underline transition-all"
+                className="text-brand-green-text font-black hover:underline transition-all"
               >
                 Size Guide
               </button>
@@ -374,8 +374,8 @@ function ProductDetails({ id }: { id: string }) {
                   onClick={() => handleSelectSize(size)}
                   className={`h-9 min-w-9 px-2 text-xs font-black rounded flex items-center justify-center transition-all ${
                     selectedSize === size
-                      ? "bg-white text-black"
-                      : "bg-white/10 text-zinc-300 hover:bg-white/20"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80 border border-border"
                   }`}
                 >
                   {size}
@@ -388,8 +388,8 @@ function ProductDetails({ id }: { id: string }) {
           {hasVariants && colorOptions.length > 0 && (
             <div className="space-y-2">
               <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider">
-                <span className="text-zinc-400">Select Color</span>
-                <span className="text-zinc-500 font-mono">{selectedColor}</span>
+                <span className="text-muted-foreground">Select Color</span>
+                <span className="text-muted-foreground font-mono">{selectedColor}</span>
               </div>
               <div className="flex flex-wrap gap-2.5">
                 {colorOptions.map((color) => (
@@ -400,16 +400,16 @@ function ProductDetails({ id }: { id: string }) {
                     title={color.inStock ? color.name : `${color.name} (Sold Out)`}
                     className={`relative h-9 w-9 rounded-full border-2 transition-all flex items-center justify-center ${
                       selectedColor === color.name
-                        ? "border-[#8aff00] ring-2 ring-[#8aff00]/30"
-                        : "border-white/15 hover:border-white/40"
+                        ? "border-brand-green-text ring-2 ring-brand-green-text/30"
+                        : "border-border hover:border-muted-foreground"
                     } ${!color.inStock ? "opacity-40 cursor-not-allowed" : ""}`}
                   >
                     <span
-                      className="h-6 w-6 rounded-full border border-white/10"
+                      className="h-6 w-6 rounded-full border border-border"
                       style={{ backgroundColor: color.hex || "#3f3f46" }}
                     />
                     {!color.inStock && (
-                      <span className="absolute inset-0 flex items-center justify-center text-[8px] font-black text-white">
+                      <span className="absolute inset-0 flex items-center justify-center text-[8px] font-black text-foreground">
                         ✕
                       </span>
                     )}
@@ -420,20 +420,20 @@ function ProductDetails({ id }: { id: string }) {
           )}
 
           {/* Quantity and CTA Container */}
-          <div className="flex flex-col sm:flex-row gap-4 border-y border-white/5 py-6">
+          <div className="flex flex-col sm:flex-row gap-4 border-y border-border py-6">
             {/* Quantity Selector */}
-            <div className="flex items-center justify-between border border-white/10 rounded-lg bg-zinc-900/40 px-3.5 py-2 sm:w-32 h-[46px]">
+            <div className="flex items-center justify-between border border-border rounded-lg bg-muted px-3.5 py-2 sm:w-32 h-[46px]">
               <button
                 onClick={() => handleQuantityChange(quantity - 1)}
-                className="text-zinc-400 hover:text-white transition-colors"
+                className="text-muted-foreground hover:text-foreground transition-colors"
                 aria-label="Decrease quantity"
               >
                 <Minus className="h-4 w-4" />
               </button>
-              <span className="font-mono text-sm font-black text-white">{quantity}</span>
+              <span className="font-mono text-sm font-black text-foreground">{quantity}</span>
               <button
                 onClick={() => handleQuantityChange(quantity + 1)}
-                className="text-zinc-400 hover:text-white transition-colors"
+                className="text-muted-foreground hover:text-foreground transition-colors"
                 aria-label="Increase quantity"
               >
                 <Plus className="h-4 w-4" />
@@ -445,7 +445,7 @@ function ProductDetails({ id }: { id: string }) {
               <button
                 onClick={handleAdd}
                 disabled={!canPurchase}
-                className={`flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] bg-white text-black hover:bg-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white`}
+                className={`flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white`}
               >
                 <ShoppingCart className="h-4 w-4" />
                 <span>{canPurchase ? "Add to Bag" : "Sold Out"}</span>
@@ -454,7 +454,7 @@ function ProductDetails({ id }: { id: string }) {
                 onClick={handleExpressCheckout}
                 type="button"
                 disabled={!canPurchase}
-                className="flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] border border-white/10 hover:border-white/20 text-white bg-zinc-900/30 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] border border-border hover:bg-muted text-foreground bg-card cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Instant Checkout
               </button>
@@ -464,32 +464,32 @@ function ProductDetails({ id }: { id: string }) {
           {/* Collapsible details list */}
           <div className="space-y-4 pt-2">
             {/* Spec Panel */}
-            <div className="border border-white/5 rounded-xl bg-zinc-900/10 overflow-hidden">
+            <div className="border border-border rounded-xl bg-card shadow-sm overflow-hidden">
               <button
                 onClick={() => setActiveTab(activeTab === "spec" ? "" : "spec")}
                 className="w-full px-5 py-4 flex justify-between items-center text-left"
               >
-                <span className="font-mono text-xs font-black uppercase text-white tracking-wider">Garment Spec</span>
-                <span className="text-zinc-500 font-bold text-xs">{activeTab === "spec" ? "Collapse" : "Expand"}</span>
+                <span className="font-mono text-xs font-black uppercase text-foreground tracking-wider">Garment Spec</span>
+                <span className="text-muted-foreground font-bold text-xs">{activeTab === "spec" ? "Collapse" : "Expand"}</span>
               </button>
               {activeTab === "spec" && (
-                <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-zinc-400 leading-relaxed font-medium">
+                <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-muted-foreground leading-relaxed font-medium">
                   Crafted with premium heavyweight combed cotton. Sourced locally, preshrunk, and tailored with double-needle stitching to preserve an oversized boxy streetwear drape.
                 </div>
               )}
             </div>
 
             {/* Delivery Panel */}
-            <div className="border border-white/5 rounded-xl bg-zinc-900/10 overflow-hidden">
+            <div className="border border-border rounded-xl bg-card shadow-sm overflow-hidden">
               <button
                 onClick={() => setActiveTab(activeTab === "delivery" ? "" : "delivery")}
                 className="w-full px-5 py-4 flex justify-between items-center text-left"
               >
-                <span className="font-mono text-xs font-black uppercase text-white tracking-wider">Shipping Zones</span>
-                <span className="text-zinc-500 font-bold text-xs">{activeTab === "delivery" ? "Collapse" : "Expand"}</span>
+                <span className="font-mono text-xs font-black uppercase text-foreground tracking-wider">Shipping Zones</span>
+                <span className="text-muted-foreground font-bold text-xs">{activeTab === "delivery" ? "Collapse" : "Expand"}</span>
               </button>
               {activeTab === "delivery" && (
-                <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-zinc-400 leading-relaxed font-medium">
+                <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-muted-foreground leading-relaxed font-medium">
                   We ship nationwide across Bangladesh. Ready stock variants dispatch in 24 hours. Preorder batches dispatch immediately after custom production finishes. COD is available for all inside/outside Dhaka ready stock items.
                 </div>
               )}
@@ -500,12 +500,12 @@ function ProductDetails({ id }: { id: string }) {
 
       {/* Recommended related products */}
       {relatedProducts.length > 0 && (
-        <div className="border-t border-white/5 mt-16 pt-16">
+        <div className="border-t border-border mt-16 pt-16">
           <div className="flex items-center justify-between mb-8">
-            <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg sm:text-xl font-black uppercase tracking-tight text-white">
+            <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg sm:text-xl font-black uppercase tracking-tight text-foreground">
               You May Also Like
             </h2>
-            <span className="text-[10px] font-black uppercase text-zinc-500 tracking-widest">
+            <span className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">
               More from collection
             </span>
           </div>
@@ -520,12 +520,12 @@ function ProductDetails({ id }: { id: string }) {
 
       {/* Size Guide Modal */}
       {isSizeGuideOpen && (
-        <div className="fixed inset-0 z-50 bg-[#09090b]/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg bg-zinc-950 border border-white/10 rounded-2xl p-6 relative shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-background/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-card border border-border rounded-2xl p-6 relative shadow-2xl">
             {/* Close Button */}
             <button
               onClick={() => setIsSizeGuideOpen(false)}
-              className="absolute right-6 top-6 text-zinc-400 hover:text-[#8aff00] active:scale-95 transition-all p-1"
+              className="absolute right-6 top-6 text-muted-foreground hover:text-brand-green-text active:scale-95 transition-all p-1"
               aria-label="Close size guide"
             >
               <X className="h-5 w-5" />
@@ -533,49 +533,49 @@ function ProductDetails({ id }: { id: string }) {
 
             {/* Title */}
             <div className="mb-6">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-1">
                 {"// Sizing Metrics"}
               </span>
-              <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-white">
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-foreground">
                 Streetwear Sizing Guide
               </h2>
-              <p className="text-zinc-500 text-xs font-semibold uppercase mt-1">
+              <p className="text-muted-foreground text-xs font-semibold uppercase mt-1">
                 Oversized Boxy Fit Specifications
               </p>
             </div>
 
             {/* Sizing Table */}
-            <div className="overflow-x-auto border border-white/5 rounded-xl bg-zinc-900/10 mb-6">
+            <div className="overflow-x-auto border border-border rounded-xl bg-muted/10 mb-6">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-white/10 bg-zinc-900/30 text-zinc-400 font-bold uppercase tracking-wider">
+                  <tr className="border-b border-border bg-muted text-muted-foreground font-bold uppercase tracking-wider">
                     <th className="p-3">Size</th>
                     <th className="p-3">Half Chest (in)</th>
                     <th className="p-3">Length (in)</th>
                     <th className="p-3">Sleeve Length (in)</th>
                   </tr>
                 </thead>
-                <tbody className="font-mono text-zinc-300 font-bold">
-                  <tr className="border-b border-white/5 hover:bg-white/5">
-                    <td className="p-3 font-sans text-white font-black">M</td>
+                <tbody className="font-mono text-muted-foreground font-bold">
+                  <tr className="border-b border-border hover:bg-muted">
+                    <td className="p-3 font-sans text-foreground font-black">M</td>
                     <td className="p-3">21&quot;</td>
                     <td className="p-3">27.5&quot;</td>
                     <td className="p-3">8.5&quot;</td>
                   </tr>
-                  <tr className="border-b border-white/5 hover:bg-white/5">
-                    <td className="p-3 font-sans text-white font-black">L</td>
+                  <tr className="border-b border-border hover:bg-muted">
+                    <td className="p-3 font-sans text-foreground font-black">L</td>
                     <td className="p-3">22&quot;</td>
                     <td className="p-3">28.5&quot;</td>
                     <td className="p-3">9.0&quot;</td>
                   </tr>
-                  <tr className="border-b border-white/5 hover:bg-white/5">
-                    <td className="p-3 font-sans text-white font-black">XL</td>
+                  <tr className="border-b border-border hover:bg-muted">
+                    <td className="p-3 font-sans text-foreground font-black">XL</td>
                     <td className="p-3">23&quot;</td>
                     <td className="p-3">29.5&quot;</td>
                     <td className="p-3">9.5&quot;</td>
                   </tr>
-                  <tr className="hover:bg-white/5">
-                    <td className="p-3 font-sans text-white font-black">XXL</td>
+                  <tr className="hover:bg-muted">
+                    <td className="p-3 font-sans text-foreground font-black">XXL</td>
                     <td className="p-3">24&quot;</td>
                     <td className="p-3">30.5&quot;</td>
                     <td className="p-3">10.0&quot;</td>
@@ -585,23 +585,23 @@ function ProductDetails({ id }: { id: string }) {
             </div>
 
             {/* Recommendations */}
-            <div className="p-4 rounded-xl bg-zinc-900/40 border border-white/5 space-y-2 mb-6">
-              <span className="text-[10px] font-black text-[#8aff00] uppercase tracking-wider block">
+            <div className="p-4 rounded-xl bg-muted border border-border space-y-2 mb-6">
+              <span className="text-[10px] font-black text-brand-green-text uppercase tracking-wider block">
                 ● Fit Recommendation
               </span>
-              <p className="text-[11px] text-zinc-400 leading-relaxed font-medium">
+              <p className="text-[11px] text-muted-foreground leading-relaxed font-medium">
                 Our tees are designed with a **Streetwear Oversized Boxy Fit** (dropped shoulders, wider sleeves, and a shorter body drape). Sizing is standard. Order your normal size for the intended streetwear look, or size down one size for a regular classic fit.
               </p>
             </div>
 
             {/* Interactive Size Calculator */}
-            <div className="p-4 rounded-xl border border-white/10 bg-zinc-900/20 space-y-3.5 mb-6">
-              <span className="text-[10px] font-black text-[#8aff00] uppercase tracking-wider block">
+            <div className="p-4 rounded-xl border border-border bg-card space-y-3.5 mb-6">
+              <span className="text-[10px] font-black text-brand-green-text uppercase tracking-wider block">
                 ● Fit Finder Calculator
               </span>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col space-y-1">
-                  <label htmlFor="userHeight" className="text-[9px] font-bold text-zinc-500 uppercase tracking-wide">
+                  <label htmlFor="userHeight" className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide">
                     Height (cm)
                   </label>
                   <input
@@ -610,11 +610,11 @@ function ProductDetails({ id }: { id: string }) {
                     placeholder="E.G. 175"
                     value={calcHeight}
                     onChange={(e) => setCalcHeight(e.target.value)}
-                    className="rounded bg-zinc-950 border border-white/5 px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-[#8aff00] transition-all"
+                    className="rounded bg-muted border border-border px-2.5 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:border-brand-green-text transition-all"
                   />
                 </div>
                 <div className="flex flex-col space-y-1">
-                  <label htmlFor="userWeight" className="text-[9px] font-bold text-zinc-500 uppercase tracking-wide">
+                  <label htmlFor="userWeight" className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide">
                     Weight (kg)
                   </label>
                   <input
@@ -623,14 +623,14 @@ function ProductDetails({ id }: { id: string }) {
                     placeholder="E.G. 70"
                     value={calcWeight}
                     onChange={(e) => setCalcWeight(e.target.value)}
-                    className="rounded bg-zinc-950 border border-white/5 px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-[#8aff00] transition-all"
+                    className="rounded bg-muted border border-border px-2.5 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:border-brand-green-text transition-all"
                   />
                 </div>
               </div>
               {calculatedSize && (
-                <div className="pt-2 flex items-center justify-between border-t border-white/5">
-                  <span className="text-[10px] text-zinc-400 font-bold uppercase">Recommended Size:</span>
-                  <span className="font-mono text-xs font-black text-[#8aff00] bg-[#8aff00]/10 border border-[#8aff00]/20 px-2 py-0.5 rounded animate-pulse">
+                <div className="pt-2 flex items-center justify-between border-t border-border">
+                  <span className="text-[10px] text-muted-foreground font-bold uppercase">Recommended Size:</span>
+                  <span className="font-mono text-xs font-black text-brand-green-text bg-brand-green-text/10 border border-brand-green-text/20 px-2 py-0.5 rounded animate-pulse">
                     SIZE {calculatedSize}
                   </span>
                 </div>
@@ -640,7 +640,7 @@ function ProductDetails({ id }: { id: string }) {
             {/* Close Action */}
             <button
               onClick={() => setIsSizeGuideOpen(false)}
-              className="w-full py-3 bg-white hover:bg-zinc-200 text-black font-black text-xs uppercase tracking-widest rounded transition-all cursor-pointer"
+              className="w-full py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs uppercase tracking-widest rounded transition-all cursor-pointer"
             >
               Close Guide
             </button>
@@ -657,7 +657,7 @@ export default function ProductDetailsPage({ params }: DetailsProps) {
   return (
     <CartProvider>
       <div
-        className={`${spaceGrotesk.variable} dark bg-[#09090b] text-white min-h-screen flex flex-col font-sans antialiased`}
+        className={`${spaceGrotesk.variable} bg-background text-foreground min-h-screen flex flex-col font-sans antialiased`}
       >
         {/* Navigation */}
         <Navbar />

@@ -44,7 +44,7 @@ export default function CountdownTimer() {
 
   if (!mounted) {
     return (
-      <div className="flex space-x-2 text-zinc-400 font-mono animate-pulse">
+      <div className="flex space-x-2 text-muted-foreground font-mono animate-pulse">
         <span>03D</span> : <span>23H</span> : <span>59M</span> : <span>59S</span>
       </div>
     );
@@ -56,46 +56,46 @@ export default function CountdownTimer() {
     <div className="flex space-x-3 sm:space-x-4">
       {/* Days */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-white/10 bg-zinc-950 font-mono text-xl sm:text-2xl font-black text-white shadow-[0_0_15px_rgba(138,255,0,0.1)]">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-black text-foreground shadow-sm">
           {formatNumber(timeLeft.days)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-zinc-500 uppercase">
+        <span className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
           Days
         </span>
       </div>
 
-      <div className="flex items-center justify-center h-14 sm:h-16 text-zinc-600 font-mono text-xl sm:text-2xl font-bold pb-1 sm:pb-1.5">:</div>
+      <div className="flex items-center justify-center h-14 sm:h-16 text-muted-foreground/60 font-mono text-xl sm:text-2xl font-bold pb-1 sm:pb-1.5">:</div>
 
       {/* Hours */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-white/10 bg-zinc-950 font-mono text-xl sm:text-2xl font-black text-white shadow-[0_0_15px_rgba(138,255,0,0.1)]">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-black text-foreground shadow-sm">
           {formatNumber(timeLeft.hours)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-zinc-500 uppercase">
+        <span className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
           Hrs
         </span>
       </div>
 
-      <div className="flex items-center justify-center h-14 sm:h-16 text-zinc-600 font-mono text-xl sm:text-2xl font-bold pb-1 sm:pb-1.5">:</div>
+      <div className="flex items-center justify-center h-14 sm:h-16 text-muted-foreground/60 font-mono text-xl sm:text-2xl font-bold pb-1 sm:pb-1.5">:</div>
 
       {/* Minutes */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-white/10 bg-zinc-950 font-mono text-xl sm:text-2xl font-black text-white shadow-[0_0_15px_rgba(138,255,0,0.1)]">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-black text-foreground shadow-sm">
           {formatNumber(timeLeft.minutes)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-zinc-500 uppercase">
+        <span className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
           Min
         </span>
       </div>
 
-      <div className="flex items-center justify-center h-14 sm:h-16 text-zinc-600 font-mono text-xl sm:text-2xl font-bold pb-1 sm:pb-1.5">:</div>
+      <div className="flex items-center justify-center h-14 sm:h-16 text-muted-foreground/60 font-mono text-xl sm:text-2xl font-bold pb-1 sm:pb-1.5">:</div>
 
       {/* Seconds */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-[#8aff00]/20 bg-zinc-950 font-mono text-xl sm:text-2xl font-black text-[#8aff00] shadow-[0_0_15px_rgba(138,255,0,0.15)] border-t-[#8aff00]">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-brand-green-text/20 bg-card font-mono text-xl sm:text-2xl font-black text-brand-green-text shadow-sm border-t-brand-green-text">
           {formatNumber(timeLeft.seconds)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-[#8aff00]/70 uppercase">
+        <span className="mt-1 text-[10px] font-bold tracking-widest text-brand-green-text/80 uppercase">
           Sec
         </span>
       </div>

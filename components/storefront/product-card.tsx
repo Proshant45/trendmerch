@@ -73,12 +73,12 @@ export default function ProductCard({
 
   return (
     <div
-      className="group flex flex-col overflow-hidden rounded-xl border border-white/5 bg-zinc-900/30 hover:border-[#8aff00]/30 hover:shadow-[0_0_20px_rgba(138,255,0,0.05)] transition-all duration-500 ease-out"
+      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card hover:border-brand-green-text/30 hover:shadow-md transition-all duration-500 ease-out"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
       {/* Image Container */}
-      <div className="relative aspect-[3/4] overflow-hidden bg-zinc-950">
+      <div className="relative aspect-[3/4] overflow-hidden bg-secondary">
         {/* Link wrapping the image area */}
         <Link href={`/products/${id}`} className="absolute inset-0 z-0">
           {/* Primary Image */}
@@ -112,14 +112,14 @@ export default function ProductCard({
             className={`absolute top-3 left-3 z-10 rounded px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${
               type === "preorder"
                 ? "bg-[#8aff00] text-black"
-                : "border border-white/20 bg-zinc-900/80 text-white"
+                : "border border-border bg-card text-foreground"
             }`}
           >
             {badgeText}
           </span>
         )}
 
-        {/* Quick Add Overlay (Desktop Only) */}
+        {/* Quick Add Overlay (Desktop Only - retains dark styling over image for readability) */}
         <div className="hidden md:flex absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-4 translate-y-full group-hover:translate-y-0 focus-within:translate-y-0 transition-transform duration-300 ease-out flex-col justify-end">
           {/* Size Selector */}
           <div className="mb-3">
@@ -166,17 +166,17 @@ export default function ProductCard({
 
       {/* Info */}
       <Link href={`/products/${id}`} className="flex flex-col p-4 flex-grow">
-        <h3 className="font-mono text-sm font-bold text-white line-clamp-1 group-hover:text-[#8aff00] transition-colors">
+        <h3 className="font-mono text-sm font-bold text-foreground line-clamp-1 group-hover:text-brand-green-text transition-colors">
           {name}
         </h3>
         {description && (
-          <p className="mt-1 text-xs text-zinc-500 line-clamp-2 leading-relaxed">{description}</p>
+          <p className="mt-1 text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>
         )}
         <div className="mt-auto pt-3 flex items-center justify-between">
-          <span className="font-mono text-sm font-black text-white">
+          <span className="font-mono text-sm font-black text-foreground">
             {price.toLocaleString()} BDT
           </span>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
             {type === "preorder" ? "Est. Dispatch: 14 days" : "Instant Ship"}
           </span>
         </div>
@@ -184,9 +184,9 @@ export default function ProductCard({
 
       {/* Mobile Actions (Visible on Mobile Only) */}
       <div className="md:hidden px-4 pb-4 pt-0 flex flex-col space-y-3 mt-1">
-        <div className="h-px bg-white/5 w-full mb-2" />
+        <div className="h-px bg-border w-full mb-2" />
         <div>
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block mb-1.5">
+          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1.5">
             Select Size
           </span>
           <div className="flex space-x-1.5">
@@ -202,8 +202,8 @@ export default function ProductCard({
                   selectedSize === size
                     ? type === "preorder"
                       ? "bg-[#8aff00] text-black"
-                      : "bg-white text-black"
-                    : "bg-white/10 text-zinc-300 active:scale-95"
+                      : "bg-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground hover:bg-zinc-200 active:scale-95"
                 }`}
               >
                 {size}
@@ -216,8 +216,8 @@ export default function ProductCard({
           onClick={handleAddToCart}
           className={`w-full py-2.5 px-4 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 active:scale-[0.98] transition-all ${
             type === "preorder"
-              ? "bg-[#8aff00] text-black"
-              : "bg-white text-black"
+              ? "bg-[#8aff00] text-black hover:bg-[#a3ff33]"
+              : "bg-primary text-primary-foreground hover:bg-primary/90"
           }`}
         >
           <ShoppingCart className="h-4 w-4" />

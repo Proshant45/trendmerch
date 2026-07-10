@@ -22,36 +22,29 @@ export default function CustomerLoginPage() {
   return (
     <CartProvider>
       <div
-        className={`${spaceGrotesk.variable} dark bg-[#09090b] text-white min-h-screen flex flex-col font-sans antialiased`}
+        className={`${spaceGrotesk.variable} bg-background text-foreground min-h-screen flex flex-col font-sans antialiased`}
       >
         <Navbar />
 
         <main className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-          {/* Cyberpunk Grid Background */}
-          <div className="absolute inset-0 -z-20 cyber-grid opacity-30 [mask-image:radial-gradient(ellipse_at_center,transparent_20%,black_80%)] pointer-events-none" />
-
-          {/* Ambient Glows */}
-          <div className="absolute right-[-10%] top-[20%] -z-10 h-[300px] w-[300px] rounded-full bg-[#8aff00]/5 blur-[100px] pointer-events-none" />
-          <div className="absolute left-[-10%] bottom-[20%] -z-10 h-[250px] w-[250px] rounded-full bg-purple-500/5 blur-[80px] pointer-events-none" />
-
-          <div className="w-full max-w-md space-y-6 rounded-2xl border border-white/10 bg-zinc-900/40 p-8 shadow-2xl backdrop-blur-md">
+          <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-card p-8 shadow-md">
             <div className="text-center space-y-2">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block">
+              <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block">
                 ● Customer Authentication
               </span>
-              <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase text-white tracking-tight">
+              <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase text-foreground tracking-tight">
                 Customer Login
               </h1>
-              <p className="text-zinc-500 text-xs font-medium">
+              <p className="text-muted-foreground text-xs font-medium">
                 Enter your Bangladeshi mobile number to receive a one-time verification code (OTP).
               </p>
             </div>
 
             <CustomerLoginForm />
 
-            <div className="text-center text-[10px] text-zinc-500 font-medium pt-2">
+            <div className="text-center text-[10px] text-muted-foreground font-medium pt-2">
               By logging in, you agree to our{" "}
-              <Link href="/terms" className="hover:text-white underline">
+              <Link href="/terms" className="hover:text-foreground underline">
                 Terms of Service
               </Link>
               .

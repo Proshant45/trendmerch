@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { Star, CheckCircle, MessageSquare, X } from "lucide-react";
 import { toast } from "sonner";
-import { preorders, readyStock } from "@/lib/mock-data";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
 import { getMyOrders } from "@/lib/api/customer";
 import { listServiceReviews, submitServiceReview, submitProductReview } from "@/lib/api/reviews";
@@ -255,18 +254,18 @@ export default function CustomerReviews() {
   };
 
   return (
-    <section id="reviews" className="py-16 md:py-24 border-b border-white/5 scroll-mt-16 bg-zinc-950/40">
+    <section id="reviews" className="py-16 md:py-24 border-b border-border scroll-mt-16 bg-muted/30">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
           {/* Section Header */}
           <div className="space-y-2">
-            <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block">
+            <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block">
               {"// Community Feedback"}
             </span>
-            <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase tracking-tight text-white">
+            <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase tracking-tight text-foreground">
               Heard on the Streets
             </h2>
-            <p className="text-zinc-400 text-xs sm:text-sm max-w-lg">
+            <p className="text-muted-foreground text-xs sm:text-sm max-w-lg">
               Real feedback from trendsetters across Bangladesh who copped our premium cyberpunk garments.
             </p>
           </div>
@@ -277,8 +276,8 @@ export default function CustomerReviews() {
               onClick={() => setFilter("all")}
               className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
                 filter === "all"
-                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black shadow-[0_0_15px_rgba(138,255,0,0.2)]"
-                  : "bg-zinc-900/40 text-zinc-400 border-white/5 hover:border-white/10 hover:text-white"
+                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black"
+                  : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
               }`}
             >
               All ({reviews.length})
@@ -287,8 +286,8 @@ export default function CustomerReviews() {
               onClick={() => setFilter("5star")}
               className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
                 filter === "5star"
-                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black shadow-[0_0_15px_rgba(138,255,0,0.2)]"
-                  : "bg-zinc-900/40 text-zinc-400 border-white/5 hover:border-white/10 hover:text-white"
+                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black"
+                  : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
               }`}
             >
               5 Stars ({reviews.filter((r) => r.rating === 5).length})
@@ -297,8 +296,8 @@ export default function CustomerReviews() {
               onClick={() => setFilter("verified")}
               className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
                 filter === "verified"
-                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black shadow-[0_0_15px_rgba(138,255,0,0.2)]"
-                  : "bg-zinc-900/40 text-zinc-400 border-white/5 hover:border-white/10 hover:text-white"
+                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black"
+                  : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
               }`}
             >
               Verified Buyers ({reviews.filter((r) => r.verified).length})
@@ -307,7 +306,7 @@ export default function CustomerReviews() {
             <button
               onClick={handleOpenModal}
               type="button"
-              className="px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border border-white/10 text-white bg-zinc-900/40 hover:border-[#8aff00] hover:text-[#8aff00] transition-all duration-300 active:scale-95 ml-auto cursor-pointer"
+              className="px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border border-border text-foreground bg-muted hover:border-brand-green-text hover:text-brand-green-text transition-all duration-300 active:scale-95 ml-auto cursor-pointer"
             >
               Write Feedback
             </button>
@@ -319,7 +318,7 @@ export default function CustomerReviews() {
           {filteredReviews.map((review) => (
             <div
               key={review.id}
-              className="group flex flex-col p-6 rounded-xl border border-white/5 bg-zinc-900/20 hover:border-[#8aff00]/30 hover:shadow-[0_0_20px_rgba(138,255,0,0.05)] transition-all duration-500 ease-out"
+              className="group flex flex-col p-6 rounded-xl border border-border bg-card hover:border-brand-green-text/30 hover:shadow-md transition-all duration-500 ease-out"
             >
               {/* Rating and Date */}
               <div className="flex items-center justify-between mb-4">
@@ -329,41 +328,41 @@ export default function CustomerReviews() {
                       key={i}
                       className={`h-4.5 w-4.5 ${
                         i < review.rating
-                          ? "fill-[#8aff00] text-[#8aff00] drop-shadow-[0_0_6px_rgba(138,255,0,0.4)]"
-                          : "text-zinc-700"
+                          ? "fill-[#8aff00] text-[#8aff00]"
+                          : "text-muted-foreground/30"
                       }`}
                     />
                   ))}
                 </div>
-                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                   {review.date}
                 </span>
               </div>
 
               {/* Review Text */}
-              <p className="text-zinc-300 text-xs sm:text-sm font-medium leading-relaxed mb-6 flex-grow italic">
+              <p className="text-foreground text-xs sm:text-sm font-medium leading-relaxed mb-6 flex-grow italic">
                 &ldquo;{review.text}&rdquo;
               </p>
 
               {/* Reviewer and Product Info */}
-              <div className="border-t border-white/5 pt-4 mt-auto">
+              <div className="border-t border-border pt-4 mt-auto">
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="flex items-center space-x-1.5">
-                      <span className="font-mono text-xs font-black text-white uppercase tracking-wide">
+                      <span className="font-mono text-xs font-black text-foreground uppercase tracking-wide">
                         {review.name}
                       </span>
                       {review.verified && (
-                        <CheckCircle className="h-3.5 w-3.5 text-[#8aff00]" />
+                        <CheckCircle className="h-3.5 w-3.5 text-brand-green-text" />
                       )}
                     </div>
-                    <span className="text-[10px] font-bold text-[#8aff00] uppercase tracking-wider block mt-0.5">
+                    <span className="text-[10px] font-bold text-brand-green-text uppercase tracking-wider block mt-0.5">
                       {review.location}, BD
                     </span>
                   </div>
                 </div>
-                <div className="mt-3 inline-flex items-center space-x-1.5 bg-white/5 border border-white/5 rounded px-2.5 py-1 text-[10px] text-zinc-400 font-bold">
-                  <MessageSquare className="h-3 w-3 text-zinc-500" />
+                <div className="mt-3 inline-flex items-center space-x-1.5 bg-muted border border-border rounded px-2.5 py-1 text-[10px] text-muted-foreground font-bold">
+                  <MessageSquare className="h-3 w-3 text-muted-foreground/60" />
                   <span>Purchased: {review.product}</span>
                 </div>
               </div>
@@ -372,12 +371,12 @@ export default function CustomerReviews() {
         </div>
         {/* Write a Review Modal */}
         {isReviewModalOpen && (
-          <div className="fixed inset-0 z-50 bg-[#09090b]/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-            <div className="w-full max-w-md bg-zinc-950 border border-white/10 rounded-2xl p-6 relative shadow-2xl my-8">
+          <div className="fixed inset-0 z-50 bg-background/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+            <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6 relative shadow-2xl my-8">
               {/* Close Button */}
               <button
                 onClick={() => setIsReviewModalOpen(false)}
-                className="absolute right-6 top-6 text-zinc-400 hover:text-[#8aff00] active:scale-95 transition-all p-1"
+                className="absolute right-6 top-6 text-muted-foreground hover:text-brand-green-text active:scale-95 transition-all p-1"
                 aria-label="Close review editor"
               >
                 <X className="h-5 w-5" />
@@ -385,10 +384,10 @@ export default function CustomerReviews() {
 
               {/* Title */}
               <div className="mb-6">
-                <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-1">
+                <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-1">
                   {"// Voice of customer"}
                 </span>
-                <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-white">
+                <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-foreground">
                   Share Your Experience
                 </h2>
               </div>
@@ -396,16 +395,16 @@ export default function CustomerReviews() {
               {/* Form */}
               {!hasCompletedOrder ? (
                 <div className="space-y-6">
-                  <div className="p-4 rounded-lg bg-red-950/20 border border-red-500/20 text-red-400 font-bold text-xs space-y-1.5">
+                  <div className="p-4 rounded-lg bg-destructive/10 border border-destructive/25 text-destructive font-bold text-xs space-y-1.5">
                     <p className="uppercase tracking-wider">⚠️ Verified Customers Only</p>
-                    <p className="text-zinc-400 font-medium normal-case leading-relaxed">
+                    <p className="text-muted-foreground font-medium normal-case leading-relaxed">
                       You must have at least one delivered or completed order to submit feedback. If you have an in-progress order, please check back once it is delivered!
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsReviewModalOpen(false)}
-                    className="w-full py-3 bg-zinc-900 hover:bg-zinc-800 text-white font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer"
+                    className="w-full py-3 bg-muted hover:bg-zinc-200 text-foreground font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer"
                   >
                     Close Window
                   </button>
@@ -414,7 +413,7 @@ export default function CustomerReviews() {
                 <form onSubmit={handleSubmitReview} className="space-y-4">
                   {/* Feedback Type Option Selector */}
                   <div className="space-y-1.5">
-                    <span className="block text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                    <span className="block text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                       Feedback Type
                     </span>
                     <div className="grid grid-cols-2 gap-2">
@@ -424,7 +423,7 @@ export default function CustomerReviews() {
                         className={`py-2 text-xs font-bold uppercase tracking-wider rounded border transition-all ${
                           reviewType === "service"
                             ? "bg-[#8aff00] text-black border-[#8aff00]"
-                            : "bg-zinc-900 text-zinc-400 border-white/5 hover:border-white/10"
+                            : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30"
                         }`}
                       >
                         Store Service
@@ -438,7 +437,7 @@ export default function CustomerReviews() {
                         } ${
                           reviewType === "product"
                             ? "bg-[#8aff00] text-black border-[#8aff00]"
-                            : "bg-zinc-900 text-zinc-400 border-white/5 hover:border-white/10"
+                            : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30"
                         }`}
                       >
                         Product
@@ -449,14 +448,14 @@ export default function CustomerReviews() {
                   {/* Product Select Dropdown (shown only for product reviews) */}
                   {reviewType === "product" && purchasedProducts.length > 0 && (
                     <div className="flex flex-col space-y-1.5">
-                      <label htmlFor="reviewerProduct" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      <label htmlFor="reviewerProduct" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                         Select Product to Review
                       </label>
                       <select
                         id="reviewerProduct"
                         value={selectedProductId}
                         onChange={(e) => setSelectedProductId(e.target.value)}
-                        className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all cursor-pointer h-9"
+                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all cursor-pointer h-9"
                       >
                         {purchasedProducts.map((product) => (
                           <option key={product.id} value={product.id}>
@@ -470,7 +469,7 @@ export default function CustomerReviews() {
                   {/* Name & Location fields (editable overrides) */}
                   <div className="grid grid-cols-2 gap-4">
                     <div className="flex flex-col space-y-1.5">
-                      <label htmlFor="reviewerName" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      <label htmlFor="reviewerName" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                         Display Name
                       </label>
                       <input
@@ -480,12 +479,12 @@ export default function CustomerReviews() {
                         required
                         value={newReview.name}
                         onChange={handleInputChange}
-                        className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
                       />
                     </div>
 
                     <div className="flex flex-col space-y-1.5">
-                      <label htmlFor="reviewerLocation" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      <label htmlFor="reviewerLocation" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                         Display Location
                       </label>
                       <input
@@ -495,14 +494,14 @@ export default function CustomerReviews() {
                         required
                         value={newReview.location}
                         onChange={handleInputChange}
-                        className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
                       />
                     </div>
                   </div>
 
                   {/* Star Rating Select */}
                   <div className="space-y-1.5">
-                    <span className="block text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                    <span className="block text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                       Select Rating
                     </span>
                     <div className="flex items-center space-x-1.5">
@@ -516,8 +515,8 @@ export default function CustomerReviews() {
                           <Star
                             className={`h-6 w-6 ${
                               star <= newReview.rating
-                                ? "fill-[#8aff00] text-[#8aff00] drop-shadow-[0_0_6px_rgba(138,255,0,0.4)]"
-                                : "text-zinc-700 hover:text-zinc-600"
+                                ? "fill-[#8aff00] text-[#8aff00]"
+                                : "text-muted-foreground/30 hover:text-muted-foreground"
                             }`}
                           />
                         </button>
@@ -527,7 +526,7 @@ export default function CustomerReviews() {
 
                   {/* Feedback text area */}
                   <div className="flex flex-col space-y-1.5">
-                    <label htmlFor="reviewerText" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                    <label htmlFor="reviewerText" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                       Review Details
                     </label>
                     <textarea
@@ -538,7 +537,7 @@ export default function CustomerReviews() {
                       value={newReview.text}
                       onChange={handleInputChange}
                       placeholder="SHARE YOUR DETAILED FEEDBACK REGARDING FABRIC WEIGHT, PRINT RESOLUTION, FIT PROFILE OR SHIPPING COURIER SPEED..."
-                      className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all resize-none"
+                      className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all resize-none"
                     />
                   </div>
 

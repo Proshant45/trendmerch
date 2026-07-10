@@ -6,9 +6,9 @@ import { MapPin } from "lucide-react";
 
 export default function Footer() {
   return (
-    <footer className="border-t border-white/5 bg-zinc-950/80 py-12 mt-auto">
+    <footer className="border-t border-border bg-secondary/40 py-12 mt-auto">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 pb-8 border-b border-white/5">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 pb-8 border-b border-border">
           {/* Branding column */}
           <div className="md:col-span-5 flex flex-col space-y-4">
             <Link href="/" className="w-fit block" aria-label="TrendMerch">
@@ -28,7 +28,7 @@ export default function Footer() {
                   fontWeight="900"
                   letterSpacing="-6"
                 >
-                  <tspan fill="#FFFFFF">Trend</tspan>
+                  <tspan fill="#09090b">Trend</tspan>
                   <tspan fill="#8aff00">Merch</tspan>
                 </text>
 
@@ -37,7 +37,7 @@ export default function Footer() {
                   x="915"
                   y="330"
                   textAnchor="middle"
-                  fill="#D4D4D8"
+                  fill="#71717A"
                   fontFamily="var(--font-sans), Arial, sans-serif"
                   fontSize="48"
                   fontWeight="800"
@@ -47,18 +47,18 @@ export default function Footer() {
                 </text>
               </svg>
             </Link>
-            <p className="text-xs text-zinc-500 max-w-xs leading-relaxed font-medium">
+            <p className="text-xs text-muted-foreground max-w-xs leading-relaxed font-medium">
               Bangladesh-focused social-commerce streetwear label. Re-imagining cultural symbols through heavy cotton aesthetics.
             </p>
-            <div className="flex items-center space-x-2 text-zinc-400 text-xs font-semibold">
-              <MapPin className="h-3.5 w-3.5 text-[#8aff00] shrink-0" />
+            <div className="flex items-center space-x-2 text-muted-foreground text-xs font-semibold">
+              <MapPin className="h-3.5 w-3.5 text-brand-green-text shrink-0" />
               <span>House 42, Road 11, Banani, Dhaka, Bangladesh</span>
             </div>
             <div className="flex space-x-3 pt-2">
               <Link
                 href="https://instagram.com"
                 target="_blank"
-                className="p-2 rounded-full border border-white/10 hover:border-[#8aff00] text-zinc-400 hover:text-[#8aff00] transition-colors"
+                className="p-2 rounded-full border border-border hover:border-brand-green-text text-muted-foreground hover:text-brand-green-text transition-colors"
                 aria-label="Instagram"
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -70,7 +70,7 @@ export default function Footer() {
               <Link
                 href="https://facebook.com"
                 target="_blank"
-                className="p-2 rounded-full border border-white/10 hover:border-[#8aff00] text-zinc-400 hover:text-[#8aff00] transition-colors"
+                className="p-2 rounded-full border border-border hover:border-brand-green-text text-muted-foreground hover:text-brand-green-text transition-colors"
                 aria-label="Facebook"
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -82,32 +82,32 @@ export default function Footer() {
 
           {/* Quick links */}
           <div className="md:col-span-3 flex flex-col space-y-3">
-            <span className="font-mono text-xs font-black uppercase text-zinc-400 tracking-wider">
+            <span className="font-mono text-xs font-black uppercase text-muted-foreground tracking-wider">
               Navigation
             </span>
-            <Link href="/shop" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+            <Link href="/shop" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
               Ready Stock Shop
             </Link>
-            <Link href="/drop" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+            <Link href="/drop" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
               Drop Campaign
             </Link>
-            <Link href="/about" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+            <Link href="/about" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
               About Us
             </Link>
-            <Link href="/terms" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+            <Link href="/terms" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
               Terms of Service
             </Link>
-            <Link href="/contact" className="text-xs font-bold text-zinc-500 hover:text-white transition-colors w-fit">
+            <Link href="/contact" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
               Contact Support
             </Link>
           </div>
 
           {/* Newsletter */}
           <div className="md:col-span-4 flex flex-col space-y-3">
-            <span className="font-mono text-xs font-black uppercase text-zinc-400 tracking-wider">
+            <span className="font-mono text-xs font-black uppercase text-muted-foreground tracking-wider">
               Stay Notified
             </span>
-            <p className="text-xs text-zinc-500 leading-normal font-medium">
+            <p className="text-xs text-muted-foreground leading-normal font-medium">
               Subscribe to get SMS/Email alerts the second a new preorder drop goes live.
             </p>
             <form
@@ -121,11 +121,11 @@ export default function Footer() {
                 type="email"
                 placeholder="ENTER YOUR EMAIL"
                 required
-                className="flex-1 rounded bg-zinc-900 border border-white/10 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white placeholder-zinc-600 focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                className="flex-1 rounded bg-muted border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
               />
               <button
                 type="submit"
-                className="bg-white hover:bg-zinc-200 text-black px-4 py-2 rounded text-xs font-black uppercase tracking-widest transition-colors"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded text-xs font-black uppercase tracking-widest transition-colors"
               >
                 JOIN
               </button>
@@ -134,7 +134,7 @@ export default function Footer() {
         </div>
 
         {/* Bottom block */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-[10px] text-zinc-600 font-bold">
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-[10px] text-muted-foreground font-bold">
           <span>© {new Date().getFullYear()} TRENDMERCH. ALL RIGHTS RESERVED.</span>
           <span className="mt-2 sm:mt-0 font-mono tracking-widest text-[9px]">
             MADE IN BANGLADESH {"//"} DHAKA CITY

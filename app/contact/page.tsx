@@ -66,29 +66,21 @@ export default function Contact() {
   return (
     <CartProvider>
       <div
-        className={`${spaceGrotesk.variable} dark bg-[#09090b] text-white min-h-screen flex flex-col font-sans antialiased`}
+        className={`${spaceGrotesk.variable} bg-background text-foreground min-h-screen flex flex-col font-sans antialiased`}
       >
         {/* Navigation */}
         <Navbar />
 
         {/* Contact Hero Section */}
-        <section className="relative overflow-hidden border-b border-white/5 py-12 md:py-16">
-          {/* Cyberpunk Grid Background */}
-          <div className="absolute inset-0 -z-20 cyber-grid opacity-50 [mask-image:radial-gradient(ellipse_at_center,transparent_20%,black_80%)] pointer-events-none" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-b from-transparent via-[#09090b]/40 to-[#09090b] pointer-events-none" />
-
-          {/* Ambient Glows */}
-          <div className="absolute right-[-10%] top-[10%] -z-10 h-[300px] w-[300px] rounded-full bg-[#8aff00]/5 blur-[120px] pointer-events-none" />
-          <div className="absolute left-[-10%] bottom-[10%] -z-10 h-[250px] w-[250px] rounded-full bg-purple-500/5 blur-[90px] pointer-events-none" />
-
+        <section className="relative overflow-hidden border-b border-border bg-muted/20 py-12 md:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-2">
+            <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-2">
               ● Operations & Customer Support
             </span>
-            <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white">
+            <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-foreground">
               Get in Touch
             </h1>
-            <p className="mt-2 text-zinc-400 text-xs sm:text-sm max-w-xl font-medium leading-relaxed">
+            <p className="mt-2 text-muted-foreground text-xs sm:text-sm max-w-xl font-medium leading-relaxed">
               Have an issue with your order, payment verification, or looking to submit a custom/bulk streetwear design request? Reach out to our Dhaka support team.
             </p>
           </div>
@@ -101,51 +93,51 @@ export default function Contact() {
               {/* Left Column: Support Channels */}
               <div className="lg:col-span-5 space-y-8">
                 <div>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-2">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-2">
                     {"// Direct Channels"}
                   </span>
-                  <h2 className="font-[family-name:var(--font-space-grotesk)] text-xl sm:text-2xl font-black uppercase tracking-tight text-white">
+                  <h2 className="font-[family-name:var(--font-space-grotesk)] text-xl sm:text-2xl font-black uppercase tracking-tight text-foreground">
                     Official Support
                   </h2>
                 </div>
 
                 <div className="space-y-4">
                   {/* Channel 1: Email */}
-                  <div className="flex items-start space-x-4 p-4 rounded-xl border border-white/5 bg-zinc-900/20">
-                    <div className="rounded-lg p-2 bg-zinc-800/80 text-[#8aff00] flex-shrink-0">
+                  <div className="flex items-start space-x-4 p-4 rounded-xl border border-border bg-card shadow-sm">
+                    <div className="rounded-lg p-2 bg-muted text-brand-green-text flex-shrink-0">
                       <Mail className="h-5 w-5" />
                     </div>
                     <div>
-                      <span className="block text-xs font-black uppercase text-white">Email Us</span>
-                      <span className="text-xs text-zinc-400 font-bold block mt-0.5">support@trendmerch.com</span>
+                      <span className="block text-xs font-black uppercase text-foreground">Email Us</span>
+                      <span className="text-xs text-muted-foreground font-bold block mt-0.5">support@trendmerch.com</span>
                     </div>
                   </div>
 
                   {/* Channel 2: Hotline */}
-                  <div className="flex items-start space-x-4 p-4 rounded-xl border border-white/5 bg-zinc-900/20">
-                    <div className="rounded-lg p-2 bg-zinc-800/80 text-[#8aff00] flex-shrink-0">
+                  <div className="flex items-start space-x-4 p-4 rounded-xl border border-border bg-card shadow-sm">
+                    <div className="rounded-lg p-2 bg-muted text-brand-green-text flex-shrink-0">
                       <Phone className="h-5 w-5" />
                     </div>
                     <div>
-                      <span className="block text-xs font-black uppercase text-white">Direct Line / WhatsApp</span>
-                      <span className="text-xs text-zinc-400 font-bold block mt-0.5">+880 1700-000000</span>
+                      <span className="block text-xs font-black uppercase text-foreground">Direct Line / WhatsApp</span>
+                      <span className="text-xs text-muted-foreground font-bold block mt-0.5">+880 1700-000000</span>
                     </div>
                   </div>
 
                   {/* Channel 3: Social Leads */}
-                  <div className="flex items-start space-x-4 p-4 rounded-xl border border-white/5 bg-zinc-900/20">
-                    <div className="rounded-lg p-2 bg-zinc-800/80 text-[#8aff00] flex-shrink-0">
+                  <div className="flex items-start space-x-4 p-4 rounded-xl border border-border bg-card shadow-sm">
+                    <div className="rounded-lg p-2 bg-muted text-brand-green-text flex-shrink-0">
                       <MessageSquare className="h-5 w-5" />
                     </div>
                     <div>
-                      <span className="block text-xs font-black uppercase text-white">Social Leads</span>
-                      <span className="text-xs text-zinc-400 font-medium block mt-0.5">
+                      <span className="block text-xs font-black uppercase text-foreground">Social Leads</span>
+                      <span className="text-xs text-muted-foreground font-medium block mt-0.5">
                         Shoot a DM to our{" "}
-                        <Link href="https://facebook.com" target="_blank" className="text-[#8aff00] font-bold hover:underline">
+                        <Link href="https://facebook.com" target="_blank" className="text-brand-green-text font-bold hover:underline">
                           Facebook Page
                         </Link>{" "}
                         or{" "}
-                        <Link href="https://instagram.com" target="_blank" className="text-[#8aff00] font-bold hover:underline">
+                        <Link href="https://instagram.com" target="_blank" className="text-brand-green-text font-bold hover:underline">
                           Instagram DMs
                         </Link>{" "}
                         for quick assistance.
@@ -154,13 +146,13 @@ export default function Contact() {
                   </div>
 
                   {/* Channel 4: Support Hours */}
-                  <div className="flex items-start space-x-4 p-4 rounded-xl border border-white/5 bg-zinc-900/20">
-                    <div className="rounded-lg p-2 bg-zinc-800/80 text-[#8aff00] flex-shrink-0">
+                  <div className="flex items-start space-x-4 p-4 rounded-xl border border-border bg-card shadow-sm">
+                    <div className="rounded-lg p-2 bg-muted text-brand-green-text flex-shrink-0">
                       <Clock className="h-5 w-5" />
                     </div>
                     <div>
-                      <span className="block text-xs font-black uppercase text-white">Operational Hours</span>
-                      <span className="text-xs text-zinc-400 font-bold block mt-0.5">Everyday: 10:00 AM - 08:00 PM</span>
+                      <span className="block text-xs font-black uppercase text-foreground">Operational Hours</span>
+                      <span className="text-xs text-muted-foreground font-bold block mt-0.5">Everyday: 10:00 AM - 08:00 PM</span>
                     </div>
                   </div>
                 </div>
@@ -168,8 +160,8 @@ export default function Contact() {
 
               {/* Right Column: Contact Form */}
               <div className="lg:col-span-7">
-                <div className="p-6 sm:p-8 rounded-2xl border border-white/10 bg-zinc-900/40 shadow-2xl">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-4">
+                <div className="p-6 sm:p-8 rounded-2xl border border-border bg-card shadow-md">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-4">
                     {"// Submit a Ticket"}
                   </span>
 
@@ -177,7 +169,7 @@ export default function Contact() {
                     {/* Name & Email Group */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="flex flex-col space-y-1.5">
-                        <label htmlFor="name" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                        <label htmlFor="name" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                           Full Name
                         </label>
                         <input
@@ -188,12 +180,12 @@ export default function Contact() {
                           value={formData.name}
                           onChange={handleChange}
                           placeholder="YOUR NAME"
-                          className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white placeholder-zinc-600 focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                          className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
                         />
                       </div>
 
                       <div className="flex flex-col space-y-1.5">
-                        <label htmlFor="email" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                        <label htmlFor="email" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                           Email Address
                         </label>
                         <input
@@ -204,7 +196,7 @@ export default function Contact() {
                           value={formData.email}
                           onChange={handleChange}
                           placeholder="YOUR EMAIL"
-                          className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white placeholder-zinc-600 focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                          className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
                         />
                       </div>
                     </div>
@@ -212,7 +204,7 @@ export default function Contact() {
                     {/* Phone & Subject Group */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="flex flex-col space-y-1.5">
-                        <label htmlFor="phone" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                        <label htmlFor="phone" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                           Phone Number Identity
                         </label>
                         <input
@@ -223,12 +215,12 @@ export default function Contact() {
                           value={formData.phone}
                           onChange={handleChange}
                           placeholder="E.G., 017XXXXXXXX"
-                          className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white placeholder-zinc-600 focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                          className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
                         />
                       </div>
 
                       <div className="flex flex-col space-y-1.5">
-                        <label htmlFor="subject" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                        <label htmlFor="subject" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                           Inquiry Subject
                         </label>
                         <select
@@ -236,7 +228,7 @@ export default function Contact() {
                           name="subject"
                           value={formData.subject}
                           onChange={handleChange}
-                          className="rounded bg-zinc-900 border border-white/10 px-3 py-[9px] text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all h-[38px] cursor-pointer"
+                          className="rounded bg-muted border border-border px-3 py-[9px] text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all h-[38px] cursor-pointer"
                         >
                           <option value="general">GENERAL SUPPORT</option>
                           <option value="order">ORDER / SHIPMENT QUERY</option>
@@ -248,7 +240,7 @@ export default function Contact() {
 
                     {/* Message */}
                     <div className="flex flex-col space-y-1.5">
-                      <label htmlFor="message" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      <label htmlFor="message" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                         Inquiry Details
                       </label>
                       <textarea
@@ -259,7 +251,7 @@ export default function Contact() {
                         value={formData.message}
                         onChange={handleChange}
                         placeholder="PROVIDE ALL DETAILS (E.G. ORDER ID, BKASH TRANSACTION ID, COURIER CODE)"
-                        className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white placeholder-zinc-600 focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all resize-none"
+                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all resize-none"
                       />
                     </div>
 
@@ -267,7 +259,7 @@ export default function Contact() {
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full py-3 bg-[#8aff00] hover:bg-[#a3ff33] disabled:bg-zinc-800 text-black disabled:text-zinc-600 font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center space-x-2"
+                      className="w-full py-3 bg-[#8aff00] hover:bg-[#a3ff33] disabled:bg-muted text-black disabled:text-muted-foreground font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center space-x-2"
                     >
                       {isSubmitting ? (
                         <span>SENDING...</span>

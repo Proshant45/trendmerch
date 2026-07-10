@@ -104,8 +104,8 @@ function AccountDashboard() {
   if (isLoading) {
     return (
       <div className="mx-auto max-w-xl text-center py-32 px-4 flex-1">
-        <Loader2Icon className="animate-spin text-[#8aff00] h-10 w-10 mx-auto" />
-        <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest mt-4">
+        <Loader2Icon className="animate-spin text-brand-green-text h-10 w-10 mx-auto" />
+        <p className="text-muted-foreground text-xs font-bold uppercase tracking-widest mt-4">
           Loading Account Hub...
         </p>
       </div>
@@ -115,15 +115,15 @@ function AccountDashboard() {
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 flex-1 space-y-10">
       {/* Header Panel */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-white/5 pb-6 gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-6 gap-4">
         <div>
-          <span className="text-[10px] font-mono font-black text-[#8aff00] uppercase tracking-widest block mb-1">
+          <span className="text-[10px] font-mono font-black text-brand-green-text uppercase tracking-widest block mb-1">
             ● Authorized Customer Account
           </span>
-          <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase text-white tracking-tight">
+          <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase text-foreground tracking-tight">
             Account Dashboard
           </h1>
-          <p className="text-zinc-500 text-xs font-medium mt-1">
+          <p className="text-muted-foreground text-xs font-medium mt-1">
             Manage your default shipping addresses, phone verification, and lookup history.
           </p>
         </div>
@@ -140,30 +140,30 @@ function AccountDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Side: Profile Editing */}
         <form onSubmit={handleProfileSubmit} className="lg:col-span-5 space-y-6">
-          <div className="p-6 rounded-2xl border border-white/10 bg-zinc-900/40 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-2 border-b border-white/5 pb-3">
-              <User className="h-5 w-5 text-[#8aff00]" />
-              <h2 className="font-[family-name:var(--font-space-grotesk)] text-base font-black uppercase text-white">
+          <div className="p-6 rounded-2xl border border-border bg-card shadow-md space-y-4">
+            <div className="flex items-center space-x-2 border-b border-border pb-3">
+              <User className="h-5 w-5 text-brand-green-text" />
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-base font-black uppercase text-foreground">
                 Buyer Profile
               </h2>
             </div>
 
             {/* Phone (Immutable) */}
             <div className="flex flex-col space-y-1.5">
-              <label className="text-[9px] font-black uppercase tracking-wider text-zinc-500">
+              <label className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                 Verified Phone Number
               </label>
               <input
                 type="text"
                 disabled
                 value={customer?.phone_normalized || ""}
-                className="rounded bg-zinc-950/60 border border-white/5 px-3 py-2.5 text-xs font-mono font-bold text-zinc-400 cursor-not-allowed"
+                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-mono font-bold text-muted-foreground cursor-not-allowed"
               />
             </div>
 
             {/* Name */}
             <div className="flex flex-col space-y-1.5">
-              <label htmlFor="name" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+              <label htmlFor="name" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                 Full Name
               </label>
               <input
@@ -173,13 +173,13 @@ function AccountDashboard() {
                 value={profileForm.name}
                 onChange={handleInputChange}
                 placeholder="YOUR NAME"
-                className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] transition-all"
+                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all"
               />
             </div>
 
             {/* Email */}
             <div className="flex flex-col space-y-1.5">
-              <label htmlFor="email" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+              <label htmlFor="email" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                 Email Address
               </label>
               <input
@@ -189,14 +189,14 @@ function AccountDashboard() {
                 value={profileForm.email}
                 onChange={handleInputChange}
                 placeholder="YOUR EMAIL"
-                className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] transition-all"
+                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all"
               />
             </div>
 
             {/* District & Area */}
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col space-y-1.5">
-                <label htmlFor="default_district" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                <label htmlFor="default_district" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                   District
                 </label>
                 <input
@@ -206,12 +206,12 @@ function AccountDashboard() {
                   value={profileForm.default_district}
                   onChange={handleInputChange}
                   placeholder="DHAKA"
-                  className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] transition-all"
+                  className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all"
                 />
               </div>
 
               <div className="flex flex-col space-y-1.5">
-                <label htmlFor="default_area" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                <label htmlFor="default_area" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                   Area / Thana
                 </label>
                 <input
@@ -221,14 +221,14 @@ function AccountDashboard() {
                   value={profileForm.default_area}
                   onChange={handleInputChange}
                   placeholder="MIRPUR"
-                  className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] transition-all"
+                  className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all"
                 />
               </div>
             </div>
 
             {/* Address */}
             <div className="flex flex-col space-y-1.5">
-              <label htmlFor="default_address" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+              <label htmlFor="default_address" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
                 Default Shipping Address
               </label>
               <textarea
@@ -238,14 +238,14 @@ function AccountDashboard() {
                 value={profileForm.default_address}
                 onChange={handleInputChange}
                 placeholder="DETAILED SHIPPING ADDRESS"
-                className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] transition-all resize-none"
+                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all resize-none"
               />
             </div>
 
             <Button
               type="submit"
               disabled={isUpdating}
-              className="w-full bg-white hover:bg-zinc-200 text-black font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
             >
               {isUpdating && <Loader2Icon className="animate-spin text-black" />}
               SAVE PROFILE DETAILS
@@ -255,17 +255,17 @@ function AccountDashboard() {
 
         {/* Right Side: Order History */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="p-6 rounded-2xl border border-white/10 bg-zinc-900/40 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-2 border-b border-white/5 pb-3">
-              <Package className="h-5 w-5 text-[#8aff00]" />
-              <h2 className="font-[family-name:var(--font-space-grotesk)] text-base font-black uppercase text-white">
+          <div className="p-6 rounded-2xl border border-border bg-card shadow-md space-y-4">
+            <div className="flex items-center space-x-2 border-b border-border pb-3">
+              <Package className="h-5 w-5 text-brand-green-text" />
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-base font-black uppercase text-foreground">
                 Purchase History
               </h2>
             </div>
 
             {orders.length === 0 ? (
               <div className="py-12 text-center space-y-3">
-                <p className="text-zinc-500 text-xs font-bold uppercase tracking-wider font-mono">
+                <p className="text-muted-foreground text-xs font-bold uppercase tracking-wider font-mono">
                   NO PURCHASE HISTORY RECORDED YET.
                 </p>
                 <Link
@@ -280,42 +280,42 @@ function AccountDashboard() {
                 {orders.map((order) => (
                   <div
                     key={order.id}
-                    className="p-4 rounded-xl border border-white/5 bg-black/20 hover:border-[#8aff00]/20 transition-all text-xs space-y-3"
+                    className="p-4 rounded-xl border border-border bg-muted/10 hover:border-brand-green-text/20 transition-all text-xs space-y-3"
                   >
                     <div className="flex justify-between items-center">
                       <div>
-                        <span className="font-mono text-zinc-500 block text-[9px] uppercase">
+                        <span className="font-mono text-muted-foreground block text-[9px] uppercase">
                           ORDER NUMBER
                         </span>
-                        <span className="font-bold text-white font-mono">{order.order_number}</span>
+                        <span className="font-bold text-foreground font-mono">{order.order_number}</span>
                       </div>
-                      <span className="font-mono text-[#8aff00] font-black text-sm">
+                      <span className="font-mono text-brand-green-text font-black text-sm">
                         {order.total.toLocaleString()} BDT
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 border-t border-b border-white/5 py-2 text-[10px]">
+                    <div className="grid grid-cols-3 gap-2 border-t border-b border-border py-2 text-[10px]">
                       <div>
-                        <span className="text-zinc-500 uppercase block mb-0.5">Order</span>
-                        <span className="font-bold text-white uppercase">
+                        <span className="text-muted-foreground uppercase block mb-0.5">Order</span>
+                        <span className="font-bold text-foreground uppercase">
                           {orderStatusLabels[order.order_status] || order.order_status}
                         </span>
                       </div>
                       <div>
-                        <span className="text-zinc-500 uppercase block mb-0.5">Payment</span>
-                        <span className="font-bold text-white uppercase">
+                        <span className="text-muted-foreground uppercase block mb-0.5">Payment</span>
+                        <span className="font-bold text-foreground uppercase">
                           {paymentStatusLabels[order.payment_status] || order.payment_status}
                         </span>
                       </div>
                       <div>
-                        <span className="text-zinc-500 uppercase block mb-0.5">Delivery</span>
-                        <span className="font-bold text-white uppercase">
+                        <span className="text-muted-foreground uppercase block mb-0.5">Delivery</span>
+                        <span className="font-bold text-foreground uppercase">
                           {deliveryStatusLabels[order.delivery_status] || order.delivery_status}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex justify-between items-center text-[10px] text-zinc-500">
+                    <div className="flex justify-between items-center text-[10px] text-muted-foreground">
                       <span>Placed on: {new Date(order.created_at).toLocaleDateString()}</span>
                       <span className="uppercase">
                         Type: {order.order_type === "ready_stock" ? "Ready Stock" : "Preorder"}
@@ -336,7 +336,7 @@ export default function AccountPage() {
   return (
     <CartProvider>
       <div
-        className={`${spaceGrotesk.variable} dark bg-[#09090b] text-white min-h-screen flex flex-col font-sans antialiased`}
+        className={`${spaceGrotesk.variable} bg-background text-foreground min-h-screen flex flex-col font-sans antialiased`}
       >
         <Navbar />
         <AccountDashboard />

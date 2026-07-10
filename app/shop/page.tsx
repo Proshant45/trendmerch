@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import { Space_Grotesk } from "next/font/google";
 import { Search } from "lucide-react";
 
@@ -9,52 +9,104 @@ import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
 import ProductCard from "@/components/storefront/product-card";
-import { readyStock } from "@/lib/mock-data";
+import {
+  listPublicCategories,
+  listPublicProducts,
+  toStorefrontProduct,
+  type PublicCategory,
+  type PublicProductSort,
+  type StorefrontProduct,
+} from "@/lib/api/public-catalog";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-space-grotesk",
 });
 
+const ALL_CATEGORY = "All";
+
+// Maps the storefront sort selector to the backend `sort` query value.
+const SORT_MAP: Record<string, PublicProductSort | undefined> = {
+  default: "newest",
+  price_asc: "price_asc",
+  price_desc: "price_desc",
+  name_asc: "name_asc",
+};
+
 export default function Shop() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORY);
   const [sortBy, setSortBy] = useState("default");
 
-  const categories = ["All", "Cyberpunk", "Minimalist", "Culture"];
+  const [categories, setCategories] = useState<PublicCategory[]>([]);
+  const [products, setProducts] = useState<StorefrontProduct[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  // Filter and sort products
-  const processedProducts = useMemo(() => {
-    let result = [...readyStock];
+  // Load category filter buttons once.
+  useEffect(() => {
+    let cancelled = false;
+    listPublicCategories()
+      .then((data) => {
+        if (!cancelled) setCategories(data);
+      })
+      .catch(() => {
+        // Categories are a progressive enhancement; a failure just leaves the
+        // "All" button, so we swallow it rather than blocking the catalog.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    // Filter by category
-    if (selectedCategory !== "All") {
-      result = result.filter(
-        (product) => product.category === selectedCategory
-      );
-    }
+  // Fetch products whenever a server-driven filter changes. Search is debounced
+  // so typing does not fire a request per keystroke.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await listPublicProducts({
+          category_slug:
+            selectedCategory === ALL_CATEGORY ? undefined : selectedCategory,
+          search: searchQuery.trim() || undefined,
+          sort: SORT_MAP[sortBy],
+          limit: 60,
+        });
+        if (!cancelled) {
+          setProducts(res.data.map(toStorefrontProduct));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not load products right now."
+          );
+          setProducts([]);
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }, 250);
 
-    // Filter by search query
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (product) =>
-          product.name.toLowerCase().includes(query) ||
-          (product.description && product.description.toLowerCase().includes(query))
-      );
-    }
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [selectedCategory, searchQuery, sortBy, refreshTick]);
 
-    // Sort products
-    if (sortBy === "price_asc") {
-      result.sort((a, b) => a.price - b.price);
-    } else if (sortBy === "price_desc") {
-      result.sort((a, b) => b.price - a.price);
-    } else if (sortBy === "name_asc") {
-      result.sort((a, b) => a.name.localeCompare(b.name));
-    }
+  const categoryFilters = [
+    { label: ALL_CATEGORY, slug: ALL_CATEGORY },
+    ...categories.map((category) => ({
+      label: category.name,
+      slug: category.slug,
+    })),
+  ];
 
-    return result;
-  }, [selectedCategory, searchQuery, sortBy]);
+  const processedProducts = products;
 
   return (
     <CartProvider>
@@ -94,17 +146,17 @@ export default function Shop() {
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-8 mb-8 border-b border-white/5">
               {/* Category Buttons */}
               <div className="flex flex-wrap gap-2 order-2 lg:order-1">
-                {categories.map((category) => (
+                {categoryFilters.map((category) => (
                   <button
-                    key={category}
-                    onClick={() => setSelectedCategory(category)}
+                    key={category.slug}
+                    onClick={() => setSelectedCategory(category.slug)}
                     className={`px-4 py-2 rounded text-[11px] font-black uppercase tracking-wider border transition-all ${
-                      selectedCategory === category
+                      selectedCategory === category.slug
                         ? "bg-[#8aff00] text-black border-[#8aff00]"
                         : "bg-zinc-900/40 text-zinc-400 border-white/5 hover:border-white/10 hover:text-white"
                     }`}
                   >
-                    {category}
+                    {category.label}
                   </button>
                 ))}
               </div>
@@ -140,14 +192,32 @@ export default function Shop() {
             </div>
 
             {/* Products Grid */}
-            {processedProducts.length === 0 ? (
+            {isLoading ? (
+              <div className="py-24 text-center">
+                <p className="font-mono text-sm font-bold text-zinc-500 animate-pulse">
+                  LOADING PRODUCTS...
+                </p>
+              </div>
+            ) : error ? (
+              <div className="py-24 text-center">
+                <p className="font-mono text-sm font-bold text-red-400">
+                  {error}
+                </p>
+                <button
+                  onClick={() => setRefreshTick((t) => t + 1)}
+                  className="mt-4 text-xs font-black text-[#8aff00] uppercase tracking-widest hover:underline"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : processedProducts.length === 0 ? (
               <div className="py-24 text-center">
                 <p className="font-mono text-sm font-bold text-zinc-500">
                   NO PRODUCTS MATCH THE FILTER CRITERIA.
                 </p>
                 <button
                   onClick={() => {
-                    setSelectedCategory("All");
+                    setSelectedCategory(ALL_CATEGORY);
                     setSearchQuery("");
                     setSortBy("default");
                   }}

@@ -5,19 +5,31 @@ import { toast } from "sonner";
 
 export interface CartItem {
   id: string;
+  /** Real backend variant UUID for ready-stock API products (checkout needs it). */
+  variantId?: string;
   name: string;
   price: number;
   size: string;
+  /** Variant color name, when the product has resolvable variants. */
+  color?: string;
   image: string;
   type: "preorder" | "ready_stock";
   quantity: number;
 }
 
+/**
+ * Stable identity for a cart line. A variant UUID uniquely identifies size +
+ * color + fit; without one (mock/preorder items) we fall back to product + size.
+ */
+export function cartKey(item: Pick<CartItem, "id" | "size" | "variantId">): string {
+  return item.variantId ?? `${item.id}::${item.size}`;
+}
+
 interface CartContextType {
   cart: CartItem[];
   addToCart: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
-  removeFromCart: (id: string, size: string) => void;
-  updateQuantity: (id: string, size: string, quantity: number) => void;
+  removeFromCart: (key: string) => void;
+  updateQuantity: (key: string, quantity: number) => void;
   clearCart: () => void;
   isCartOpen: boolean;
   setIsCartOpen: (isOpen: boolean) => void;
@@ -54,38 +66,36 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [cart, isInitialized]);
 
   const addToCart = (item: Omit<CartItem, "quantity">, quantity: number = 1) => {
+    const key = cartKey(item);
+    const label = item.color ? `${item.size} / ${item.color}` : item.size;
     setCart((prevCart) => {
-      const existingItemIndex = prevCart.findIndex(
-        (i) => i.id === item.id && i.size === item.size
-      );
+      const existingItemIndex = prevCart.findIndex((i) => cartKey(i) === key);
 
       if (existingItemIndex > -1) {
         const newCart = [...prevCart];
         newCart[existingItemIndex].quantity += quantity;
-        toast.success(`Increased ${item.name} (${item.size}) quantity in cart`);
+        toast.success(`Increased ${item.name} (${label}) quantity in cart`);
         return newCart;
       } else {
-        toast.success(`Added ${item.name} (${item.size}) to cart`);
+        toast.success(`Added ${item.name} (${label}) to cart`);
         return [...prevCart, { ...item, quantity }];
       }
     });
     setIsCartOpen(true);
   };
 
-  const removeFromCart = (id: string, size: string) => {
-    setCart((prevCart) => prevCart.filter((i) => !(i.id === id && i.size === size)));
+  const removeFromCart = (key: string) => {
+    setCart((prevCart) => prevCart.filter((i) => cartKey(i) !== key));
     toast.info("Removed item from cart");
   };
 
-  const updateQuantity = (id: string, size: string, quantity: number) => {
+  const updateQuantity = (key: string, quantity: number) => {
     if (quantity <= 0) {
-      removeFromCart(id, size);
+      removeFromCart(key);
       return;
     }
     setCart((prevCart) =>
-      prevCart.map((i) =>
-        i.id === id && i.size === size ? { ...i, quantity } : i
-      )
+      prevCart.map((i) => (cartKey(i) === key ? { ...i, quantity } : i))
     );
   };
 

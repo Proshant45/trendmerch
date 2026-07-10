@@ -1,7 +1,18 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  images: {
+    // Product images are served from the backend's R2 public bucket
+    // (R2_PUBLIC_BASE_URL). Tighten this to that specific CDN hostname once it
+    // is known; the wildcard lets next/image render remote product images in
+    // the meantime.
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "**",
+      },
+    ],
+  },
 };
 
 export default nextConfig;

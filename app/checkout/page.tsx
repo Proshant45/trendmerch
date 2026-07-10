@@ -8,7 +8,7 @@ import { Space_Grotesk } from "next/font/google";
 import { ArrowLeft, Landmark, Truck, Wallet, ShieldAlert, Loader2 as Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 
-import { CartProvider, useCart } from "@/components/storefront/cart-context";
+import { CartProvider, cartKey, useCart } from "@/components/storefront/cart-context";
 import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
@@ -222,7 +222,7 @@ function CheckoutForm() {
       delivery_zone: shippingInfo.zone,
       notes_customer: shippingInfo.name + " (" + shippingInfo.email + ") - " + shippingInfo.phone + " | Notes: " + (paymentMethod === "bkash" ? "Paid via bKash. Sender: " + paymentInfo.senderNumber + ", TxID: " + paymentInfo.txId : "Cash on Delivery") + (appliedCoupon ? ` | Coupon: ${appliedCoupon.code} (-${discountAmount} BDT)` : ""),
       items: cart.map((item) => ({
-        variant_id: item.id, // the cart stores variant ID/product ID as `id`
+        variant_id: item.variantId ?? item.id, // real variant UUID for API products
         quantity: item.quantity,
       })),
     };
@@ -593,7 +593,7 @@ function CheckoutForm() {
             {/* Cart Items List */}
             <div className="space-y-4 max-h-[240px] overflow-y-auto pr-1">
               {cart.map((item) => (
-                <div key={`${item.id}-${item.size}`} className="flex justify-between items-start text-xs border-b border-white/5 pb-3">
+                <div key={cartKey(item)} className="flex justify-between items-start text-xs border-b border-white/5 pb-3">
                   <div className="flex space-x-3">
                     <div className="relative h-12 w-9 bg-zinc-950 rounded overflow-hidden flex-shrink-0">
                       <Image src={item.image} alt={item.name} fill className="object-cover" />
@@ -603,7 +603,8 @@ function CheckoutForm() {
                         {item.name}
                       </span>
                       <span className="text-[10px] font-mono text-zinc-500 block uppercase mt-0.5">
-                        Size: {item.size} × {item.quantity}
+                        Size: {item.size}
+                        {item.color ? ` / ${item.color}` : ""} × {item.quantity}
                       </span>
                     </div>
                   </div>

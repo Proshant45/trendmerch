@@ -38,6 +38,9 @@ type Repository interface {
 	ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error)
 	UpdateVariant(ctx context.Context, v *ProductVariant) error
 	DeleteVariant(ctx context.Context, id string) error
+	ReserveStock(ctx context.Context, variantID string, quantity int) error
+	ReleaseStock(ctx context.Context, variantID string, quantity int) error
+	ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error
 
 	// Product Images
 	CreateProductImage(ctx context.Context, image *ProductImage) error
@@ -299,6 +302,51 @@ func (r *SQLRepository) UpdateVariant(ctx context.Context, v *ProductVariant) er
 			return ErrDuplicateVariant
 		}
 		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) ReserveStock(ctx context.Context, variantID string, quantity int) error {
+	result := r.db.WithContext(ctx).
+		Model(&ProductVariant{}).
+		Where("id = ? AND active = true AND stock_quantity - reserved_quantity >= ?", variantID, quantity).
+		UpdateColumn("reserved_quantity", gorm.Expr("reserved_quantity + ?", quantity))
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrInsufficientStock
+	}
+	return nil
+}
+
+func (r *SQLRepository) ReleaseStock(ctx context.Context, variantID string, quantity int) error {
+	result := r.db.WithContext(ctx).
+		Model(&ProductVariant{}).
+		Where("id = ? AND reserved_quantity >= ?", variantID, quantity).
+		UpdateColumn("reserved_quantity", gorm.Expr("reserved_quantity - ?", quantity))
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrInsufficientStock
+	}
+	return nil
+}
+
+func (r *SQLRepository) ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error {
+	result := r.db.WithContext(ctx).
+		Model(&ProductVariant{}).
+		Where("id = ? AND stock_quantity >= ? AND reserved_quantity >= ?", variantID, quantity, quantity).
+		Updates(map[string]any{
+			"stock_quantity":    gorm.Expr("stock_quantity - ?", quantity),
+			"reserved_quantity": gorm.Expr("reserved_quantity - ?", quantity),
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrInsufficientStock
 	}
 	return nil
 }

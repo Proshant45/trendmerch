@@ -77,8 +77,8 @@ Product quantity already available for confirmation and dispatch without waiting
 _Avoid_: Inventory-first product, warehouse stock
 
 **Ready Stock Checkout**:
-The public guest checkout workflow for ordering ready-stock product variants before admin confirmation and stock reservation.
-_Avoid_: Cart checkout, stock purchase flow
+The authenticated customer workflow for ordering ready-stock product variants before admin confirmation and Stock Reservation.
+_Avoid_: Guest checkout, cart checkout, stock purchase flow
 
 **Order**:
 A commercial commitment to supply items to a customer, created through checkout, admin entry, social/offline intake, or after an approved custom or bulk request.

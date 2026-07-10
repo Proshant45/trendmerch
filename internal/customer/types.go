@@ -12,29 +12,29 @@ import (
 // --- OTP Constants ---
 
 const (
-	OTPLength           = 6
-	OTPExpiryMinutes    = 5
-	OTPMaxAttempts      = 3
-	OTPRateLimitWindow  = 10 * time.Minute
-	OTPRateLimitMax     = 3
+	OTPLength          = 6
+	OTPExpiryMinutes   = 5
+	OTPMaxAttempts     = 3
+	OTPRateLimitWindow = 10 * time.Minute
+	OTPRateLimitMax    = 3
 )
 
 // --- GORM Models ---
 
 type Customer struct {
-	ID                   string     `gorm:"type:uuid;primaryKey" json:"id"`
-	Name                 string     `gorm:"type:text" json:"name,omitempty"`
-	PhoneRaw             string     `gorm:"type:text;not null" json:"phone_raw"`
-	PhoneNormalized      string     `gorm:"type:text;uniqueIndex;not null" json:"phone_normalized"`
-	Email                string     `gorm:"type:text" json:"email,omitempty"`
-	DefaultDistrict      string     `gorm:"type:text" json:"default_district,omitempty"`
-	DefaultArea          string     `gorm:"type:text" json:"default_area,omitempty"`
-	DefaultAddress       string     `gorm:"type:text" json:"default_address,omitempty"`
-	FailedDeliveryCount  int        `gorm:"not null;default:0" json:"failed_delivery_count"`
-	SuccessfulOrderCount int        `gorm:"not null;default:0" json:"successful_order_count"`
-	Notes                string     `gorm:"type:text" json:"notes,omitempty"`
-	CreatedAt            time.Time  `json:"created_at"`
-	UpdatedAt            time.Time  `json:"updated_at"`
+	ID                   string    `gorm:"type:uuid;primaryKey" json:"id"`
+	Name                 string    `gorm:"type:text" json:"name,omitempty"`
+	PhoneRaw             string    `gorm:"type:text;not null" json:"phone_raw"`
+	PhoneNormalized      string    `gorm:"type:text;uniqueIndex;not null" json:"phone_normalized"`
+	Email                string    `gorm:"type:text" json:"email,omitempty"`
+	DefaultDistrict      string    `gorm:"type:text" json:"default_district,omitempty"`
+	DefaultArea          string    `gorm:"type:text" json:"default_area,omitempty"`
+	DefaultAddress       string    `gorm:"type:text" json:"default_address,omitempty"`
+	FailedDeliveryCount  int       `gorm:"not null;default:0" json:"failed_delivery_count"`
+	SuccessfulOrderCount int       `gorm:"not null;default:0" json:"successful_order_count"`
+	Notes                string    `gorm:"type:text" json:"notes,omitempty"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
 }
 
 func (Customer) TableName() string { return "customers" }
@@ -142,9 +142,20 @@ type CustomerResponse struct {
 	CreatedAt            time.Time `json:"created_at"`
 }
 
+type CustomerProfileResponse struct {
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	PhoneNormalized string    `json:"phone_normalized"`
+	Email           string    `json:"email"`
+	DefaultDistrict string    `json:"default_district"`
+	DefaultArea     string    `json:"default_area"`
+	DefaultAddress  string    `json:"default_address"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
 type CustomerAuthResponse struct {
-	Token    string           `json:"token"`
-	Customer CustomerResponse `json:"customer"`
+	Token    string                  `json:"token"`
+	Customer CustomerProfileResponse `json:"customer"`
 }
 
 type CustomerListResponse struct {
@@ -169,5 +180,18 @@ func ToCustomerResponse(c *Customer) CustomerResponse {
 		SuccessfulOrderCount: c.SuccessfulOrderCount,
 		Notes:                c.Notes,
 		CreatedAt:            c.CreatedAt,
+	}
+}
+
+func ToCustomerProfileResponse(c *Customer) CustomerProfileResponse {
+	return CustomerProfileResponse{
+		ID:              c.ID,
+		Name:            c.Name,
+		PhoneNormalized: c.PhoneNormalized,
+		Email:           c.Email,
+		DefaultDistrict: c.DefaultDistrict,
+		DefaultArea:     c.DefaultArea,
+		DefaultAddress:  c.DefaultAddress,
+		CreatedAt:       c.CreatedAt,
 	}
 }

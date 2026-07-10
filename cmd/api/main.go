@@ -76,7 +76,8 @@ func main() {
 	adminSvc := admin.NewService(adminRepo)
 	adminHandler := admin.NewHandler(adminSvc)
 
-	authSvc := auth.NewService(admin.NewAuthUserStore(adminRepo), jwtManager)
+	authUsers := admin.NewAuthUserStore(adminRepo)
+	authSvc := auth.NewService(authUsers, jwtManager)
 	authHandler := auth.NewHandler(authSvc)
 
 	// Customer module
@@ -111,10 +112,10 @@ func main() {
 	ordersDropReader := orders.NewDropCampaignReader(dropsRepo)
 	ordersCustomerReader := orders.NewCustomerReader(customerSvc)
 	ordersRepo := orders.NewRepository(db.DB())
-	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader, ordersCustomerReader)
+	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader, ordersCustomerReader, orders.NewPostgresTransactionRunner(db.DB()))
 	ordersHandler := orders.NewHandler(ordersSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, jwtManager)
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, jwtManager, authSvc)
 	if err != nil {
 		slog.Error("configure server", "error", err)
 		os.Exit(1)

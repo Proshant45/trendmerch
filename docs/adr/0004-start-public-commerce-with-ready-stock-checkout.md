@@ -1,5 +1,7 @@
 # ADR 0004: Start Public Commerce With Ready Stock Checkout
 
+> Authentication note: the guest-checkout portions of this decision are superseded by [ADR 0005](0005-authenticated-only-customer-checkout.md). The pricing, stock, delivery-zone, and confirmation decisions remain current.
+
 ## Status
 
 Accepted

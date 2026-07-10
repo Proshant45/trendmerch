@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -44,7 +45,9 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 	}
 }
 
-func Middleware(jwtManager *JWTManager) gin.HandlerFunc {
+func Middleware(jwtManager *JWTManager, principals interface {
+	ValidatePrincipal(context.Context, Claims) (Claims, error)
+}) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" {
@@ -59,6 +62,11 @@ func Middleware(jwtManager *JWTManager) gin.HandlerFunc {
 		}
 
 		claims, err := jwtManager.Parse(strings.TrimSpace(parts[1]))
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			return
+		}
+		claims, err = principals.ValidatePrincipal(c.Request.Context(), claims)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return

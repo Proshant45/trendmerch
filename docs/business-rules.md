@@ -223,7 +223,7 @@ cancelled
 
 ## 10. Customer Rules
 
-- Guest checkout is allowed.
+- Checkout requires a Customer Account authenticated through phone-number OTP verification.
 - Customer phone number is the main identity.
 - Store both raw and normalized phone numbers.
 - Orders must keep customer snapshot fields even if customer profile changes later.
@@ -272,7 +272,6 @@ This data is optional but should not be lost when available.
 
 Do not build these first:
 
-- customer login requirement
 - loyalty system
 - review system
 - full courier API integration
@@ -287,4 +286,3 @@ Build the core commerce foundation first:
 ```text
 products + variants + drops + orders + payments + deliveries + custom/bulk requests + production batches
 ```
-

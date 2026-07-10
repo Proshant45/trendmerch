@@ -23,6 +23,7 @@ type User struct {
 	PasswordHash string     `gorm:"type:text;not null" json:"-"`
 	Role         string     `gorm:"type:text;not null" json:"role"`
 	Status       string     `gorm:"type:text;not null;default:active" json:"status"`
+	AuthVersion  int64      `gorm:"not null;default:1" json:"-"`
 	LastLoginAt  *time.Time `json:"last_login_at,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
@@ -42,6 +43,9 @@ func (u *User) BeforeCreate(tx *gorm.DB) error {
 	}
 	if u.Status == "" {
 		u.Status = UserStatusActive
+	}
+	if u.AuthVersion == 0 {
+		u.AuthVersion = 1
 	}
 	u.Email = strings.ToLower(strings.TrimSpace(u.Email))
 	return nil

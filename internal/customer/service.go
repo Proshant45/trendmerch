@@ -23,15 +23,15 @@ type OrderListResult struct {
 
 // OrderSummary is a slim order representation for customer-facing listing.
 type OrderSummary struct {
-	ID             string     `json:"id"`
-	OrderNumber    string     `json:"order_number"`
-	OrderType      string     `json:"order_type"`
-	Total          int        `json:"total"`
-	AmountDue      int        `json:"amount_due"`
-	OrderStatus    string     `json:"order_status"`
-	PaymentStatus  string     `json:"payment_status"`
-	DeliveryStatus string     `json:"delivery_status"`
-	CreatedAt      time.Time  `json:"created_at"`
+	ID             string    `json:"id"`
+	OrderNumber    string    `json:"order_number"`
+	OrderType      string    `json:"order_type"`
+	Total          int       `json:"total"`
+	AmountDue      int       `json:"amount_due"`
+	OrderStatus    string    `json:"order_status"`
+	PaymentStatus  string    `json:"payment_status"`
+	DeliveryStatus string    `json:"delivery_status"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 type Service interface {
@@ -40,8 +40,8 @@ type Service interface {
 	VerifyOTP(ctx context.Context, req VerifyOTPRequest) (*CustomerAuthResponse, error)
 
 	// Customer self-service
-	GetProfile(ctx context.Context, customerID string) (*CustomerResponse, error)
-	UpdateProfile(ctx context.Context, customerID string, req UpdateProfileRequest) (*CustomerResponse, error)
+	GetProfile(ctx context.Context, customerID string) (*CustomerProfileResponse, error)
+	UpdateProfile(ctx context.Context, customerID string, req UpdateProfileRequest) (*CustomerProfileResponse, error)
 
 	// Admin customer management
 	GetCustomer(ctx context.Context, id string) (*CustomerResponse, error)
@@ -172,22 +172,22 @@ func (s *service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (*Custome
 
 	return &CustomerAuthResponse{
 		Token:    token,
-		Customer: ToCustomerResponse(cust),
+		Customer: ToCustomerProfileResponse(cust),
 	}, nil
 }
 
 // --- Customer Self-Service ---
 
-func (s *service) GetProfile(ctx context.Context, customerID string) (*CustomerResponse, error) {
+func (s *service) GetProfile(ctx context.Context, customerID string) (*CustomerProfileResponse, error) {
 	c, err := s.repo.FindByID(ctx, customerID)
 	if err != nil {
 		return nil, err
 	}
-	resp := ToCustomerResponse(c)
+	resp := ToCustomerProfileResponse(c)
 	return &resp, nil
 }
 
-func (s *service) UpdateProfile(ctx context.Context, customerID string, req UpdateProfileRequest) (*CustomerResponse, error) {
+func (s *service) UpdateProfile(ctx context.Context, customerID string, req UpdateProfileRequest) (*CustomerProfileResponse, error) {
 	c, err := s.repo.FindByID(ctx, customerID)
 	if err != nil {
 		return nil, err
@@ -213,7 +213,7 @@ func (s *service) UpdateProfile(ctx context.Context, customerID string, req Upda
 		return nil, err
 	}
 
-	resp := ToCustomerResponse(c)
+	resp := ToCustomerProfileResponse(c)
 	return &resp, nil
 }
 

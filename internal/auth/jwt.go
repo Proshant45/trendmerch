@@ -13,11 +13,12 @@ type JWTManager struct {
 }
 
 type jwtClaims struct {
-	UserID string `json:"user_id"`
-	Email  string `json:"email,omitempty"`
-	Phone  string `json:"phone,omitempty"`
-	Role   string `json:"role,omitempty"`
-	Type   string `json:"type"`
+	UserID      string `json:"user_id"`
+	Email       string `json:"email,omitempty"`
+	Phone       string `json:"phone,omitempty"`
+	Role        string `json:"role,omitempty"`
+	Type        string `json:"type"`
+	AuthVersion int64  `json:"auth_version,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -31,11 +32,12 @@ func NewJWTManager(secret string, ttl time.Duration) (*JWTManager, error) {
 func (m *JWTManager) Generate(principal Principal) (string, error) {
 	now := time.Now()
 	claims := jwtClaims{
-		UserID: principal.UserID,
-		Email:  principal.Email,
-		Phone:  principal.Phone,
-		Role:   principal.Role,
-		Type:   principal.Type,
+		UserID:      principal.UserID,
+		Email:       principal.Email,
+		Phone:       principal.Phone,
+		Role:        principal.Role,
+		Type:        principal.Type,
+		AuthVersion: principal.AuthVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   principal.UserID,
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -64,10 +66,11 @@ func (m *JWTManager) Parse(tokenString string) (Claims, error) {
 	}
 
 	return Claims{
-		UserID: claims.UserID,
-		Email:  claims.Email,
-		Phone:  claims.Phone,
-		Role:   claims.Role,
-		Type:   claims.Type,
+		UserID:      claims.UserID,
+		Email:       claims.Email,
+		Phone:       claims.Phone,
+		Role:        claims.Role,
+		Type:        claims.Type,
+		AuthVersion: claims.AuthVersion,
 	}, nil
 }

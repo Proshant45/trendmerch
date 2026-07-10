@@ -9,12 +9,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Repository interface {
 	// Orders
 	CreateOrder(ctx context.Context, o *Order) error
 	FindOrderByID(ctx context.Context, id string) (*Order, error)
+	FindOrderByIDForUpdate(ctx context.Context, id string) (*Order, error)
 	FindOrderByNumber(ctx context.Context, number string) (*Order, error)
 	ListOrders(ctx context.Context, filter OrderFilter) (int64, []Order, error)
 	UpdateOrder(ctx context.Context, o *Order) error
@@ -44,6 +46,22 @@ func (r *SQLRepository) CreateOrder(ctx context.Context, o *Order) error {
 func (r *SQLRepository) FindOrderByID(ctx context.Context, id string) (*Order, error) {
 	var o Order
 	err := r.db.WithContext(ctx).
+		Preload("Items").
+		Where("id = ?", id).
+		First(&o).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrOrderNotFound
+		}
+		return nil, err
+	}
+	return &o, nil
+}
+
+func (r *SQLRepository) FindOrderByIDForUpdate(ctx context.Context, id string) (*Order, error) {
+	var o Order
+	err := r.db.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Preload("Items").
 		Where("id = ?", id).
 		First(&o).Error
@@ -107,11 +125,14 @@ func (r *SQLRepository) ListOrders(ctx context.Context, filter OrderFilter) (int
 	}
 	offset := (page - 1) * limit
 
-	err := query.
+	listQuery := query.
 		Order("created_at desc").
 		Limit(limit).
-		Offset(offset).
-		Find(&orders).Error
+		Offset(offset)
+	if filter.CustomerID != "" {
+		listQuery = listQuery.Preload("Items")
+	}
+	err := listQuery.Find(&orders).Error
 	if err != nil {
 		return 0, nil, err
 	}
@@ -132,16 +153,28 @@ func (r *SQLRepository) UpdateOrder(ctx context.Context, o *Order) error {
 
 func (r *SQLRepository) NextOrderNumber(ctx context.Context) (string, error) {
 	now := time.Now().In(time.FixedZone("BDT", 6*3600)) // Bangladesh Local Time
-	dateStr := now.Format("060102")                    // YYMMDD format
-
-	var count int64
+	dateStr := now.Format("060102")                     // YYMMDD format
+	dateKey := now.Format("2006-01-02")
 	prefix := fmt.Sprintf("TM-%s-%%", dateStr)
-	err := r.db.WithContext(ctx).Model(&Order{}).Where("order_number LIKE ?", prefix).Count(&count).Error
+
+	var value int64
+	err := r.db.WithContext(ctx).Raw(`
+		WITH existing AS (
+			SELECT COALESCE(MAX(CAST(substring(order_number FROM '^TM-[0-9]{6}-([0-9]+)$') AS bigint)), 0) AS last_value
+			FROM orders
+			WHERE order_number LIKE ?
+		)
+		INSERT INTO order_number_counters (order_date, last_value)
+		SELECT ?::date, existing.last_value + 1 FROM existing
+		ON CONFLICT (order_date) DO UPDATE
+		SET last_value = order_number_counters.last_value + 1
+		RETURNING last_value
+	`, prefix, dateKey).Scan(&value).Error
 	if err != nil {
 		return "", err
 	}
 
-	return fmt.Sprintf("TM-%s-%04d", dateStr, count+1), nil
+	return fmt.Sprintf("TM-%s-%04d", dateStr, value), nil
 }
 
 // --- Helpers ---

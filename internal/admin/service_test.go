@@ -294,6 +294,30 @@ func TestUpdateUserPasswordHashesNewPassword(t *testing.T) {
 	}
 }
 
+func TestUpdateUserRevokesSessionsOnlyForAccessChanges(t *testing.T) {
+	repo := newFakeRepository()
+	admin := createTestUser(t, repo, "Admin", "admin@trendmerch.local", UserRoleAdmin, UserStatusActive, "irrelevant")
+	manager := createTestUser(t, repo, "Manager", "manager@example.com", UserRoleManager, UserStatusActive, "old-password")
+	manager.AuthVersion = 1
+	svc := NewService(repo)
+
+	name := "Renamed Manager"
+	if _, err := svc.UpdateUser(t.Context(), Actor{UserID: admin.ID, Role: UserRoleAdmin}, manager.ID, UpdateUserRequest{Name: &name}); err != nil {
+		t.Fatalf("update name: %v", err)
+	}
+	if manager.AuthVersion != 1 {
+		t.Fatalf("expected name-only update to preserve auth version, got %d", manager.AuthVersion)
+	}
+
+	role := UserRoleAdmin
+	if _, err := svc.UpdateUser(t.Context(), Actor{UserID: admin.ID, Role: UserRoleAdmin}, manager.ID, UpdateUserRequest{Role: &role}); err != nil {
+		t.Fatalf("update role: %v", err)
+	}
+	if manager.AuthVersion != 2 {
+		t.Fatalf("expected role update to increment auth version, got %d", manager.AuthVersion)
+	}
+}
+
 func createTestUser(t *testing.T, repo *fakeRepository, name, email, role, status, password string) *User {
 	t.Helper()
 

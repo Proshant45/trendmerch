@@ -3,8 +3,12 @@ package auth
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 type fakeUserStore struct {
@@ -21,6 +25,15 @@ func (s *fakeUserStore) FindCredentialsByEmail(ctx context.Context, email string
 		return nil, ErrUserNotFound
 	}
 	return user, nil
+}
+
+func (s *fakeUserStore) FindCredentialsByID(ctx context.Context, userID string) (*UserCredentials, error) {
+	for _, user := range s.users {
+		if user.ID == userID {
+			return user, nil
+		}
+	}
+	return nil, ErrUserNotFound
 }
 
 func (s *fakeUserStore) MarkLogin(ctx context.Context, userID string, at time.Time) error {
@@ -91,6 +104,59 @@ func TestLoginRejectsWrongPassword(t *testing.T) {
 	}
 }
 
+func TestMiddlewareRejectsTokenAfterStaffAccountIsDeactivated(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	users := newFakeUserStore()
+	jwtManager, err := NewJWTManager("test-secret", time.Hour)
+	if err != nil {
+		t.Fatalf("NewJWTManager() error = %v", err)
+	}
+	addTestUser(t, users, "admin@trendmerch.local", "correct-password", "active")
+	user := users.users["admin@trendmerch.local"]
+	token, err := jwtManager.Generate(user.Principal())
+	if err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+	user.Status = "inactive"
+	user.CanAuthenticate = false
+
+	router := gin.New()
+	router.Use(Middleware(jwtManager, NewService(users, jwtManager)))
+	router.GET("/protected", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected inactive staff token to be rejected, got %d", rec.Code)
+	}
+}
+
+func TestMiddlewareRejectsTokenAfterStaffCredentialsChange(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	users := newFakeUserStore()
+	jwtManager, _ := NewJWTManager("test-secret", time.Hour)
+	addTestUser(t, users, "admin@trendmerch.local", "correct-password", "active")
+	user := users.users["admin@trendmerch.local"]
+	token, err := jwtManager.Generate(user.Principal())
+	if err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+	user.AuthVersion++
+
+	router := gin.New()
+	router.Use(Middleware(jwtManager, NewService(users, jwtManager)))
+	router.GET("/protected", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected stale staff token to be rejected, got %d", rec.Code)
+	}
+}
+
 func addTestUser(t *testing.T, users *fakeUserStore, email, password, status string) {
 	t.Helper()
 
@@ -107,5 +173,6 @@ func addTestUser(t *testing.T, users *fakeUserStore, email, password, status str
 		Role:            "admin",
 		Status:          status,
 		CanAuthenticate: status == "active",
+		AuthVersion:     1,
 	}
 }

@@ -2,7 +2,9 @@ package customer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,6 +217,16 @@ func TestOTPFlow(t *testing.T) {
 
 	if resp.Customer.PhoneNormalized != normalized {
 		t.Fatalf("expected phone %q, got %q", normalized, resp.Customer.PhoneNormalized)
+	}
+
+	payload, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatalf("marshal auth response: %v", err)
+	}
+	for _, internalField := range []string{"notes", "failed_delivery_count", "successful_order_count"} {
+		if strings.Contains(string(payload), `"`+internalField+`"`) {
+			t.Fatalf("customer auth response exposed internal field %q: %s", internalField, payload)
+		}
 	}
 }
 

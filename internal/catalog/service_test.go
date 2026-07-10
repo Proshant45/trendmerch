@@ -277,6 +277,34 @@ func (r *fakeRepository) UpdateVariant(ctx context.Context, v *ProductVariant) e
 	return nil
 }
 
+func (r *fakeRepository) ReserveStock(ctx context.Context, variantID string, quantity int) error {
+	v, err := r.FindVariantByID(ctx, variantID)
+	if err != nil || !v.Active || v.AvailableStock() < quantity {
+		return ErrInsufficientStock
+	}
+	v.ReservedQuantity += quantity
+	return nil
+}
+
+func (r *fakeRepository) ReleaseStock(ctx context.Context, variantID string, quantity int) error {
+	v, err := r.FindVariantByID(ctx, variantID)
+	if err != nil || v.ReservedQuantity < quantity {
+		return ErrInsufficientStock
+	}
+	v.ReservedQuantity -= quantity
+	return nil
+}
+
+func (r *fakeRepository) ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error {
+	v, err := r.FindVariantByID(ctx, variantID)
+	if err != nil || v.StockQuantity < quantity || v.ReservedQuantity < quantity {
+		return ErrInsufficientStock
+	}
+	v.StockQuantity -= quantity
+	v.ReservedQuantity -= quantity
+	return nil
+}
+
 func (r *fakeRepository) DeleteVariant(ctx context.Context, id string) error {
 	v, ok := r.variants[id]
 	if !ok {

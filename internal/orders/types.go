@@ -83,7 +83,7 @@ var allowedOrderStatusTransitions = map[string]map[string]bool{
 	OrderStatusProductionPending:   {OrderStatusInProduction: true, OrderStatusCancelled: true},
 	OrderStatusInProduction:        {OrderStatusReadyToShip: true, OrderStatusCancelled: true},
 	OrderStatusReadyToShip:         {OrderStatusShipped: true, OrderStatusCancelled: true},
-	OrderStatusShipped:             {OrderStatusDelivered: true, OrderStatusReturned: true, OrderStatusCancelled: true},
+	OrderStatusShipped:             {OrderStatusDelivered: true, OrderStatusReturned: true},
 	OrderStatusDelivered:           {OrderStatusCompleted: true, OrderStatusReturned: true},
 	OrderStatusCompleted:           {},
 	OrderStatusCancelled:           {},
@@ -188,6 +188,7 @@ type CatalogReader interface {
 	GetVariant(ctx context.Context, variantID string) (*CatalogVariantInfo, error)
 	ReserveStock(ctx context.Context, variantID string, quantity int) error
 	ReleaseStock(ctx context.Context, variantID string, quantity int) error
+	ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error
 }
 
 type DropReader interface {
@@ -461,6 +462,27 @@ type OrderListResponse struct {
 	Data  []OrderResponse `json:"data"`
 }
 
+type CustomerOrderSummaryResponse struct {
+	ID             string                      `json:"id"`
+	OrderNumber    string                      `json:"order_number"`
+	OrderType      string                      `json:"order_type"`
+	Total          int                         `json:"total"`
+	AmountDue      int                         `json:"amount_due"`
+	PaymentStatus  string                      `json:"payment_status"`
+	OrderStatus    string                      `json:"order_status"`
+	DeliveryStatus string                      `json:"delivery_status"`
+	CreatedAt      time.Time                   `json:"created_at"`
+	UpdatedAt      time.Time                   `json:"updated_at"`
+	Items          []CustomerOrderItemResponse `json:"items,omitempty"`
+}
+
+type CustomerOrderListResponse struct {
+	Total int64                          `json:"total"`
+	Page  int                            `json:"page"`
+	Limit int                            `json:"limit"`
+	Data  []CustomerOrderSummaryResponse `json:"data"`
+}
+
 type CustomerOrderItemResponse struct {
 	ProductName  string `json:"product_name"`
 	VariantLabel string `json:"variant_label,omitempty"`
@@ -519,6 +541,22 @@ func ToCustomerOrderItemResponse(oi OrderItem) CustomerOrderItemResponse {
 		UnitPrice:    oi.UnitPrice,
 		Quantity:     oi.Quantity,
 		LineTotal:    oi.LineTotal,
+	}
+}
+
+func ToCustomerOrderSummaryResponse(o *Order) CustomerOrderSummaryResponse {
+	return CustomerOrderSummaryResponse{
+		ID:             o.ID,
+		OrderNumber:    o.OrderNumber,
+		OrderType:      o.OrderType,
+		Total:          o.Total,
+		AmountDue:      o.AmountDue,
+		PaymentStatus:  o.PaymentStatus,
+		OrderStatus:    o.OrderStatus,
+		DeliveryStatus: o.DeliveryStatus,
+		CreatedAt:      o.CreatedAt,
+		UpdatedAt:      o.UpdatedAt,
+		Items:          customerOrderItems(o),
 	}
 }
 

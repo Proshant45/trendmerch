@@ -137,7 +137,7 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 }
 
 func (s *Server) jwtAuthMiddleware() gin.HandlerFunc {
-	return auth.Middleware(s.jwtManager)
+	return auth.Middleware(s.jwtManager, s.authService)
 }
 
 func requestID() gin.HandlerFunc {

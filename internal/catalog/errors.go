@@ -21,6 +21,7 @@ var (
 var (
 	ErrInvalidStatus             = errors.New("invalid status")
 	ErrInvalidPrice              = errors.New("invalid price")
+	ErrInsufficientStock         = errors.New("insufficient stock")
 	ErrCategoryHasProducts       = errors.New("category has products")
 	ErrInvalidTShirtType         = errors.New("invalid tshirt type")
 	ErrInvalidProductImageType   = errors.New("invalid product image type")

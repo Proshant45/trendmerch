@@ -62,7 +62,16 @@ func (r *fakeCustomerReader) GetOrCreateByPhone(ctx context.Context, phoneRaw st
 }
 
 func testNewService(repo Repository, cr CatalogReader, dr DropReader) Service {
-	return NewService(repo, cr, dr, newFakeCustomerReader())
+	return NewService(repo, cr, dr, newFakeCustomerReader(), &fakeTransactionRunner{repo: repo, catalogReader: cr})
+}
+
+type fakeTransactionRunner struct {
+	repo          Repository
+	catalogReader CatalogReader
+}
+
+func (r *fakeTransactionRunner) Run(ctx context.Context, fn func(Repository, CatalogReader) error) error {
+	return fn(r.repo, r.catalogReader)
 }
 
 // --- Fake Repository ---
@@ -74,7 +83,7 @@ type fakeRepository struct {
 
 func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
-		orders:    make(map[string]*Order),
+		orders: make(map[string]*Order),
 	}
 }
 
@@ -97,6 +106,10 @@ func (r *fakeRepository) FindOrderByID(ctx context.Context, id string) (*Order, 
 		return nil, ErrOrderNotFound
 	}
 	return o, nil
+}
+
+func (r *fakeRepository) FindOrderByIDForUpdate(ctx context.Context, id string) (*Order, error) {
+	return r.FindOrderByID(ctx, id)
 }
 
 func (r *fakeRepository) FindOrderByNumber(ctx context.Context, number string) (*Order, error) {
@@ -235,6 +248,19 @@ func (cr *fakeCatalogReader) ReleaseStock(ctx context.Context, variantID string,
 	return nil
 }
 
+func (cr *fakeCatalogReader) ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error {
+	v, ok := cr.variants[variantID]
+	if !ok {
+		return ErrProductNotFound
+	}
+	if cr.reserved[v.ID] < quantity || cr.stock[v.ID] < quantity {
+		return ErrInsufficientStock
+	}
+	cr.reserved[v.ID] -= quantity
+	cr.stock[v.ID] -= quantity
+	return nil
+}
+
 // --- Fake Drop Reader ---
 
 type fakeDropReader struct {
@@ -348,10 +374,10 @@ func TestCreateReadyStockCheckoutCreatesCODOrderFromVariantIDs(t *testing.T) {
 	svc := testNewService(repo, cr, dr)
 
 	resp, err := svc.CreateReadyStockCheckout(t.Context(), "cust-1", CreateReadyStockCheckoutRequest{
-		DeliveryAddress:  "12 Road, Dhaka",
-		District:         "Dhaka",
-		DeliveryZone:     DeliveryZoneInsideDhaka,
-		NotesCustomer:    "Call before delivery",
+		DeliveryAddress: "12 Road, Dhaka",
+		District:        "Dhaka",
+		DeliveryZone:    DeliveryZoneInsideDhaka,
+		NotesCustomer:   "Call before delivery",
 		Items: []ReadyStockCheckoutItemRequest{
 			{VariantID: "var-1", Quantity: 2},
 		},
@@ -387,9 +413,9 @@ func TestCreateReadyStockCheckoutRejectsUnavailableVariant(t *testing.T) {
 	svc := testNewService(repo, cr, dr)
 
 	_, err := svc.CreateReadyStockCheckout(t.Context(), "cust-1", CreateReadyStockCheckoutRequest{
-		DeliveryAddress:  "12 Road, Dhaka",
-		District:         "Dhaka",
-		DeliveryZone:     DeliveryZoneInsideDhaka,
+		DeliveryAddress: "12 Road, Dhaka",
+		District:        "Dhaka",
+		DeliveryZone:    DeliveryZoneInsideDhaka,
 		Items: []ReadyStockCheckoutItemRequest{
 			{VariantID: "var-1", Quantity: 1},
 		},
@@ -409,10 +435,10 @@ func TestListOrdersByCustomer(t *testing.T) {
 
 	svc := testNewService(repo, cr, dr)
 	created, err := svc.CreateReadyStockCheckout(t.Context(), "cust-1", CreateReadyStockCheckoutRequest{
-		DeliveryAddress:  "12 Road, Dhaka",
-		District:         "Dhaka",
-		Area:             "Mirpur",
-		DeliveryZone:     DeliveryZoneInsideDhaka,
+		DeliveryAddress: "12 Road, Dhaka",
+		District:        "Dhaka",
+		Area:            "Mirpur",
+		DeliveryZone:    DeliveryZoneInsideDhaka,
 		Items: []ReadyStockCheckoutItemRequest{
 			{VariantID: "var-1", Quantity: 1},
 		},
@@ -831,6 +857,36 @@ func TestUpdateOrderStatusReservations(t *testing.T) {
 	// Verify stock is released
 	if cr.reserved["var-1"] != 0 {
 		t.Errorf("expected reserved 0, got %d", cr.reserved["var-1"])
+	}
+}
+
+func TestShippingReadyStockOrderConsumesItsReservation(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+	cr.addProduct("prod-1", "Stock Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+	svc := testNewService(repo, cr, dr)
+
+	created, err := svc.CreateOrder(t.Context(), CreateOrderRequest{
+		CustomerName: "Proshanta", CustomerPhoneRaw: "01712345678",
+		DeliveryAddress: "Dhaka", DeliveryZone: DeliveryZoneInsideDhaka,
+		OrderType: OrderTypeReadyStock, PaymentPlan: PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{{ProductID: "prod-1", VariantID: "var-1", Quantity: 3}},
+	})
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+	for _, status := range []string{OrderStatusConfirmed, OrderStatusProcessing, OrderStatusReadyToShip, OrderStatusShipped} {
+		if _, err := svc.UpdateOrderStatus(t.Context(), created.ID, UpdateOrderStatusRequest{Status: status}); err != nil {
+			t.Fatalf("transition to %s: %v", status, err)
+		}
+	}
+	if cr.stock["var-1"] != 7 || cr.reserved["var-1"] != 0 {
+		t.Fatalf("expected shipped stock/reserved 7/0, got %d/%d", cr.stock["var-1"], cr.reserved["var-1"])
+	}
+	if _, err := svc.UpdateOrderStatus(t.Context(), created.ID, UpdateOrderStatusRequest{Status: OrderStatusCancelled}); !errors.Is(err, ErrInvalidOrderTransition) {
+		t.Fatalf("expected shipped order cancellation to be rejected, got %v", err)
 	}
 }
 

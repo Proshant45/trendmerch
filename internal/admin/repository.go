@@ -97,6 +97,7 @@ func (r *SQLRepository) Update(ctx context.Context, user *User) error {
 			"password_hash": user.PasswordHash,
 			"role":          user.Role,
 			"status":        user.Status,
+			"auth_version":  user.AuthVersion,
 			"updated_at":    gorm.Expr("now()"),
 		})
 	if result.Error != nil {

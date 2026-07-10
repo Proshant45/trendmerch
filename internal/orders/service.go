@@ -19,7 +19,7 @@ type Service interface {
 	UpdateOrderStatus(ctx context.Context, id string, req UpdateOrderStatusRequest) (*OrderResponse, error)
 	UpdateOrderPaymentStatus(ctx context.Context, id string, req UpdatePaymentStatusRequest) (*OrderResponse, error)
 	CreateReadyStockCheckout(ctx context.Context, customerID string, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error)
-	ListOrdersByCustomer(ctx context.Context, customerID string, page, limit int) (*OrderListResponse, error)
+	ListOrdersByCustomer(ctx context.Context, customerID string, page, limit int) (*CustomerOrderListResponse, error)
 }
 
 type service struct {
@@ -27,14 +27,16 @@ type service struct {
 	catalogReader  CatalogReader
 	dropReader     DropReader
 	customerReader CustomerReader
+	transactions   TransactionRunner
 }
 
-func NewService(repo Repository, catalogReader CatalogReader, dropReader DropReader, customerReader CustomerReader) Service {
+func NewService(repo Repository, catalogReader CatalogReader, dropReader DropReader, customerReader CustomerReader, transactions TransactionRunner) Service {
 	return &service{
 		repo:           repo,
 		catalogReader:  catalogReader,
 		dropReader:     dropReader,
 		customerReader: customerReader,
+		transactions:   transactions,
 	}
 }
 
@@ -420,7 +422,17 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 }
 
 func (s *service) UpdateOrderStatus(ctx context.Context, id string, req UpdateOrderStatusRequest) (*OrderResponse, error) {
-	o, err := s.repo.FindOrderByID(ctx, id)
+	var response *OrderResponse
+	err := s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader) error {
+		var err error
+		response, err = updateOrderStatus(ctx, repo, catalogReader, id, req)
+		return err
+	})
+	return response, err
+}
+
+func updateOrderStatus(ctx context.Context, repo Repository, catalogReader CatalogReader, id string, req UpdateOrderStatusRequest) (*OrderResponse, error) {
+	o, err := repo.FindOrderByIDForUpdate(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -447,7 +459,7 @@ func (s *service) UpdateOrderStatus(ctx context.Context, id string, req UpdateOr
 
 		for _, item := range o.Items {
 			if item.FulfillmentType == "stock" && item.VariantID != nil {
-				if err := s.catalogReader.ReserveStock(ctx, *item.VariantID, item.Quantity); err != nil {
+				if err := catalogReader.ReserveStock(ctx, *item.VariantID, item.Quantity); err != nil {
 					reserveErr = err
 					break
 				}
@@ -461,7 +473,7 @@ func (s *service) UpdateOrderStatus(ctx context.Context, id string, req UpdateOr
 		if reserveErr != nil {
 			// Rollback successful stock reservations
 			for _, r := range reserved {
-				_ = s.catalogReader.ReleaseStock(ctx, r.variantID, r.quantity)
+				_ = catalogReader.ReleaseStock(ctx, r.variantID, r.quantity)
 			}
 			return nil, reserveErr
 		}
@@ -471,7 +483,19 @@ func (s *service) UpdateOrderStatus(ctx context.Context, id string, req UpdateOr
 	if oldStatus != OrderStatusPendingConfirmation && newStatus == OrderStatusCancelled {
 		for _, item := range o.Items {
 			if item.FulfillmentType == "stock" && item.VariantID != nil {
-				_ = s.catalogReader.ReleaseStock(ctx, *item.VariantID, item.Quantity)
+				if err := catalogReader.ReleaseStock(ctx, *item.VariantID, item.Quantity); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
+	if newStatus == OrderStatusShipped {
+		for _, item := range o.Items {
+			if item.FulfillmentType == "stock" && item.VariantID != nil {
+				if err := catalogReader.ConsumeReservedStock(ctx, *item.VariantID, item.Quantity); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -491,7 +515,7 @@ func (s *service) UpdateOrderStatus(ctx context.Context, id string, req UpdateOr
 		o.CompletedAt = &now
 	}
 
-	if err := s.repo.UpdateOrder(ctx, o); err != nil {
+	if err := repo.UpdateOrder(ctx, o); err != nil {
 		return nil, err
 	}
 
@@ -599,12 +623,26 @@ func (s *service) CreateReadyStockCheckout(ctx context.Context, customerID strin
 	return &resp, nil
 }
 
-func (s *service) ListOrdersByCustomer(ctx context.Context, customerID string, page, limit int) (*OrderListResponse, error) {
-	return s.ListOrders(ctx, OrderFilter{
+func (s *service) ListOrdersByCustomer(ctx context.Context, customerID string, page, limit int) (*CustomerOrderListResponse, error) {
+	filter := OrderFilter{
 		CustomerID: customerID,
 		Page:       page,
 		Limit:      limit,
-	})
+	}
+	total, customerOrders, err := s.repo.ListOrders(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	responses := make([]CustomerOrderSummaryResponse, len(customerOrders))
+	for i := range customerOrders {
+		responses[i] = ToCustomerOrderSummaryResponse(&customerOrders[i])
+	}
+	return &CustomerOrderListResponse{
+		Total: total,
+		Page:  page,
+		Limit: limit,
+		Data:  responses,
+	}, nil
 }
 
 func deliveryChargeForZone(zone string) (int, error) {

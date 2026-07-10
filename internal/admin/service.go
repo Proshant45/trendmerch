@@ -138,6 +138,7 @@ func (s *service) UpdateUser(ctx context.Context, actor Actor, id string, req Up
 	if err != nil {
 		return nil, err
 	}
+	revokeSessions := false
 
 	if req.Name != nil {
 		name := strings.TrimSpace(*req.Name)
@@ -151,6 +152,7 @@ func (s *service) UpdateUser(ctx context.Context, actor Actor, id string, req Up
 		if email == "" {
 			return nil, ErrEmailRequired
 		}
+		revokeSessions = revokeSessions || email != user.Email
 		user.Email = email
 	}
 	if req.Role != nil {
@@ -161,6 +163,7 @@ func (s *service) UpdateUser(ctx context.Context, actor Actor, id string, req Up
 		if user.ID == actor.UserID && role != UserRoleAdmin {
 			return nil, ErrSelfUpdateForbidden
 		}
+		revokeSessions = revokeSessions || role != user.Role
 		user.Role = role
 	}
 	if req.Status != nil {
@@ -171,7 +174,11 @@ func (s *service) UpdateUser(ctx context.Context, actor Actor, id string, req Up
 		if user.ID == actor.UserID && status != UserStatusActive {
 			return nil, ErrSelfUpdateForbidden
 		}
+		revokeSessions = revokeSessions || status != user.Status
 		user.Status = status
+	}
+	if revokeSessions {
+		user.AuthVersion++
 	}
 
 	if err := s.repo.Update(ctx, user); err != nil {
@@ -202,6 +209,7 @@ func (s *service) UpdateUserPassword(ctx context.Context, actor Actor, id string
 		return err
 	}
 	user.PasswordHash = passwordHash
+	user.AuthVersion++
 
 	return s.repo.Update(ctx, user)
 }
@@ -221,6 +229,7 @@ func (s *service) DeleteUser(ctx context.Context, actor Actor, id string) error 
 		return err
 	}
 	user.Status = UserStatusInactive
+	user.AuthVersion++
 	return s.repo.Update(ctx, user)
 }
 

@@ -28,19 +28,21 @@ type UserResponse struct {
 }
 
 type Claims struct {
-	UserID string `json:"user_id"`
-	Email  string `json:"email"`
-	Phone  string `json:"phone"`
-	Role   string `json:"role"`
-	Type   string `json:"type"` // "admin" or "customer"
+	UserID      string `json:"user_id"`
+	Email       string `json:"email"`
+	Phone       string `json:"phone"`
+	Role        string `json:"role"`
+	Type        string `json:"type"` // "admin" or "customer"
+	AuthVersion int64  `json:"auth_version"`
 }
 
 type Principal struct {
-	UserID string
-	Email  string
-	Phone  string
-	Role   string
-	Type   string // "admin" or "customer"
+	UserID      string
+	Email       string
+	Phone       string
+	Role        string
+	Type        string // "admin" or "customer"
+	AuthVersion int64
 }
 
 type UserCredentials struct {
@@ -52,14 +54,16 @@ type UserCredentials struct {
 	Status          string
 	LastLoginAt     *time.Time
 	CanAuthenticate bool
+	AuthVersion     int64
 }
 
 func (u *UserCredentials) Principal() Principal {
 	return Principal{
-		UserID: u.ID,
-		Email:  u.Email,
-		Role:   u.Role,
-		Type:   PrincipalTypeAdmin,
+		UserID:      u.ID,
+		Email:       u.Email,
+		Role:        u.Role,
+		Type:        PrincipalTypeAdmin,
+		AuthVersion: u.AuthVersion,
 	}
 }
 

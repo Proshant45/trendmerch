@@ -11,8 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-
-
 func TestCreateOrderHandlerReturnsCreated(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -129,6 +127,10 @@ func TestListMyOrdersHandlerReturnsOrders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected checkout error: %v", err)
 	}
+	for _, order := range repo.orders {
+		order.NotesAdmin = "internal fraud review"
+		order.SourceRef = "internal-campaign-reference"
+	}
 
 	handler := NewHandler(svc)
 	router := gin.New()
@@ -146,12 +148,17 @@ func TestListMyOrdersHandlerReturnsOrders(t *testing.T) {
 		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	var resp OrderListResponse
+	var resp CustomerOrderListResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 	if len(resp.Data) != 1 {
 		t.Fatalf("expected 1 order, got %d", len(resp.Data))
+	}
+	for _, internalField := range []string{"notes_admin", "source_ref", "customer_phone_raw"} {
+		if strings.Contains(rec.Body.String(), `"`+internalField+`"`) {
+			t.Fatalf("customer order history exposed internal field %q: %s", internalField, rec.Body.String())
+		}
 	}
 }
 

@@ -17,8 +17,8 @@ import (
 )
 
 type Server struct {
-	port         int
-	corsOrigins  []string
+	port        int
+	corsOrigins []string
 
 	db              database.Service
 	authHandler     *auth.Handler
@@ -28,9 +28,10 @@ type Server struct {
 	ordersHandler   *orders.Handler
 	customerHandler *customer.Handler
 	jwtManager      *auth.JWTManager
+	authService     auth.Service
 }
 
-func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, customerHandler *customer.Handler, jwtManager *auth.JWTManager) (*http.Server, error) {
+func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, customerHandler *customer.Handler, jwtManager *auth.JWTManager, authService auth.Service) (*http.Server, error) {
 	if cfg.Port <= 0 {
 		return nil, fmt.Errorf("server port must be positive: %d", cfg.Port)
 	}
@@ -58,6 +59,9 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 	if jwtManager == nil {
 		return nil, errors.New("jwt manager is required")
 	}
+	if authService == nil {
+		return nil, errors.New("auth service is required")
+	}
 
 	api := &Server{
 		port:            cfg.Port,
@@ -70,6 +74,7 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 		ordersHandler:   ordersHandler,
 		customerHandler: customerHandler,
 		jwtManager:      jwtManager,
+		authService:     authService,
 	}
 
 	server := &http.Server{

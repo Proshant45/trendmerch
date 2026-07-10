@@ -20,6 +20,18 @@ func (s *authUserStore) FindCredentialsByEmail(ctx context.Context, email string
 	if err != nil {
 		return nil, err
 	}
+	return toAuthUserCredentials(user), nil
+}
+
+func (s *authUserStore) FindCredentialsByID(ctx context.Context, userID string) (*auth.UserCredentials, error) {
+	user, err := s.repo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return toAuthUserCredentials(user), nil
+}
+
+func toAuthUserCredentials(user *User) *auth.UserCredentials {
 	return &auth.UserCredentials{
 		ID:              user.ID,
 		Name:            user.Name,
@@ -29,7 +41,8 @@ func (s *authUserStore) FindCredentialsByEmail(ctx context.Context, email string
 		Status:          user.Status,
 		LastLoginAt:     user.LastLoginAt,
 		CanAuthenticate: user.Status == UserStatusActive,
-	}, nil
+		AuthVersion:     user.AuthVersion,
+	}
 }
 
 func (s *authUserStore) MarkLogin(ctx context.Context, userID string, at time.Time) error {

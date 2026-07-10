@@ -2,6 +2,7 @@ package orders
 
 import (
 	"context"
+	"errors"
 
 	"trendmerch-api/internal/catalog"
 )
@@ -45,38 +46,20 @@ func (r *CatalogProductReader) GetVariant(ctx context.Context, variantID string)
 }
 
 func (r *CatalogProductReader) ReserveStock(ctx context.Context, variantID string, quantity int) error {
-	v, err := r.catalogRepo.FindVariantByID(ctx, variantID)
-	if err != nil {
-		return ErrProductNotFound
-	}
-
-	available := v.StockQuantity - v.ReservedQuantity
-	if available < quantity {
-		return ErrInsufficientStock
-	}
-
-	v.ReservedQuantity += quantity
-	if err := r.catalogRepo.UpdateVariant(ctx, v); err != nil {
-		return err
-	}
-
-	return nil
+	return mapCatalogStockError(r.catalogRepo.ReserveStock(ctx, variantID, quantity))
 }
 
 func (r *CatalogProductReader) ReleaseStock(ctx context.Context, variantID string, quantity int) error {
-	v, err := r.catalogRepo.FindVariantByID(ctx, variantID)
-	if err != nil {
-		return ErrProductNotFound
-	}
+	return mapCatalogStockError(r.catalogRepo.ReleaseStock(ctx, variantID, quantity))
+}
 
-	v.ReservedQuantity -= quantity
-	if v.ReservedQuantity < 0 {
-		v.ReservedQuantity = 0
-	}
+func (r *CatalogProductReader) ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error {
+	return mapCatalogStockError(r.catalogRepo.ConsumeReservedStock(ctx, variantID, quantity))
+}
 
-	if err := r.catalogRepo.UpdateVariant(ctx, v); err != nil {
-		return err
+func mapCatalogStockError(err error) error {
+	if errors.Is(err, catalog.ErrInsufficientStock) {
+		return ErrInsufficientStock
 	}
-
-	return nil
+	return err
 }

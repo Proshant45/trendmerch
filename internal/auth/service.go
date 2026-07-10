@@ -11,11 +11,26 @@ import (
 
 type UserStore interface {
 	FindCredentialsByEmail(ctx context.Context, email string) (*UserCredentials, error)
+	FindCredentialsByID(ctx context.Context, userID string) (*UserCredentials, error)
 	MarkLogin(ctx context.Context, userID string, at time.Time) error
 }
 
 type Service interface {
 	Login(ctx context.Context, req LoginRequest) (*AuthResponse, error)
+	ValidatePrincipal(ctx context.Context, claims Claims) (Claims, error)
+}
+
+func (s *service) ValidatePrincipal(ctx context.Context, claims Claims) (Claims, error) {
+	if claims.Type != PrincipalTypeAdmin {
+		return claims, nil
+	}
+	user, err := s.users.FindCredentialsByID(ctx, claims.UserID)
+	if err != nil || !user.CanAuthenticate || user.AuthVersion != claims.AuthVersion {
+		return Claims{}, ErrUnauthorized
+	}
+	claims.Email = user.Email
+	claims.Role = user.Role
+	return claims, nil
 }
 
 type service struct {

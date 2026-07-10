@@ -18,6 +18,11 @@ const navSections: AdminNavSection[] = [
         iconName: "orders",
       },
       {
+        href: "/admin/reviews",
+        label: "Reviews",
+        iconName: "reviews",
+      },
+      {
         href: "/admin/payments",
         label: "Payments",
         iconName: "payments",

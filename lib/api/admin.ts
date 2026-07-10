@@ -182,3 +182,81 @@ export async function deleteCustomer(token: string, id: string) {
     token,
   })
 }
+
+// --- Customer Reviews Moderation ---
+
+export type AdminReview = {
+  id: string
+  product_id?: string
+  customer_id: string
+  customer_name: string
+  location?: string
+  rating: number
+  comment: string
+  status: "pending" | "approved" | "rejected"
+  created_at: string
+  updated_at: string
+}
+
+export type AdminListReviewsResponse = {
+  total: number
+  page: number
+  limit: number
+  data: AdminReview[]
+}
+
+export async function listAdminProductReviews(
+  token: string,
+  status?: string,
+  page = 1,
+  limit = 20
+) {
+  return apiFetch<AdminListReviewsResponse>("/admin/product-reviews", {
+    token,
+    query: {
+      status,
+      page: page.toString(),
+      limit: limit.toString(),
+    },
+  })
+}
+
+export async function listAdminServiceReviews(
+  token: string,
+  status?: string,
+  page = 1,
+  limit = 20
+) {
+  return apiFetch<AdminListReviewsResponse>("/admin/service-reviews", {
+    token,
+    query: {
+      status,
+      page: page.toString(),
+      limit: limit.toString(),
+    },
+  })
+}
+
+export async function updateProductReviewStatus(
+  token: string,
+  id: string,
+  status: "approved" | "rejected" | "pending"
+) {
+  return apiFetch<{ message: string }>(`/admin/product-reviews/${id}/status`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status }),
+  })
+}
+
+export async function updateServiceReviewStatus(
+  token: string,
+  id: string,
+  status: "approved" | "rejected" | "pending"
+) {
+  return apiFetch<{ message: string }>(`/admin/service-reviews/${id}/status`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status }),
+  })
+}

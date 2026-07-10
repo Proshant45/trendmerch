@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Star, CheckCircle, MessageSquare, X } from "lucide-react";
 import { toast } from "sonner";
 import { preorders, readyStock } from "@/lib/mock-data";
+import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
+import { getMyOrders } from "@/lib/api/customer";
+import { listServiceReviews, submitServiceReview, submitProductReview } from "@/lib/api/reviews";
 
 interface Review {
   id: string;
@@ -11,7 +14,7 @@ interface Review {
   location: string;
   rating: number;
   date: string;
-  product: string;
+  product?: string;
   text: string;
   verified: boolean;
 }
@@ -82,14 +85,47 @@ const mockReviews: Review[] = [
 export default function CustomerReviews() {
   const [filter, setFilter] = useState<"all" | "5star" | "verified">("all");
   const [reviews, setReviews] = useState<Review[]>(mockReviews);
+  const [token, setToken] = useState<string | null>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [newReview, setNewReview] = useState({
-    name: "",
-    location: "Dhaka",
     rating: 5,
-    product: preorders[0]?.name || readyStock[0]?.name || "Dhaka Cyberpunk Tee",
     text: "",
+    name: "",
+    location: "",
   });
+
+  const [purchasedProducts, setPurchasedProducts] = useState<{ id: string; name: string }[]>([]);
+  const [hasCompletedOrder, setHasCompletedOrder] = useState<boolean>(false);
+  const [reviewType, setReviewType] = useState<"service" | "product">("service");
+  const [selectedProductId, setSelectedProductId] = useState<string>("");
+
+  // Fetch approved reviews from backend
+  useEffect(() => {
+    async function loadReviews() {
+      try {
+        const res = await listServiceReviews(1, 20);
+        if (res && res.data && res.data.length > 0) {
+          const apiReviews: Review[] = res.data.map((r) => ({
+            id: r.id,
+            name: r.customer_name,
+            location: r.location || "Dhaka",
+            rating: r.rating,
+            date: new Date(r.created_at).toLocaleDateString("en-US", {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            }),
+            text: r.comment,
+            verified: true,
+          }));
+          setReviews([...apiReviews, ...mockReviews]);
+        }
+      } catch (err) {
+        console.error("Failed to load customer reviews from backend:", err);
+      }
+    }
+    loadReviews();
+  }, []);
 
   const filteredReviews = reviews.filter((review) => {
     if (filter === "5star") return review.rating === 5;
@@ -102,46 +138,120 @@ export default function CustomerReviews() {
   };
 
   const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>
   ) => {
     const { name, value } = e.target;
     setNewReview((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleOpenModal = async () => {
+    try {
+      const authInfo = await checkCustomerAuth();
+      if (authInfo.authenticated && authInfo.token && authInfo.user) {
+        setToken(authInfo.token);
+
+        // Fetch their orders to verify purchase requirement and extract products
+        const ordersRes = await getMyOrders(authInfo.token, 1, 100);
+        const completedOrders = (ordersRes.data || []).filter(
+          (o) => o.order_status === "delivered" || o.order_status === "completed"
+        );
+
+        if (completedOrders.length === 0) {
+          setHasCompletedOrder(false);
+          setPurchasedProducts([]);
+        } else {
+          setHasCompletedOrder(true);
+          const productsMap = new Map<string, string>();
+          completedOrders.forEach((order) => {
+            order.items?.forEach((item) => {
+              if (item.product_id && item.product_name_snapshot) {
+                productsMap.set(item.product_id, item.product_name_snapshot);
+              }
+            });
+          });
+          const prods = Array.from(productsMap.entries()).map(([id, name]) => ({ id, name }));
+          setPurchasedProducts(prods);
+          if (prods.length > 0) {
+            setSelectedProductId(prods[0].id);
+          }
+        }
+
+        setNewReview({
+          rating: 5,
+          text: "",
+          name: authInfo.user.name || "",
+          location: authInfo.user.default_district || "",
+        });
+        setReviewType("service");
+        setIsReviewModalOpen(true);
+      } else {
+        toast.error("Authentication Required", {
+          description: "Please log in to submit a review.",
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Error Checking Session", {
+        description: "Could not retrieve your account session. Please try logging in again.",
+      });
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newReview.name || !newReview.text) {
-      toast.error("Missing Info", {
-        description: "Please fill in your name and feedback message.",
+    const comment = newReview.text.trim();
+    if (!comment) {
+      toast.error("Missing Feedback", {
+        description: "Please write a comment.",
       });
       return;
     }
 
-    const reviewToAdd: Review = {
-      id: `rev-${Date.now()}`,
-      name: newReview.name,
-      location: newReview.location,
-      rating: newReview.rating,
-      date: "Just now",
-      product: newReview.product,
-      text: newReview.text,
-      verified: true,
-    };
+    if (!token) {
+      toast.error("Session Expired", {
+        description: "Please log in again.",
+      });
+      return;
+    }
 
-    setReviews((prev) => [reviewToAdd, ...prev]);
-    toast.success("Review Submitted", {
-      description: "Thank you! Your verified customer feedback is live.",
-    });
+    try {
+      if (reviewType === "product") {
+        if (!selectedProductId) {
+          toast.error("Missing Product", {
+            description: "Please select a product to review.",
+          });
+          return;
+        }
+        await submitProductReview(token, selectedProductId, {
+          rating: newReview.rating,
+          comment: comment,
+          customer_name: newReview.name,
+          location: newReview.location,
+        });
+      } else {
+        await submitServiceReview(token, {
+          rating: newReview.rating,
+          comment: comment,
+          customer_name: newReview.name,
+          location: newReview.location,
+        });
+      }
 
-    // Reset and close
-    setNewReview({
-      name: "",
-      location: "Dhaka",
-      rating: 5,
-      product: preorders[0]?.name || readyStock[0]?.name || "Dhaka Cyberpunk Tee",
-      text: "",
-    });
-    setIsReviewModalOpen(false);
+      toast.success("Feedback Submitted!", {
+        description: "Your review is in our moderation queue and will go live once approved.",
+      });
+      setNewReview({
+        rating: 5,
+        text: "",
+        name: "",
+        location: "",
+      });
+      setIsReviewModalOpen(false);
+    } catch (err) {
+      toast.error("Submission Failed", {
+        description: err instanceof Error ? err.message : "Failed to submit review.",
+      });
+    }
   };
 
   return (
@@ -195,7 +305,7 @@ export default function CustomerReviews() {
             </button>
 
             <button
-              onClick={() => setIsReviewModalOpen(true)}
+              onClick={handleOpenModal}
               type="button"
               className="px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border border-white/10 text-white bg-zinc-900/40 hover:border-[#8aff00] hover:text-[#8aff00] transition-all duration-300 active:scale-95 ml-auto cursor-pointer"
             >
@@ -260,7 +370,6 @@ export default function CustomerReviews() {
             </div>
           ))}
         </div>
-
         {/* Write a Review Modal */}
         {isReviewModalOpen && (
           <div className="fixed inset-0 z-50 bg-[#09090b]/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
@@ -285,112 +394,163 @@ export default function CustomerReviews() {
               </div>
 
               {/* Form */}
-              <form onSubmit={handleSubmitReview} className="space-y-4">
-                {/* Star Rating Select */}
-                <div className="space-y-1.5">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-zinc-400">
-                    Select Rating
-                  </span>
-                  <div className="flex items-center space-x-1.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => handleRatingSelect(star)}
-                        className="p-1 active:scale-95 transition-all"
-                      >
-                        <Star
-                          className={`h-6 w-6 ${
-                            star <= newReview.rating
-                              ? "fill-[#8aff00] text-[#8aff00] drop-shadow-[0_0_6px_rgba(138,255,0,0.4)]"
-                              : "text-zinc-700 hover:text-zinc-600"
-                          }`}
-                        />
-                      </button>
-                    ))}
+              {!hasCompletedOrder ? (
+                <div className="space-y-6">
+                  <div className="p-4 rounded-lg bg-red-950/20 border border-red-500/20 text-red-400 font-bold text-xs space-y-1.5">
+                    <p className="uppercase tracking-wider">⚠️ Verified Customers Only</p>
+                    <p className="text-zinc-400 font-medium normal-case leading-relaxed">
+                      You must have at least one delivered or completed order to submit feedback. If you have an in-progress order, please check back once it is delivered!
+                    </p>
                   </div>
-                </div>
-
-                {/* Name & Location fields */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col space-y-1.5">
-                    <label htmlFor="reviewerName" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
-                      Your Name
-                    </label>
-                    <input
-                      type="text"
-                      id="reviewerName"
-                      name="name"
-                      required
-                      value={newReview.name}
-                      onChange={handleInputChange}
-                      placeholder="E.G. SHUVRO"
-                      className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
-                    />
-                  </div>
-
-                  <div className="flex flex-col space-y-1.5">
-                    <label htmlFor="reviewerLocation" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
-                      Location
-                    </label>
-                    <input
-                      type="text"
-                      id="reviewerLocation"
-                      name="location"
-                      required
-                      value={newReview.location}
-                      onChange={handleInputChange}
-                      placeholder="E.G. DHAKA"
-                      className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
-                    />
-                  </div>
-                </div>
-
-                {/* Product Select Dropdown */}
-                <div className="flex flex-col space-y-1.5">
-                  <label htmlFor="reviewerProduct" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
-                    Product Purchased
-                  </label>
-                  <select
-                    id="reviewerProduct"
-                    name="product"
-                    value={newReview.product}
-                    onChange={handleInputChange}
-                    className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all cursor-pointer h-9"
+                  <button
+                    type="button"
+                    onClick={() => setIsReviewModalOpen(false)}
+                    className="w-full py-3 bg-zinc-900 hover:bg-zinc-800 text-white font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer"
                   >
-                    {[...preorders, ...readyStock].map((product) => (
-                      <option key={product.id} value={product.name}>
-                        {product.name}
-                      </option>
-                    ))}
-                  </select>
+                    Close Window
+                  </button>
                 </div>
+              ) : (
+                <form onSubmit={handleSubmitReview} className="space-y-4">
+                  {/* Feedback Type Option Selector */}
+                  <div className="space-y-1.5">
+                    <span className="block text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      Feedback Type
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReviewType("service")}
+                        className={`py-2 text-xs font-bold uppercase tracking-wider rounded border transition-all ${
+                          reviewType === "service"
+                            ? "bg-[#8aff00] text-black border-[#8aff00]"
+                            : "bg-zinc-900 text-zinc-400 border-white/5 hover:border-white/10"
+                        }`}
+                      >
+                        Store Service
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewType("product")}
+                        disabled={purchasedProducts.length === 0}
+                        className={`py-2 text-xs font-bold uppercase tracking-wider rounded border transition-all ${
+                          purchasedProducts.length === 0 ? "opacity-50 cursor-not-allowed" : ""
+                        } ${
+                          reviewType === "product"
+                            ? "bg-[#8aff00] text-black border-[#8aff00]"
+                            : "bg-zinc-900 text-zinc-400 border-white/5 hover:border-white/10"
+                        }`}
+                      >
+                        Product
+                      </button>
+                    </div>
+                  </div>
 
-                {/* Feedback text area */}
-                <div className="flex flex-col space-y-1.5">
-                  <label htmlFor="reviewerText" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
-                    Review Details
-                  </label>
-                  <textarea
-                    id="reviewerText"
-                    name="text"
-                    required
-                    rows={4}
-                    value={newReview.text}
-                    onChange={handleInputChange}
-                    placeholder="SHARE YOUR DETAILED FEEDBACK REGARDING FABRIC WEIGHT, PRINT RESOLUTION, FIT PROFILE OR SHIPPING COURIER SPEED..."
-                    className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all resize-none"
-                  />
-                </div>
+                  {/* Product Select Dropdown (shown only for product reviews) */}
+                  {reviewType === "product" && purchasedProducts.length > 0 && (
+                    <div className="flex flex-col space-y-1.5">
+                      <label htmlFor="reviewerProduct" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                        Select Product to Review
+                      </label>
+                      <select
+                        id="reviewerProduct"
+                        value={selectedProductId}
+                        onChange={(e) => setSelectedProductId(e.target.value)}
+                        className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all cursor-pointer h-9"
+                      >
+                        {purchasedProducts.map((product) => (
+                          <option key={product.id} value={product.id}>
+                            {product.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
-                {/* Submit CTA */}
-                <button
-                  type="submit"
-                  className="w-full mt-2 py-3 bg-[#8aff00] hover:bg-[#a3ff33] text-black font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer"
-                >
-                  Publish Feedback
-                </button>
-              </form>
+                  {/* Name & Location fields (editable overrides) */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex flex-col space-y-1.5">
+                      <label htmlFor="reviewerName" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                        Display Name
+                      </label>
+                      <input
+                        type="text"
+                        id="reviewerName"
+                        name="name"
+                        required
+                        value={newReview.name}
+                        onChange={handleInputChange}
+                        className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                      />
+                    </div>
+
+                    <div className="flex flex-col space-y-1.5">
+                      <label htmlFor="reviewerLocation" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                        Display Location
+                      </label>
+                      <input
+                        type="text"
+                        id="reviewerLocation"
+                        name="location"
+                        required
+                        value={newReview.location}
+                        onChange={handleInputChange}
+                        className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Star Rating Select */}
+                  <div className="space-y-1.5">
+                    <span className="block text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      Select Rating
+                    </span>
+                    <div className="flex items-center space-x-1.5">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => handleRatingSelect(star)}
+                          className="p-1 active:scale-95 transition-all cursor-pointer"
+                        >
+                          <Star
+                            className={`h-6 w-6 ${
+                              star <= newReview.rating
+                                ? "fill-[#8aff00] text-[#8aff00] drop-shadow-[0_0_6px_rgba(138,255,0,0.4)]"
+                                : "text-zinc-700 hover:text-zinc-600"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Feedback text area */}
+                  <div className="flex flex-col space-y-1.5">
+                    <label htmlFor="reviewerText" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      Review Details
+                    </label>
+                    <textarea
+                      id="reviewerText"
+                      name="text"
+                      required
+                      rows={4}
+                      value={newReview.text}
+                      onChange={handleInputChange}
+                      placeholder="SHARE YOUR DETAILED FEEDBACK REGARDING FABRIC WEIGHT, PRINT RESOLUTION, FIT PROFILE OR SHIPPING COURIER SPEED..."
+                      className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all resize-none"
+                    />
+                  </div>
+
+                  {/* Submit CTA */}
+                  <button
+                    type="submit"
+                    className="w-full mt-2 py-3 bg-[#8aff00] hover:bg-[#a3ff33] text-black font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer"
+                  >
+                    Publish Feedback
+                  </button>
+                </form>
+              )}
             </div>
           </div>
         )}

@@ -60,6 +60,16 @@ func (h *Handler) ListCategories(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+func (h *Handler) ListPublicCategories(c *gin.Context) {
+	resp, err := h.svc.ListPublicCategories(c.Request.Context())
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 func (h *Handler) UpdateCategory(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {

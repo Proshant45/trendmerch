@@ -31,8 +31,15 @@ func (s *Server) RegisterRoutes() http.Handler {
 	v1 := r.Group("/v1")
 
 	// Public Catalog
+	v1.GET("/categories", s.catalogHandler.ListPublicCategories)
 	v1.GET("/products", s.catalogHandler.ListPublicProducts)
 	v1.GET("/products/:slug", s.catalogHandler.GetPublicProductBySlug)
+
+	// Public Reviews
+	v1.GET("/service-reviews", s.reviewsHandler.ListPublicServiceReviews)
+	v1.GET("/product-reviews/:id", s.reviewsHandler.ListProductReviews)
+	v1.POST("/service-reviews", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.reviewsHandler.CreateServiceReview)
+	v1.POST("/product-reviews/:id", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.reviewsHandler.CreateProductReview)
 
 	// --- Auth (no JWT required) ---
 
@@ -117,6 +124,12 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.PUT("/orders/:id", s.ordersHandler.UpdateOrder)
 	adminRoutes.PUT("/orders/:id/status", s.ordersHandler.UpdateOrderStatus)
 	adminRoutes.PUT("/orders/:id/payment-status", s.ordersHandler.UpdateOrderPaymentStatus)
+
+	// Customer Reviews Moderation
+	adminRoutes.GET("/product-reviews", s.reviewsHandler.ListAdminProductReviews)
+	adminRoutes.GET("/service-reviews", s.reviewsHandler.ListAdminServiceReviews)
+	adminRoutes.PUT("/product-reviews/:id/status", s.reviewsHandler.UpdateProductReviewStatus)
+	adminRoutes.PUT("/service-reviews/:id/status", s.reviewsHandler.UpdateServiceReviewStatus)
 
 	return r
 }

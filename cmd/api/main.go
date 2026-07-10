@@ -18,6 +18,7 @@ import (
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/drops"
 	"trendmerch-api/internal/orders"
+	"trendmerch-api/internal/reviews"
 	"trendmerch-api/internal/server"
 	"trendmerch-api/internal/storage"
 )
@@ -115,7 +116,14 @@ func main() {
 	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader, ordersCustomerReader, orders.NewPostgresTransactionRunner(db.DB()))
 	ordersHandler := orders.NewHandler(ordersSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, jwtManager, authSvc)
+	// Reviews module
+	reviewsVerifier := reviews.NewDbOrderVerifier(db.DB())
+	reviewsProfileReader := reviews.NewCustomerServiceProfileReader(customerSvc)
+	reviewsRepo := reviews.NewRepository(db.DB())
+	reviewsSvc := reviews.NewService(reviewsRepo, reviewsVerifier, reviewsProfileReader)
+	reviewsHandler := reviews.NewHandler(reviewsSvc)
+
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, reviewsHandler, jwtManager, authSvc)
 	if err != nil {
 		slog.Error("configure server", "error", err)
 		os.Exit(1)

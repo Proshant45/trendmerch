@@ -14,6 +14,7 @@ type Service interface {
 	CreateCategory(ctx context.Context, req CreateCategoryRequest) (*CategoryResponse, error)
 	GetCategory(ctx context.Context, id string) (*CategoryResponse, error)
 	ListCategories(ctx context.Context) ([]CategoryResponse, error)
+	ListPublicCategories(ctx context.Context) ([]CategoryResponse, error)
 	UpdateCategory(ctx context.Context, id string, req UpdateCategoryRequest) (*CategoryResponse, error)
 	DeleteCategory(ctx context.Context, id string) error
 
@@ -90,6 +91,19 @@ func (s *service) GetCategory(ctx context.Context, id string) (*CategoryResponse
 
 func (s *service) ListCategories(ctx context.Context) ([]CategoryResponse, error) {
 	categories, err := s.repo.ListCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	resps := make([]CategoryResponse, len(categories))
+	for i := range categories {
+		resps[i] = ToCategoryResponse(&categories[i])
+	}
+	return resps, nil
+}
+
+func (s *service) ListPublicCategories(ctx context.Context) ([]CategoryResponse, error) {
+	categories, err := s.repo.ListPublicCategories(ctx)
 	if err != nil {
 		return nil, err
 	}

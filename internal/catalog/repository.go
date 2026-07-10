@@ -18,6 +18,7 @@ type Repository interface {
 	FindCategoryByID(ctx context.Context, id string) (*Category, error)
 	FindCategoryBySlug(ctx context.Context, slug string) (*Category, error)
 	ListCategories(ctx context.Context) ([]Category, error)
+	ListPublicCategories(ctx context.Context) ([]Category, error)
 	UpdateCategory(ctx context.Context, cat *Category) error
 	DeleteCategory(ctx context.Context, id string) error
 	HasProducts(ctx context.Context, categoryID string) (bool, error)
@@ -104,6 +105,14 @@ func (r *SQLRepository) FindCategoryBySlug(ctx context.Context, slug string) (*C
 func (r *SQLRepository) ListCategories(ctx context.Context) ([]Category, error) {
 	var categories []Category
 	if err := r.db.WithContext(ctx).Where("deleted_at IS NULL").Order("sort_order asc, name asc").Find(&categories).Error; err != nil {
+		return nil, err
+	}
+	return categories, nil
+}
+
+func (r *SQLRepository) ListPublicCategories(ctx context.Context) ([]Category, error) {
+	var categories []Category
+	if err := r.db.WithContext(ctx).Where("status = ? AND deleted_at IS NULL", CategoryStatusActive).Order("sort_order asc, name asc").Find(&categories).Error; err != nil {
 		return nil, err
 	}
 	return categories, nil

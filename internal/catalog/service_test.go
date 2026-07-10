@@ -72,6 +72,17 @@ func (r *fakeRepository) ListCategories(ctx context.Context) ([]Category, error)
 	return cats, nil
 }
 
+func (r *fakeRepository) ListPublicCategories(ctx context.Context) ([]Category, error) {
+	var cats []Category
+	for _, c := range r.categories {
+		if c.DeletedAt != nil || c.Status != CategoryStatusActive {
+			continue
+		}
+		cats = append(cats, *c)
+	}
+	return cats, nil
+}
+
 func (r *fakeRepository) UpdateCategory(ctx context.Context, cat *Category) error {
 	for _, c := range r.categories {
 		if c.ID != cat.ID && c.Slug == cat.Slug {

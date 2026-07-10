@@ -4,7 +4,8 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Space_Grotesk } from "next/font/google";
-import { ArrowLeft, ShoppingCart, Plus, Minus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ShoppingCart, Plus, Minus, X } from "lucide-react";
 
 import { CartProvider, useCart } from "@/components/storefront/cart-context";
 import Navbar from "@/components/storefront/navbar";
@@ -23,10 +24,25 @@ interface DetailsProps {
 }
 
 function ProductDetails({ id }: { id: string }) {
-  const { addToCart } = useCart();
+  const router = useRouter();
+  const { addToCart, setIsCartOpen } = useCart();
   const [selectedSize, setSelectedSize] = useState("L");
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState("spec"); // spec, delivery, care
+  const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
+
+  const [calcHeight, setCalcHeight] = useState("");
+  const [calcWeight, setCalcWeight] = useState("");
+
+  const calculatedSize = useMemo(() => {
+    const w = parseFloat(calcWeight);
+    const h = parseFloat(calcHeight);
+    if (isNaN(w) || isNaN(h) || w <= 0 || h <= 0) return null;
+    if (w < 62) return "M";
+    if (w >= 62 && w < 74) return "L";
+    if (w >= 74 && w < 86) return "XL";
+    return "XXL";
+  }, [calcWeight, calcHeight]);
 
   // Find product by id
   const product = useMemo(() => {
@@ -74,6 +90,20 @@ function ProductDetails({ id }: { id: string }) {
       image: product.image,
       type: product.type,
     }, quantity);
+  };
+
+  const handleExpressCheckout = (e: React.MouseEvent) => {
+    e.preventDefault();
+    addToCart({
+      id: product.id,
+      name: product.name,
+      price: product.price,
+      size: selectedSize,
+      image: product.image,
+      type: product.type,
+    }, quantity);
+    setIsCartOpen(false);
+    router.push("/checkout");
   };
 
   return (
@@ -149,11 +179,55 @@ function ProductDetails({ id }: { id: string }) {
             {product.description || "Premium Bangladesh-crafted streetwear. Features heavyweight fabrics built for structural drapes."}
           </p>
 
+          {/* Dynamic Urgency / Stock Status Indicator */}
+          <div className="py-4 px-4.5 rounded-xl border border-white/5 bg-zinc-900/10 text-xs">
+            {isPreorder ? (
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider">
+                  <span className="text-zinc-500">Campaign Status</span>
+                  <span className="text-[#8aff00] font-black">82% Slots Booked</span>
+                </div>
+                <div className="w-full h-1.5 bg-zinc-900 rounded-full overflow-hidden border border-white/5">
+                  <div className="h-full bg-[#8aff00] rounded-full animate-pulse shadow-[0_0_10px_rgba(138,255,0,0.5)]" style={{ width: "82%" }} />
+                </div>
+                <span className="text-[10px] text-zinc-400 leading-normal block">
+                  ● 41 out of 50 production preorder slots locked. Next batch starts immediately when campaign closes.
+                </span>
+              </div>
+            ) : product.badgeText === "Limited Stock" ? (
+              <div className="flex items-center space-x-2.5 text-amber-400">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                </span>
+                <span className="font-bold uppercase tracking-wider text-[10px]">
+                  ⚠️ Low Stock Alert: Only 3 items remaining in Size {selectedSize}!
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center space-x-2.5 text-emerald-400">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                <span className="font-bold uppercase tracking-wider text-[10px]">
+                  ✓ In Stock: Ready to dispatch from Dhaka warehouse in 24 hours.
+                </span>
+              </div>
+            )}
+          </div>
+
           {/* Size Selector */}
           <div className="space-y-2">
             <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider">
               <span className="text-zinc-400">Select Size</span>
-              <span className="text-[#8aff00] font-black">Size Guide</span>
+              <button
+                onClick={() => setIsSizeGuideOpen(true)}
+                type="button"
+                className="text-[#8aff00] font-black hover:underline transition-all"
+              >
+                Size Guide
+              </button>
             </div>
             <div className="flex space-x-2">
               {["M", "L", "XL", "XXL"].map((size) => (
@@ -196,17 +270,26 @@ function ProductDetails({ id }: { id: string }) {
             </div>
 
             {/* Action CTA Button */}
-            <button
-              onClick={handleAdd}
-              className={`flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] ${
-                isPreorder
-                  ? "bg-[#8aff00] text-black hover:bg-[#a3ff33]"
-                  : "bg-white text-black hover:bg-zinc-200"
-              }`}
-            >
-              <ShoppingCart className="h-4 w-4" />
-              <span>{isPreorder ? "Preorder Campaign Item" : "Add to Shopping Bag"}</span>
-            </button>
+            <div className="flex-1 flex gap-3">
+              <button
+                onClick={handleAdd}
+                className={`flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] ${
+                  isPreorder
+                    ? "bg-[#8aff00] text-black hover:bg-[#a3ff33]"
+                    : "bg-white text-black hover:bg-zinc-200"
+                }`}
+              >
+                <ShoppingCart className="h-4 w-4" />
+                <span>{isPreorder ? "Preorder" : "Add to Bag"}</span>
+              </button>
+              <button
+                onClick={handleExpressCheckout}
+                type="button"
+                className="flex-1 py-3 px-6 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2.5 active:scale-[0.98] transition-all h-[46px] border border-white/10 hover:border-white/20 text-white bg-zinc-900/30 cursor-pointer"
+              >
+                Instant Checkout
+              </button>
+            </div>
           </div>
 
           {/* Collapsible details list */}
@@ -262,6 +345,136 @@ function ProductDetails({ id }: { id: string }) {
             {relatedProducts.map((p) => (
               <ProductCard key={p.id} {...p} />
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Size Guide Modal */}
+      {isSizeGuideOpen && (
+        <div className="fixed inset-0 z-50 bg-[#09090b]/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-zinc-950 border border-white/10 rounded-2xl p-6 relative shadow-2xl">
+            {/* Close Button */}
+            <button
+              onClick={() => setIsSizeGuideOpen(false)}
+              className="absolute right-6 top-6 text-zinc-400 hover:text-[#8aff00] active:scale-95 transition-all p-1"
+              aria-label="Close size guide"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            {/* Title */}
+            <div className="mb-6">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-1">
+                {"// Sizing Metrics"}
+              </span>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-white">
+                Streetwear Sizing Guide
+              </h2>
+              <p className="text-zinc-500 text-xs font-semibold uppercase mt-1">
+                Oversized Boxy Fit Specifications
+              </p>
+            </div>
+
+            {/* Sizing Table */}
+            <div className="overflow-x-auto border border-white/5 rounded-xl bg-zinc-900/10 mb-6">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 bg-zinc-900/30 text-zinc-400 font-bold uppercase tracking-wider">
+                    <th className="p-3">Size</th>
+                    <th className="p-3">Half Chest (in)</th>
+                    <th className="p-3">Length (in)</th>
+                    <th className="p-3">Sleeve Length (in)</th>
+                  </tr>
+                </thead>
+                <tbody className="font-mono text-zinc-300 font-bold">
+                  <tr className="border-b border-white/5 hover:bg-white/5">
+                    <td className="p-3 font-sans text-white font-black">M</td>
+                    <td className="p-3">21&quot;</td>
+                    <td className="p-3">27.5&quot;</td>
+                    <td className="p-3">8.5&quot;</td>
+                  </tr>
+                  <tr className="border-b border-white/5 hover:bg-white/5">
+                    <td className="p-3 font-sans text-white font-black">L</td>
+                    <td className="p-3">22&quot;</td>
+                    <td className="p-3">28.5&quot;</td>
+                    <td className="p-3">9.0&quot;</td>
+                  </tr>
+                  <tr className="border-b border-white/5 hover:bg-white/5">
+                    <td className="p-3 font-sans text-white font-black">XL</td>
+                    <td className="p-3">23&quot;</td>
+                    <td className="p-3">29.5&quot;</td>
+                    <td className="p-3">9.5&quot;</td>
+                  </tr>
+                  <tr className="hover:bg-white/5">
+                    <td className="p-3 font-sans text-white font-black">XXL</td>
+                    <td className="p-3">24&quot;</td>
+                    <td className="p-3">30.5&quot;</td>
+                    <td className="p-3">10.0&quot;</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Recommendations */}
+            <div className="p-4 rounded-xl bg-zinc-900/40 border border-white/5 space-y-2 mb-6">
+              <span className="text-[10px] font-black text-[#8aff00] uppercase tracking-wider block">
+                ● Fit Recommendation
+              </span>
+              <p className="text-[11px] text-zinc-400 leading-relaxed font-medium">
+                Our tees are designed with a **Streetwear Oversized Boxy Fit** (dropped shoulders, wider sleeves, and a shorter body drape). Sizing is standard. Order your normal size for the intended streetwear look, or size down one size for a regular classic fit.
+              </p>
+            </div>
+
+            {/* Interactive Size Calculator */}
+            <div className="p-4 rounded-xl border border-white/10 bg-zinc-900/20 space-y-3.5 mb-6">
+              <span className="text-[10px] font-black text-[#8aff00] uppercase tracking-wider block">
+                ● Fit Finder Calculator
+              </span>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col space-y-1">
+                  <label htmlFor="userHeight" className="text-[9px] font-bold text-zinc-500 uppercase tracking-wide">
+                    Height (cm)
+                  </label>
+                  <input
+                    type="number"
+                    id="userHeight"
+                    placeholder="E.G. 175"
+                    value={calcHeight}
+                    onChange={(e) => setCalcHeight(e.target.value)}
+                    className="rounded bg-zinc-950 border border-white/5 px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-[#8aff00] transition-all"
+                  />
+                </div>
+                <div className="flex flex-col space-y-1">
+                  <label htmlFor="userWeight" className="text-[9px] font-bold text-zinc-500 uppercase tracking-wide">
+                    Weight (kg)
+                  </label>
+                  <input
+                    type="number"
+                    id="userWeight"
+                    placeholder="E.G. 70"
+                    value={calcWeight}
+                    onChange={(e) => setCalcWeight(e.target.value)}
+                    className="rounded bg-zinc-950 border border-white/5 px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-[#8aff00] transition-all"
+                  />
+                </div>
+              </div>
+              {calculatedSize && (
+                <div className="pt-2 flex items-center justify-between border-t border-white/5">
+                  <span className="text-[10px] text-zinc-400 font-bold uppercase">Recommended Size:</span>
+                  <span className="font-mono text-xs font-black text-[#8aff00] bg-[#8aff00]/10 border border-[#8aff00]/20 px-2 py-0.5 rounded animate-pulse">
+                    SIZE {calculatedSize}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Close Action */}
+            <button
+              onClick={() => setIsSizeGuideOpen(false)}
+              className="w-full py-3 bg-white hover:bg-zinc-200 text-black font-black text-xs uppercase tracking-widest rounded transition-all cursor-pointer"
+            >
+              Close Guide
+            </button>
           </div>
         </div>
       )}

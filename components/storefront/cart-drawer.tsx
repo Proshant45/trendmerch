@@ -5,6 +5,7 @@ import Image from "next/image";
 import { X, Plus, Minus, Trash2, ShoppingBag, AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCart } from "./cart-context";
+import { readyStock } from "@/lib/mock-data";
 
 export default function CartDrawer() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export default function CartDrawer() {
     setIsCartOpen,
     updateQuantity,
     removeFromCart,
+    addToCart,
     cartTotal,
   } = useCart();
 
@@ -56,17 +58,63 @@ export default function CartDrawer() {
           {/* Cart Items List */}
           <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 scrollbar-thin scrollbar-thumb-zinc-800 scrollbar-track-transparent">
             {cart.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-12">
-                <ShoppingBag className="h-16 w-16 text-zinc-700 stroke-[1] mb-4" />
-                <p className="font-mono text-sm font-bold text-zinc-400">
-                  Your bag is empty.
-                </p>
-                <button
-                  onClick={() => setIsCartOpen(false)}
-                  className="mt-4 text-xs font-black text-[#8aff00] uppercase tracking-widest hover:underline"
-                >
-                  Start Shopping
-                </button>
+              <div className="h-full flex flex-col justify-between py-6">
+                <div className="flex flex-col items-center justify-center text-center py-12">
+                  <ShoppingBag className="h-16 w-16 text-zinc-700 stroke-[1] mb-4" />
+                  <p className="font-mono text-sm font-bold text-zinc-400">
+                    Your bag is empty.
+                  </p>
+                  <button
+                    onClick={() => setIsCartOpen(false)}
+                    className="mt-4 text-xs font-black text-[#8aff00] uppercase tracking-widest hover:underline cursor-pointer"
+                  >
+                    Start Shopping
+                  </button>
+                </div>
+
+                {/* Trending Picks suggestions block */}
+                <div className="border-t border-white/5 pt-6 mt-auto">
+                  <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest block mb-4">
+                    {"// Trending Picks"}
+                  </span>
+                  <div className="space-y-3">
+                    {readyStock.slice(0, 2).map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between p-3 rounded-xl border border-white/5 bg-zinc-900/10 hover:border-[#8aff00]/25 transition-all"
+                      >
+                        <div className="flex items-center space-x-3">
+                          <div className="relative h-12 w-9 bg-zinc-950 rounded overflow-hidden flex-shrink-0">
+                            <Image src={item.image} alt={item.name} fill className="object-cover" />
+                          </div>
+                          <div className="min-w-0">
+                            <span className="block text-[11px] font-bold text-white uppercase tracking-wide truncate max-w-[140px]">
+                              {item.name}
+                            </span>
+                            <span className="text-[10px] font-mono text-[#8aff00] block mt-0.5">
+                              {item.price.toLocaleString()} BDT
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            addToCart({
+                              id: item.id,
+                              name: item.name,
+                              price: item.price,
+                              size: "L",
+                              image: item.image,
+                              type: item.type,
+                            });
+                          }}
+                          className="px-3 py-1.5 bg-white hover:bg-zinc-200 text-black text-[9px] font-black uppercase tracking-wider rounded transition-all cursor-pointer active:scale-95"
+                        >
+                          Copped
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : (
               cart.map((item) => (

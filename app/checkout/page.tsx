@@ -27,6 +27,13 @@ function CheckoutForm() {
   const [token, setToken] = useState<string | null>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    type: "percent" | "flat" | "freeship";
+    value: number;
+  } | null>(null);
+
   const [shippingInfo, setShippingInfo] = useState({
     name: "",
     email: "",
@@ -93,7 +100,57 @@ function CheckoutForm() {
     return shippingInfo.zone === "inside_dhaka" ? 80 : 150;
   }, [shippingInfo.zone, cart.length]);
 
-  const grandTotal = cartTotal + shippingFee;
+  const discountAmount = useMemo(() => {
+    if (!appliedCoupon) return 0;
+    if (appliedCoupon.type === "percent") {
+      return (cartTotal * appliedCoupon.value) / 100;
+    }
+    if (appliedCoupon.type === "flat") {
+      return appliedCoupon.value;
+    }
+    if (appliedCoupon.type === "freeship") {
+      return shippingFee;
+    }
+    return 0;
+  }, [appliedCoupon, cartTotal, shippingFee]);
+
+  const grandTotal = useMemo(() => {
+    return Math.max(0, cartTotal + shippingFee - discountAmount);
+  }, [cartTotal, shippingFee, discountAmount]);
+
+  const handleApplyCoupon = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+
+    if (code === "TREND20") {
+      setAppliedCoupon({ code, type: "percent", value: 20 });
+      toast.success("Coupon Applied!", {
+        description: "20% discount applied to your subtotal.",
+      });
+    } else if (code === "WELCOME100") {
+      setAppliedCoupon({ code, type: "flat", value: 100 });
+      toast.success("Coupon Applied!", {
+        description: "100 BDT flat discount applied.",
+      });
+    } else if (code === "FREESHIP") {
+      setAppliedCoupon({ code, type: "freeship", value: 0 });
+      toast.success("Coupon Applied!", {
+        description: "Shipping fee waived.",
+      });
+    } else {
+      toast.error("Invalid Coupon Code", {
+        description: "Please check the spelling or validity of the promo code.",
+      });
+    }
+    setCouponInput("");
+  };
+
+  const handleRemoveCoupon = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setAppliedCoupon(null);
+    toast.info("Coupon Removed");
+  };
 
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -163,7 +220,7 @@ function CheckoutForm() {
       delivery_address: shippingInfo.address,
       district: shippingInfo.district,
       delivery_zone: shippingInfo.zone,
-      notes_customer: shippingInfo.name + " (" + shippingInfo.email + ") - " + shippingInfo.phone + " | Notes: " + (paymentMethod === "bkash" ? "Paid via bKash. Sender: " + paymentInfo.senderNumber + ", TxID: " + paymentInfo.txId : "Cash on Delivery"),
+      notes_customer: shippingInfo.name + " (" + shippingInfo.email + ") - " + shippingInfo.phone + " | Notes: " + (paymentMethod === "bkash" ? "Paid via bKash. Sender: " + paymentInfo.senderNumber + ", TxID: " + paymentInfo.txId : "Cash on Delivery") + (appliedCoupon ? ` | Coupon: ${appliedCoupon.code} (-${discountAmount} BDT)` : ""),
       items: cart.map((item) => ({
         variant_id: item.id, // the cart stores variant ID/product ID as `id`
         quantity: item.quantity,
@@ -190,8 +247,9 @@ function CheckoutForm() {
           items: cart,
           summary: {
             subtotal: cartTotal,
-            shipping: res.delivery_charge,
-            total: res.total,
+            shipping: res.delivery_charge || shippingFee,
+            discount: discountAmount,
+            total: grandTotal,
           },
           createdAt: new Date().toISOString(),
         };
@@ -406,12 +464,14 @@ function CheckoutForm() {
 
             {/* Preorder alert locking COD */}
             {hasPreorders && (
-              <div className="flex items-start space-x-3 p-4 rounded-xl border border-red-500/20 bg-red-500/5 text-red-400">
-                <ShieldAlert className="h-5 w-5 flex-shrink-0 mt-0.5" />
+              <div className="flex items-start space-x-3.5 p-5 rounded-xl border border-amber-500/30 bg-amber-500/5 text-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.05)] transition-all">
+                <ShieldAlert className="h-5.5 w-5.5 flex-shrink-0 mt-0.5 text-amber-500" />
                 <div className="text-xs space-y-1 font-medium leading-relaxed">
-                  <span className="block font-black uppercase">Cash on Delivery Disabled</span>
-                  <p>
-                    Your shopping bag contains **Preorder Campaign** items. Sourcing and custom manufacturing require manual payment confirmation before slots lock in. COD is strictly reserved for Ready Stock items.
+                  <span className="block font-black uppercase tracking-wider text-amber-300">
+                    ⚠️ Cash on Delivery Disabled
+                  </span>
+                  <p className="text-zinc-300">
+                    Your shopping bag contains <strong className="text-white">Preorder Campaign</strong> items. Because these garments are custom manufactured to order, we require manual payment confirmation (via bKash or Nagad) to secure your production slot. COD is strictly reserved for Ready Stock items.
                   </p>
                 </div>
               </div>
@@ -554,12 +614,60 @@ function CheckoutForm() {
               ))}
             </div>
 
+            {/* Coupon Promo Section */}
+            <div className="border-b border-white/5 pb-4">
+              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block mb-2">
+                Promo Code
+              </span>
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between bg-[#8aff00]/10 border border-[#8aff00]/20 rounded-lg p-2.5">
+                  <div className="text-xs">
+                     <span className="font-mono font-black text-white">{appliedCoupon.code}</span>
+                     <span className="text-[10px] text-[#8aff00] block">
+                       {appliedCoupon.type === "percent" && "20% Off Subtotal"}
+                       {appliedCoupon.type === "flat" && "100 BDT Off"}
+                       {appliedCoupon.type === "freeship" && "Free Shipping"}
+                     </span>
+                  </div>
+                  <button
+                    onClick={handleRemoveCoupon}
+                    className="text-xs text-red-400 hover:text-red-300 font-bold uppercase tracking-wider transition-all cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="flex space-x-2">
+                  <input
+                    type="text"
+                    placeholder="E.G. TREND20"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value)}
+                    className="flex-1 rounded bg-zinc-900 border border-white/10 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white placeholder-zinc-600 focus:outline-none focus:border-[#8aff00] transition-all"
+                  />
+                  <button
+                    onClick={handleApplyCoupon}
+                    type="button"
+                    className="bg-white hover:bg-zinc-200 text-black px-3.5 py-2 rounded text-xs font-black uppercase tracking-widest transition-colors cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </div>
+              )}
+            </div>
+
             {/* Calculations block */}
             <div className="space-y-2 border-b border-white/5 pb-4 text-xs font-bold">
               <div className="flex justify-between">
                 <span className="text-zinc-500 uppercase">Subtotal</span>
                 <span className="font-mono text-white">{cartTotal.toLocaleString()} BDT</span>
               </div>
+              {discountAmount > 0 && (
+                <div className="flex justify-between text-[#8aff00]">
+                  <span className="uppercase">Discount ({appliedCoupon?.code})</span>
+                  <span className="font-mono">-{discountAmount.toLocaleString()} BDT</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-zinc-500 uppercase">Shipping Fee</span>
                 <span className="font-mono text-white">

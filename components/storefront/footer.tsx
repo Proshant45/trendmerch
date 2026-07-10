@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { MapPin } from "lucide-react";
 
 export default function Footer() {
   return (
@@ -10,12 +11,49 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 pb-8 border-b border-white/5">
           {/* Branding column */}
           <div className="md:col-span-5 flex flex-col space-y-4">
-            <span className="font-mono text-lg font-black tracking-widest text-white">
-              TREND<span className="text-[#8aff00]">{"//"}</span>MERCH
-            </span>
+            <Link href="/" className="w-fit block" aria-label="TrendMerch">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="455 80 920 280"
+                className="h-14 w-auto"
+                fill="none"
+              >
+                {/* Wordmark */}
+                <text
+                  x="915"
+                  y="240"
+                  textAnchor="middle"
+                  fontFamily="var(--font-sans), Arial, sans-serif"
+                  fontSize="150"
+                  fontWeight="900"
+                  letterSpacing="-6"
+                >
+                  <tspan fill="#FFFFFF">Trend</tspan>
+                  <tspan fill="#8aff00">Merch</tspan>
+                </text>
+
+                {/* Descriptor */}
+                <text
+                  x="915"
+                  y="330"
+                  textAnchor="middle"
+                  fill="#D4D4D8"
+                  fontFamily="var(--font-sans), Arial, sans-serif"
+                  fontSize="48"
+                  fontWeight="800"
+                  letterSpacing="6"
+                >
+                  {"WEAR WHAT'S TRENDING"}
+                </text>
+              </svg>
+            </Link>
             <p className="text-xs text-zinc-500 max-w-xs leading-relaxed font-medium">
               Bangladesh-focused social-commerce streetwear label. Re-imagining cultural symbols through heavy cotton aesthetics.
             </p>
+            <div className="flex items-center space-x-2 text-zinc-400 text-xs font-semibold">
+              <MapPin className="h-3.5 w-3.5 text-[#8aff00] shrink-0" />
+              <span>House 42, Road 11, Banani, Dhaka, Bangladesh</span>
+            </div>
             <div className="flex space-x-3 pt-2">
               <Link
                 href="https://instagram.com"

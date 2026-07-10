@@ -12,6 +12,7 @@ import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
 import CountdownTimer from "@/components/storefront/countdown-timer";
 import ProductCard from "@/components/storefront/product-card";
+import CustomerReviews from "@/components/storefront/customer-reviews";
 
 import { preorders, readyStock } from "@/lib/mock-data";
 
@@ -203,6 +204,9 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        {/* Customer Reviews Section */}
+        <CustomerReviews />
 
         {/* Section 3: Brand Core Features */}
         <section className="py-16 bg-black/40">

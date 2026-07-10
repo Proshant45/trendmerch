@@ -1,0 +1,400 @@
+"use client";
+
+import React, { useState } from "react";
+import { Star, CheckCircle, MessageSquare, X } from "lucide-react";
+import { toast } from "sonner";
+import { preorders, readyStock } from "@/lib/mock-data";
+
+interface Review {
+  id: string;
+  name: string;
+  location: string;
+  rating: number;
+  date: string;
+  product: string;
+  text: string;
+  verified: boolean;
+}
+
+const mockReviews: Review[] = [
+  {
+    id: "rev-1",
+    name: "Fahim Rahman",
+    location: "Dhaka",
+    rating: 5,
+    date: "2 days ago",
+    product: "Dhaka Cyberpunk Tee // Drop 01",
+    text: "Yo, the 240 GSM heavy fabric feels premium af! The print is sharp and the neon green is super bright under UV light. Will definitely buy the next drop.",
+    verified: true,
+  },
+  {
+    id: "rev-2",
+    name: "Sadia Islam",
+    location: "Chittagong",
+    rating: 5,
+    date: "1 week ago",
+    product: "Dhaka Cyberpunk Tee // Drop 01",
+    text: "Fast courier delivery to CTG. Got my preorder exactly in 12 days. The fit is the perfect oversized silhouette I've been looking for in BD.",
+    verified: true,
+  },
+  {
+    id: "rev-3",
+    name: "Tahmid Zaman",
+    location: "Sylhet",
+    rating: 5,
+    date: "3 days ago",
+    product: "Retro Rickshaw Oversized Tee",
+    text: "Ready stock collection dispatch is insanely fast. Ordered on Tuesday evening, received it by Thursday noon. Best packaging ever!",
+    verified: true,
+  },
+  {
+    id: "rev-4",
+    name: "Afrin Ahmed",
+    location: "Dhaka",
+    rating: 4,
+    date: "2 weeks ago",
+    product: "Dhaka Cyberpunk Tee // Drop 01",
+    text: "Print quality is top-notch, doesn't fade or crack after washing. Dropped one star only because the delivery guy got late, but the shirt itself is a 10/10.",
+    verified: true,
+  },
+  {
+    id: "rev-5",
+    name: "Ishraq Al-Hadi",
+    location: "Rajshahi",
+    rating: 5,
+    date: "1 month ago",
+    product: "Dhaka Cyberpunk Tee // Drop 01",
+    text: "Honestly, the design details are insane. Love the Bangladesh-inspired cyberpunk theme. The neck ribbing is nice and tight, won't stretch out easily.",
+    verified: true,
+  },
+  {
+    id: "rev-6",
+    name: "Nafees Mahmud",
+    location: "Dhaka",
+    rating: 5,
+    date: "3 weeks ago",
+    product: "Retro Rickshaw Oversized Tee",
+    text: "Really glad to support a homegrown brand that matches international streetwear quality. Highly recommended for heavy cotton lovers.",
+    verified: true,
+  },
+];
+
+export default function CustomerReviews() {
+  const [filter, setFilter] = useState<"all" | "5star" | "verified">("all");
+  const [reviews, setReviews] = useState<Review[]>(mockReviews);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+  const [newReview, setNewReview] = useState({
+    name: "",
+    location: "Dhaka",
+    rating: 5,
+    product: preorders[0]?.name || readyStock[0]?.name || "Dhaka Cyberpunk Tee",
+    text: "",
+  });
+
+  const filteredReviews = reviews.filter((review) => {
+    if (filter === "5star") return review.rating === 5;
+    if (filter === "verified") return review.verified;
+    return true;
+  });
+
+  const handleRatingSelect = (ratingValue: number) => {
+    setNewReview((prev) => ({ ...prev, rating: ratingValue }));
+  };
+
+  const handleInputChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => {
+    const { name, value } = e.target;
+    setNewReview((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmitReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newReview.name || !newReview.text) {
+      toast.error("Missing Info", {
+        description: "Please fill in your name and feedback message.",
+      });
+      return;
+    }
+
+    const reviewToAdd: Review = {
+      id: `rev-${Date.now()}`,
+      name: newReview.name,
+      location: newReview.location,
+      rating: newReview.rating,
+      date: "Just now",
+      product: newReview.product,
+      text: newReview.text,
+      verified: true,
+    };
+
+    setReviews((prev) => [reviewToAdd, ...prev]);
+    toast.success("Review Submitted", {
+      description: "Thank you! Your verified customer feedback is live.",
+    });
+
+    // Reset and close
+    setNewReview({
+      name: "",
+      location: "Dhaka",
+      rating: 5,
+      product: preorders[0]?.name || readyStock[0]?.name || "Dhaka Cyberpunk Tee",
+      text: "",
+    });
+    setIsReviewModalOpen(false);
+  };
+
+  return (
+    <section id="reviews" className="py-16 md:py-24 border-b border-white/5 scroll-mt-16 bg-zinc-950/40">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
+          {/* Section Header */}
+          <div className="space-y-2">
+            <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block">
+              {"// Community Feedback"}
+            </span>
+            <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase tracking-tight text-white">
+              Heard on the Streets
+            </h2>
+            <p className="text-zinc-400 text-xs sm:text-sm max-w-lg">
+              Real feedback from trendsetters across Bangladesh who copped our premium cyberpunk garments.
+            </p>
+          </div>
+
+          {/* Interactive Filters */}
+          <div className="mt-6 md:mt-0 flex flex-wrap gap-2">
+            <button
+              onClick={() => setFilter("all")}
+              className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
+                filter === "all"
+                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black shadow-[0_0_15px_rgba(138,255,0,0.2)]"
+                  : "bg-zinc-900/40 text-zinc-400 border-white/5 hover:border-white/10 hover:text-white"
+              }`}
+            >
+              All ({reviews.length})
+            </button>
+            <button
+              onClick={() => setFilter("5star")}
+              className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
+                filter === "5star"
+                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black shadow-[0_0_15px_rgba(138,255,0,0.2)]"
+                  : "bg-zinc-900/40 text-zinc-400 border-white/5 hover:border-white/10 hover:text-white"
+              }`}
+            >
+              5 Stars ({reviews.filter((r) => r.rating === 5).length})
+            </button>
+            <button
+              onClick={() => setFilter("verified")}
+              className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
+                filter === "verified"
+                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black shadow-[0_0_15px_rgba(138,255,0,0.2)]"
+                  : "bg-zinc-900/40 text-zinc-400 border-white/5 hover:border-white/10 hover:text-white"
+              }`}
+            >
+              Verified Buyers ({reviews.filter((r) => r.verified).length})
+            </button>
+
+            <button
+              onClick={() => setIsReviewModalOpen(true)}
+              type="button"
+              className="px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border border-white/10 text-white bg-zinc-900/40 hover:border-[#8aff00] hover:text-[#8aff00] transition-all duration-300 active:scale-95 ml-auto cursor-pointer"
+            >
+              Write Feedback
+            </button>
+          </div>
+        </div>
+
+        {/* Reviews Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredReviews.map((review) => (
+            <div
+              key={review.id}
+              className="group flex flex-col p-6 rounded-xl border border-white/5 bg-zinc-900/20 hover:border-[#8aff00]/30 hover:shadow-[0_0_20px_rgba(138,255,0,0.05)] transition-all duration-500 ease-out"
+            >
+              {/* Rating and Date */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center space-x-0.5">
+                  {[...Array(5)].map((_, i) => (
+                    <Star
+                      key={i}
+                      className={`h-4.5 w-4.5 ${
+                        i < review.rating
+                          ? "fill-[#8aff00] text-[#8aff00] drop-shadow-[0_0_6px_rgba(138,255,0,0.4)]"
+                          : "text-zinc-700"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                  {review.date}
+                </span>
+              </div>
+
+              {/* Review Text */}
+              <p className="text-zinc-300 text-xs sm:text-sm font-medium leading-relaxed mb-6 flex-grow italic">
+                &ldquo;{review.text}&rdquo;
+              </p>
+
+              {/* Reviewer and Product Info */}
+              <div className="border-t border-white/5 pt-4 mt-auto">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="flex items-center space-x-1.5">
+                      <span className="font-mono text-xs font-black text-white uppercase tracking-wide">
+                        {review.name}
+                      </span>
+                      {review.verified && (
+                        <CheckCircle className="h-3.5 w-3.5 text-[#8aff00]" />
+                      )}
+                    </div>
+                    <span className="text-[10px] font-bold text-[#8aff00] uppercase tracking-wider block mt-0.5">
+                      {review.location}, BD
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-3 inline-flex items-center space-x-1.5 bg-white/5 border border-white/5 rounded px-2.5 py-1 text-[10px] text-zinc-400 font-bold">
+                  <MessageSquare className="h-3 w-3 text-zinc-500" />
+                  <span>Purchased: {review.product}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Write a Review Modal */}
+        {isReviewModalOpen && (
+          <div className="fixed inset-0 z-50 bg-[#09090b]/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+            <div className="w-full max-w-md bg-zinc-950 border border-white/10 rounded-2xl p-6 relative shadow-2xl my-8">
+              {/* Close Button */}
+              <button
+                onClick={() => setIsReviewModalOpen(false)}
+                className="absolute right-6 top-6 text-zinc-400 hover:text-[#8aff00] active:scale-95 transition-all p-1"
+                aria-label="Close review editor"
+              >
+                <X className="h-5 w-5" />
+              </button>
+
+              {/* Title */}
+              <div className="mb-6">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#8aff00] block mb-1">
+                  {"// Voice of customer"}
+                </span>
+                <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-white">
+                  Share Your Experience
+                </h2>
+              </div>
+
+              {/* Form */}
+              <form onSubmit={handleSubmitReview} className="space-y-4">
+                {/* Star Rating Select */}
+                <div className="space-y-1.5">
+                  <span className="block text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                    Select Rating
+                  </span>
+                  <div className="flex items-center space-x-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => handleRatingSelect(star)}
+                        className="p-1 active:scale-95 transition-all"
+                      >
+                        <Star
+                          className={`h-6 w-6 ${
+                            star <= newReview.rating
+                              ? "fill-[#8aff00] text-[#8aff00] drop-shadow-[0_0_6px_rgba(138,255,0,0.4)]"
+                              : "text-zinc-700 hover:text-zinc-600"
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Name & Location fields */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex flex-col space-y-1.5">
+                    <label htmlFor="reviewerName" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      Your Name
+                    </label>
+                    <input
+                      type="text"
+                      id="reviewerName"
+                      name="name"
+                      required
+                      value={newReview.name}
+                      onChange={handleInputChange}
+                      placeholder="E.G. SHUVRO"
+                      className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                    />
+                  </div>
+
+                  <div className="flex flex-col space-y-1.5">
+                    <label htmlFor="reviewerLocation" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                      Location
+                    </label>
+                    <input
+                      type="text"
+                      id="reviewerLocation"
+                      name="location"
+                      required
+                      value={newReview.location}
+                      onChange={handleInputChange}
+                      placeholder="E.G. DHAKA"
+                      className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all"
+                    />
+                  </div>
+                </div>
+
+                {/* Product Select Dropdown */}
+                <div className="flex flex-col space-y-1.5">
+                  <label htmlFor="reviewerProduct" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                    Product Purchased
+                  </label>
+                  <select
+                    id="reviewerProduct"
+                    name="product"
+                    value={newReview.product}
+                    onChange={handleInputChange}
+                    className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all cursor-pointer h-9"
+                  >
+                    {[...preorders, ...readyStock].map((product) => (
+                      <option key={product.id} value={product.name}>
+                        {product.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Feedback text area */}
+                <div className="flex flex-col space-y-1.5">
+                  <label htmlFor="reviewerText" className="text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                    Review Details
+                  </label>
+                  <textarea
+                    id="reviewerText"
+                    name="text"
+                    required
+                    rows={4}
+                    value={newReview.text}
+                    onChange={handleInputChange}
+                    placeholder="SHARE YOUR DETAILED FEEDBACK REGARDING FABRIC WEIGHT, PRINT RESOLUTION, FIT PROFILE OR SHIPPING COURIER SPEED..."
+                    className="rounded bg-zinc-900 border border-white/10 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-[#8aff00] focus:ring-1 focus:ring-[#8aff00] transition-all resize-none"
+                  />
+                </div>
+
+                {/* Submit CTA */}
+                <button
+                  type="submit"
+                  className="w-full mt-2 py-3 bg-[#8aff00] hover:bg-[#a3ff33] text-black font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer"
+                >
+                  Publish Feedback
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

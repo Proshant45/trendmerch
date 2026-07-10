@@ -45,6 +45,7 @@ interface OrderData {
   summary: {
     subtotal: number;
     shipping: number;
+    discount?: number;
     total: number;
   };
   createdAt: string;
@@ -182,6 +183,12 @@ function SuccessContent() {
               <span className="text-zinc-500 uppercase">Subtotal</span>
               <span className="font-mono text-white">{order.summary.subtotal.toLocaleString()} BDT</span>
             </div>
+            {order.summary.discount && order.summary.discount > 0 ? (
+              <div className="flex justify-between text-[#8aff00]">
+                <span className="uppercase">Discount</span>
+                <span className="font-mono">-{order.summary.discount.toLocaleString()} BDT</span>
+              </div>
+            ) : null}
             <div className="flex justify-between">
               <span className="text-zinc-500 uppercase">Shipping Charge</span>
               <span className="font-mono text-white">{order.summary.shipping} BDT</span>

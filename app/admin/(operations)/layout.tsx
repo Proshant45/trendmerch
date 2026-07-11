@@ -120,12 +120,16 @@ export default async function AdminOperationsLayout({
   modal: React.ReactNode
 }) {
   const user = await requireAdminUser()
+  const visibleNavSections = navSections.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => user.role === "admin" || item.href !== "/admin/inventory"),
+  }))
 
   return (
     <div className={`${inter.variable} font-sans`}>
       <AdminAppShell
         logoutAction={logoutAdminAction}
-        navSections={navSections}
+        navSections={visibleNavSections}
         user={user}
       >
         {children}

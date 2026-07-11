@@ -18,6 +18,7 @@ import {
   recordOrderRefund,
   requestOrderReturn,
   inspectOrderReturn,
+  linkExchangeOrder,
   type ReturnDisposition,
 } from "@/lib/api/orders"
 import type { OrdersFormState } from "../orders-form-state"
@@ -157,8 +158,8 @@ export async function createOrderAction(
       district: parsed.data.district,
       area: parsed.data.area,
       order_type: parsed.data.order_type as OrderType,
-      delivery_charge: parsed.data.delivery_charge,
-      discount: parsed.data.discount,
+      delivery_charge: takaToPoisha(parsed.data.delivery_charge),
+      discount: takaToPoisha(parsed.data.discount),
       payment_plan: parsed.data.payment_plan as PaymentPlan,
       primary_payment_method: parsed.data.primary_payment_method,
       remaining_payment_method: parsed.data.remaining_payment_method,
@@ -215,6 +216,8 @@ export async function updateOrderAction(
     await updateOrder(token, orderId, {
       ...parsed.data,
       customer_email: parsed.data.customer_email || undefined,
+      delivery_charge: parsed.data.delivery_charge === undefined ? undefined : takaToPoisha(parsed.data.delivery_charge),
+      discount: parsed.data.discount === undefined ? undefined : takaToPoisha(parsed.data.discount),
     })
   } catch (error) {
     return {
@@ -292,7 +295,7 @@ export async function recordPaymentAction(orderId: string, input: unknown) {
 }
 
 export async function recordRefundAction(orderId: string, input: unknown) {
-  const parsed = z.object({ amount: z.coerce.number().int().positive(), parent_payment_id: z.string().trim().optional(), reason: z.string().trim().min(1) }).safeParse(input)
+  const parsed = z.object({ amount: z.coerce.number().int().positive(), parent_payment_id: z.string().trim().optional(), reason: z.string().trim().min(1), policy: z.enum(["return", "cancellation", "correction"]).optional(), include_delivery_charge: z.boolean().optional() }).safeParse(input)
   if (!parsed.success) return { ok: false as const, message: "Enter a valid refund and reason." }
   try {
     const token = await requireAdminToken()
@@ -302,6 +305,19 @@ export async function recordRefundAction(orderId: string, input: unknown) {
     return { ok: true as const, message: "Refund recorded." }
   } catch (error) {
     return { ok: false as const, message: apiMessage(error, "Could not record refund.") }
+  }
+}
+
+export async function linkExchangeAction(returnId: string, replacementOrderId: string) {
+  const parsed = z.string().uuid().safeParse(replacementOrderId)
+  if (!parsed.success) return { ok: false as const, message: "Enter a valid replacement order ID." }
+  try {
+    const token = await requireAdminToken()
+    const result = await linkExchangeOrder(token, returnId, parsed.data)
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: "Replacement order linked.", result }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not link replacement order.") }
   }
 }
 

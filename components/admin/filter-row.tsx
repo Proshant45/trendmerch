@@ -64,9 +64,9 @@ export function FilterRow({
           return (
             <div key={key} className="flex flex-col gap-1 text-sm min-w-[120px]">
               {field.label && (
-                <span className="font-semibold text-muted-foreground/90 text-xs">
+                <label htmlFor={`filter-${field.name}`} className="font-semibold text-muted-foreground/90 text-xs">
                   {field.label}
-                </span>
+                </label>
               )}
               {field.type === "text" ? (
                 <div className="relative flex items-center">
@@ -74,6 +74,7 @@ export function FilterRow({
                     <SearchIcon className="absolute left-2.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                   )}
                   <input
+                    id={`filter-${field.name}`}
                     type="text"
                     name={field.name}
                     defaultValue={field.defaultValue ?? ""}
@@ -94,6 +95,7 @@ export function FilterRow({
                     <Select
                       key={`${field.name}-${field.defaultValue ?? ""}`}
                       name={field.name}
+                      id={`filter-${field.name}`}
                       defaultValue={field.defaultValue ?? ""}
                       items={selectItems}
                     >

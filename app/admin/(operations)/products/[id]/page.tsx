@@ -1,109 +1,151 @@
-import { ChevronLeftIcon } from "lucide-react";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import { ChevronLeftIcon, ImageIcon, ListTreeIcon, Settings2Icon } from "lucide-react"
+import Link from "next/link"
+import { notFound } from "next/navigation"
 
-import { PageHeader } from "@/components/admin/page-header";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { updateProductAction } from "@/features/catalog/actions/catalog-actions";
-import { DeleteProductButton } from "@/features/catalog/components/delete-product-button";
-import { ProductForm } from "@/features/catalog/components/product-form";
-import { ProductImageManager } from "@/features/catalog/components/product-image-manager";
-import { ProductOptionsManager } from "@/features/catalog/components/product-options-manager";
-import { GeneratedVariantsTable } from "@/features/catalog/components/generated-variants-table";
-import { getProduct, listCategories } from "@/lib/api/catalog";
-import { requireAdminToken } from "@/lib/auth/session";
+import { PageHeader } from "@/components/admin/page-header"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { updateProductAction } from "@/features/catalog/actions/catalog-actions"
+import { DeleteProductButton } from "@/features/catalog/components/delete-product-button"
+import { GeneratedVariantsTable } from "@/features/catalog/components/generated-variants-table"
+import { ProductForm } from "@/features/catalog/components/product-form"
+import { ProductImageManager } from "@/features/catalog/components/product-image-manager"
+import { ProductOptionsManager } from "@/features/catalog/components/product-options-manager"
+import { getProduct, listCategories } from "@/lib/api/catalog"
+import { ApiError } from "@/lib/api/client"
+import { listInventoryVariants } from "@/lib/api/inventory"
+import { requireAdminToken } from "@/lib/auth/session"
+import { cn } from "@/lib/utils"
 
-type ProductDetailPageProps = {
-  params: Promise<{ id: string }>;
-};
+type PageProps = {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ tab?: string }>
+}
 
-export default async function ProductDetailPage({
-  params,
-}: ProductDetailPageProps) {
-  const { id } = await params;
-  const token = await requireAdminToken();
+const tabs = [
+  { id: "variants", label: "Options & Variants", icon: ListTreeIcon },
+  { id: "details", label: "Product Details", icon: Settings2Icon },
+  { id: "images", label: "Images", icon: ImageIcon },
+] as const
 
-  // Fetch product detail and categories
-  const [product, categories] = await Promise.all([
-    getProduct(token, id).catch(() => null),
-    listCategories(token).catch(() => []),
-  ]);
-
-  if (!product) {
-    notFound();
+function isEffectivelyActive(categoryId: string, categories: Awaited<ReturnType<typeof listCategories>>) {
+  const byId = new Map(categories.map((category) => [category.id, category]))
+  const visited = new Set<string>()
+  let current = byId.get(categoryId)
+  if (!current) return false
+  while (current) {
+    if (visited.has(current.id) || current.status !== "active") return false
+    visited.add(current.id)
+    current = current.parent_category_id ? byId.get(current.parent_category_id) : undefined
   }
+  return true
+}
 
-  const updateAction = updateProductAction.bind(null, id);
+export default async function ProductDetailPage({ params, searchParams }: PageProps) {
+  const { id } = await params
+  const requestedTab = (await searchParams).tab
+  const activeTab = tabs.some((tab) => tab.id === requestedTab) ? requestedTab : "variants"
+  const token = await requireAdminToken()
+  const [productResult, categories, inventoryResult] = await Promise.all([
+    getProduct(token, id).then((data) => ({ data, error: null as unknown })).catch((error: unknown) => ({ data: null, error })),
+    listCategories(token),
+    listInventoryVariants(token, { product_id: id, limit: 100 }).then((data) => ({ data, error: false })).catch(() => ({ data: null, error: true })),
+  ])
+  if (!productResult.data) {
+    if (productResult.error instanceof ApiError && productResult.error.status === 404) notFound()
+    throw productResult.error
+  }
+  const product = productResult.data
+  const inventory = inventoryResult.data
+  const readiness = [
+    { label: "Category Assignment", ready: isEffectivelyActive(product.category_id, categories) },
+    { label: "Primary Image", ready: Boolean(product.images?.some((image) => image.is_primary)) },
+    { label: "Sellable Variant", ready: Boolean(inventory?.data.some((variant) => variant.variant_active && variant.resolved_price >= 0)) },
+  ]
 
   return (
     <>
       <PageHeader
         title={product.name}
-        description="Manage the product configurations, basic attributes, and variants."
+        description={`${product.product_code}${inventory ? ` · ${inventory.total} generated variant${inventory.total === 1 ? "" : "s"}` : " · Inventory unavailable"}`}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <Button variant="outline" render={<Link href="/admin/products" />}>
-              <ChevronLeftIcon aria-hidden />
-              Back
+              <ChevronLeftIcon aria-hidden="true" /> Back
             </Button>
             <DeleteProductButton productId={product.id} />
           </div>
         }
       />
 
-      <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-3">
-        {/* Merchandising + variant management section (takes 2 cols on lg) */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="rounded-md">
-            <CardHeader className="border-b pb-4">
-              <CardTitle className="text-base font-semibold">
-                Product Images
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <ProductImageManager
-                productId={product.id}
-                productName={product.name}
-                initialImages={product.images ?? []}
-              />
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-md">
-            <CardHeader className="border-b pb-4">
-              <CardTitle className="text-base font-semibold">
-                Options & auto-generated variants
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <div className="space-y-6">
-                <ProductOptionsManager productId={product.id} options={product.options ?? []} />
-                <GeneratedVariantsTable variants={product.variants ?? []} />
-              </div>
-            </CardContent>
-          </Card>
+      <div className="grid gap-5 p-4 sm:p-6">
+        <div className="grid gap-3 sm:grid-cols-3" aria-label="Product readiness">
+          {readiness.map((item) => (
+            <div key={item.label} className="flex items-center justify-between rounded-md border bg-card px-4 py-3 text-sm">
+              <span className="text-muted-foreground">{item.label}</span>
+              <span className={item.ready ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>
+                {item.ready ? "Ready" : "Required"}
+              </span>
+            </div>
+          ))}
         </div>
+        <nav className="flex gap-1 border-b" aria-label="Product workspace">
+          {tabs.map((tab) => {
+            const Icon = tab.icon
+            return (
+              <Link
+                key={tab.id}
+                href={`/admin/products/${id}?tab=${tab.id}`}
+                aria-current={activeTab === tab.id ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-2 border-b-2 border-transparent px-4 py-3 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  activeTab === tab.id && "border-orange-500 text-foreground"
+                )}
+              >
+                <Icon className="size-4" aria-hidden="true" /> {tab.label}
+              </Link>
+            )
+          })}
+        </nav>
 
-        {/* Product Details Section (takes 1 col on lg) */}
-        <div>
+        {activeTab === "variants" && (
           <Card className="rounded-md">
-            <CardHeader className="border-b pb-4">
-              <CardTitle className="text-base font-semibold">
-                Product Details
-              </CardTitle>
+            <CardHeader className="border-b">
+              <CardTitle className="text-base">Options & Generated Variants</CardTitle>
             </CardHeader>
-            <CardContent className="pt-6">
-              <ProductForm
-                action={updateAction}
-                categories={categories}
-                product={product}
-                mode="edit"
-              />
+            <CardContent className="grid gap-6 pt-6">
+              {inventoryResult.error || !inventory ? (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">
+                  Variant inventory could not be loaded. Option editing is disabled because changing axes without inventory state could strand stock. Refresh and try again.
+                </div>
+              ) : (
+                <>
+                  <ProductOptionsManager productId={product.id} options={product.options ?? []} />
+                  <GeneratedVariantsTable productId={product.id} variants={inventory.data} />
+                </>
+              )}
             </CardContent>
           </Card>
-        </div>
+        )}
+
+        {activeTab === "details" && (
+          <Card className="max-w-3xl rounded-md">
+            <CardHeader className="border-b"><CardTitle className="text-base">Product Details</CardTitle></CardHeader>
+            <CardContent className="pt-6">
+              <ProductForm action={updateProductAction.bind(null, id)} categories={categories} product={product} mode="edit" />
+            </CardContent>
+          </Card>
+        )}
+
+        {activeTab === "images" && (
+          <Card className="rounded-md">
+            <CardHeader className="border-b"><CardTitle className="text-base">Product Images</CardTitle></CardHeader>
+            <CardContent className="pt-6">
+              <ProductImageManager productId={product.id} productName={product.name} initialImages={product.images ?? []} />
+            </CardContent>
+          </Card>
+        )}
       </div>
     </>
-  );
+  )
 }

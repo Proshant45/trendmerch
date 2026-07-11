@@ -74,7 +74,24 @@ export type CreateProductInput = {
   name: string
   slug?: string
   description?: string
-  base_price: number; // in BDT integer
+  base_price: number // integer poisha
+}
+
+export type UpdateVariantMerchandisingInput = {
+  price_override?: number | null
+  active?: boolean
+}
+
+export async function updateVariantMerchandising(
+  token: string,
+  variantId: string,
+  input: UpdateVariantMerchandisingInput,
+) {
+  return apiFetch<ProductVariant>(`/admin/variants/${variantId}/merchandising`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify(input),
+  })
 }
 
 export type UpdateProductInput = {
@@ -213,64 +230,6 @@ export async function updateProductImage(
 
 export async function deleteProductImage(token: string, id: string) {
   return apiFetch<void>(`/admin/images/${id}`, {
-    method: "DELETE",
-    token,
-  })
-}
-
-// --- Variants API ---
-
-export type CreateVariantInput = {
-  size: string
-  color_name: string
-  color_hex?: string
-  tshirt_type?: string
-  price_override?: number | null
-  stock_quantity?: number
-}
-
-export type UpdateVariantInput = {
-  size?: string
-  color_name?: string
-  color_hex?: string
-  tshirt_type?: string
-  price_override?: number | null
-  stock_quantity?: number
-  active?: boolean
-}
-
-export async function listVariants(token: string, productId: string) {
-  return apiFetch<ProductVariant[]>(`/admin/products/${productId}/variants`, {
-    token,
-  })
-}
-
-export async function createVariant(
-  token: string,
-  productId: string,
-  input: CreateVariantInput,
-) {
-  return apiFetch<ProductVariant>(`/admin/products/${productId}/variants`, {
-    method: "POST",
-    token,
-    body: JSON.stringify(input),
-  })
-}
-
-export async function updateVariant(
-  token: string,
-  id: string,
-  input: UpdateVariantInput,
-) {
-  return apiFetch<ProductVariant>(`/admin/variants/${id}`, {
-    method: "PUT",
-    token,
-    body: JSON.stringify(input),
-  })
-}
-
-export async function deleteVariant(token: string, id: string) {
-  return apiFetch<void>(`/admin/variants/${id}`, {
     method: "DELETE",
     token,
   })

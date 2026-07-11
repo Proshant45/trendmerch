@@ -118,7 +118,7 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
   const handleDelete = (categoryId: string) => {
     if (
       !confirm(
-        "Are you sure you want to delete this category? Products in this category will not be physically deleted but active relationships might be affected."
+        "Archive this category? Categories containing products cannot be archived. Descendant categories will no longer be publicly visible when an ancestor is inactive."
       )
     ) {
       return
@@ -127,7 +127,7 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
     startTransition(async () => {
       try {
         await deleteCategoryAction(categoryId)
-        toast.success("Category deleted successfully!")
+        toast.success("Category archived.")
       } catch (error) {
         console.error("Delete category error:", error)
         toast.error("Failed to delete category.")
@@ -145,7 +145,27 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-md border bg-background">
+      <div className="grid gap-2 md:hidden">
+        {treeCategories.map((category) => (
+          <article key={category.id} className="rounded-md border bg-card p-4" style={{ marginLeft: `${Math.min(category.depth, 3) * 12}px` }}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{category.name}</p>
+                <p className="truncate font-mono text-xs text-muted-foreground" translate="no">{category.slug}</p>
+              </div>
+              <span className={category.status === "active" ? "text-xs font-semibold text-emerald-700" : "text-xs text-muted-foreground"}>{categoryStatusLabels[category.status]}</span>
+            </div>
+            {category.description && <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{category.description}</p>}
+            <div className="mt-3 flex justify-end gap-2 border-t pt-3">
+              <Button variant="outline" size="sm" onClick={() => handleEditOpen(category)}><PencilIcon aria-hidden="true" /> Edit</Button>
+              <Button variant="destructive" size="sm" onClick={() => handleDelete(category.id)}><TrashIcon aria-hidden="true" /> Archive</Button>
+            </div>
+          </article>
+        ))}
+        {treeCategories.length === 0 && <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">No categories defined yet.</div>}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-md border bg-background md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -201,10 +221,10 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
                       variant="destructive"
                       size="icon-xs"
                       onClick={() => handleDelete(c.id)}
-                      title="Delete category"
+                      title="Archive category"
                     >
                       <TrashIcon className="size-3" />
-                      <span className="sr-only">Delete</span>
+                      <span className="sr-only">Archive</span>
                     </Button>
                   </div>
                 </TableCell>

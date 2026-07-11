@@ -21,7 +21,7 @@ export default async function AdminCategoriesPage() {
     <>
       <PageHeader
         title="Categories"
-        description="Organize your product catalog by creating and managing category slugs and sort orders."
+        description="Manage the hierarchical catalog structure, visibility, and merchandising order."
       />
 
       {loadError ? (

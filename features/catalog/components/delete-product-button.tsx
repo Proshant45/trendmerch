@@ -2,6 +2,7 @@
 
 import { Loader2Icon, TrashIcon } from "lucide-react"
 import { useTransition } from "react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { deleteProductAction } from "@/features/catalog/actions/catalog-actions"
@@ -20,7 +21,11 @@ export function DeleteProductButton({ productId }: DeleteProductButtonProps) {
       )
     ) {
       startTransition(async () => {
-        await deleteProductAction(productId)
+        try {
+          await deleteProductAction(productId)
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "Failed to delete product")
+        }
       })
     }
   }

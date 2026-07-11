@@ -17,9 +17,6 @@ export const PRODUCT_IMAGE_TYPES = [
 ] as const
 export type ProductImageType = (typeof PRODUCT_IMAGE_TYPES)[number]
 
-export const T_SHIRT_TYPES = ["regular", "oversized", "drop-shoulder"] as const
-export type TShirtType = (typeof T_SHIRT_TYPES)[number]
-
 export type Category = {
   id: string
   parent_category_id?: string | null
@@ -136,7 +133,7 @@ export type Product = {
   name: string
   slug: string
   description?: string
-  base_price: number; // in integer BDT
+  base_price: number // integer poisha
   status: ProductStatus
   created_at: string
   updated_at: string
@@ -188,7 +185,7 @@ export type ProductVariant = {
   size: string
   color_name: string
   color_hex?: string
-  tshirt_type: TShirtType
+  tshirt_type?: string // legacy wire field; option values are canonical
   price_override?: number | null
   resolved_price: number
   stock_quantity: number
@@ -216,10 +213,4 @@ export const productImageTypeLabels: Record<ProductImageType, string> = {
   flatlay: "Flatlay",
   lifestyle: "Lifestyle",
   artwork: "Artwork",
-}
-
-export const tshirtTypeLabels: Record<TShirtType, string> = {
-  regular: "Regular Fit",
-  oversized: "Oversized Fit",
-  "drop-shoulder": "Drop Shoulder",
 }

@@ -1,6 +1,105 @@
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import type { ProductVariant } from "@/lib/domain/catalog"
+"use client"
 
-export function GeneratedVariantsTable({ variants }: { variants: ProductVariant[] }) {
-  return <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead>SKU</TableHead><TableHead>Combination</TableHead><TableHead>On hand</TableHead><TableHead>Available</TableHead><TableHead>Status</TableHead></TableRow></TableHeader><TableBody>{variants.map((variant) => <TableRow key={variant.id}><TableCell className="font-mono text-xs">{variant.sku || "—"}</TableCell><TableCell>{variant.option_values?.map((value) => <span key={value.id} className="mr-1 inline-flex rounded-full border bg-muted/40 px-2 py-0.5 text-xs">{value.label}</span>) ?? "Default"}</TableCell><TableCell>{variant.stock_quantity}</TableCell><TableCell>{variant.available_stock}</TableCell><TableCell><span className={variant.active ? "text-emerald-700" : "text-muted-foreground"}>{variant.active ? "Active" : "Inactive"}</span></TableCell></TableRow>)}{variants.length === 0 && <TableRow><TableCell colSpan={5} className="h-20 text-center text-muted-foreground">Save options to generate variants.</TableCell></TableRow>}</TableBody></Table></div>
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { PencilIcon, XIcon } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { useState, useTransition } from "react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { updateVariantMerchandisingAction } from "@/features/catalog/actions/catalog-actions"
+import type { InventoryVariant } from "@/lib/api/inventory"
+import { formatBDT, poishaToTaka } from "@/lib/format/money"
+
+export function GeneratedVariantsTable({ productId, variants }: { productId: string; variants: InventoryVariant[] }) {
+  const router = useRouter()
+  const [editing, setEditing] = useState<InventoryVariant | null>(null)
+  const [priceOverride, setPriceOverride] = useState("")
+  const [active, setActive] = useState(true)
+  const [isPending, startTransition] = useTransition()
+
+  function openEditor(variant: InventoryVariant) {
+    setEditing(variant)
+    setPriceOverride(variant.price_override === null ? "" : String(poishaToTaka(variant.price_override)))
+    setActive(variant.variant_active)
+  }
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editing) return
+    const parsedPrice = priceOverride.trim() === "" ? null : Number(priceOverride)
+    startTransition(async () => {
+      const result = await updateVariantMerchandisingAction(productId, editing.variant_id, {
+        price_override: parsedPrice,
+        active,
+      })
+      if (!result.ok) {
+        toast.error(result.message)
+        return
+      }
+      toast.success("Variant settings updated.")
+      setEditing(null)
+      router.refresh()
+    })
+  }
+
+  return (
+    <>
+      <div className="grid gap-2 md:hidden">
+        {variants.map((variant) => (
+          <article key={variant.variant_id} className="rounded-md border p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div><p className="font-mono text-xs" translate="no">{variant.sku}</p><p className="mt-1 text-sm">{variant.combination}</p></div>
+              <span className={variant.variant_active ? "text-xs font-semibold text-emerald-700" : "text-xs text-muted-foreground"}>{variant.variant_active ? "Active" : "Inactive"}</span>
+            </div>
+            <div className="mt-3 flex items-center justify-between border-y py-2 text-sm">
+              <span className="text-muted-foreground">Selling price</span>
+              <strong>{formatBDT(variant.resolved_price)}{variant.price_override !== null && <span className="ml-1 text-xs font-normal text-orange-700">Override</span>}</strong>
+            </div>
+            <dl className="mt-3 grid grid-cols-3 gap-2 bg-muted/50 p-2 text-center">
+              <div><dt className="text-[10px] uppercase text-muted-foreground">On Hand</dt><dd className="font-semibold tabular-nums">{variant.on_hand_quantity}</dd></div>
+              <div><dt className="text-[10px] uppercase text-muted-foreground">Reserved</dt><dd className="font-semibold tabular-nums">{variant.reserved_quantity}</dd></div>
+              <div><dt className="text-[10px] uppercase text-muted-foreground">Available</dt><dd className="font-semibold tabular-nums">{variant.available_quantity}</dd></div>
+            </dl>
+            <Button className="mt-3 w-full" variant="outline" size="sm" onClick={() => openEditor(variant)}><PencilIcon aria-hidden="true" /> Edit Variant</Button>
+          </article>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto rounded-md border md:block">
+        <Table>
+          <TableHeader><TableRow><TableHead>SKU</TableHead><TableHead>Combination</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">On Hand</TableHead><TableHead className="text-right">Reserved</TableHead><TableHead className="text-right">Available</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {variants.map((variant) => (
+              <TableRow key={variant.variant_id}>
+                <TableCell className="font-mono text-xs" translate="no">{variant.sku}</TableCell>
+                <TableCell>{variant.combination}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatBDT(variant.resolved_price)}{variant.price_override !== null && <span className="block text-[10px] text-orange-700">Override</span>}</TableCell>
+                <TableCell className="text-right tabular-nums">{variant.on_hand_quantity}</TableCell><TableCell className="text-right tabular-nums">{variant.reserved_quantity}</TableCell><TableCell className="text-right font-semibold tabular-nums">{variant.available_quantity}</TableCell>
+                <TableCell><span className={variant.variant_active ? "text-sm text-emerald-700" : "text-sm text-muted-foreground"}>{variant.variant_active ? "Active" : "Inactive"}</span></TableCell>
+                <TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => openEditor(variant)}><PencilIcon aria-hidden="true" /> Edit</Button></TableCell>
+              </TableRow>
+            ))}
+            {variants.length === 0 && <TableRow><TableCell colSpan={8} className="h-24 text-center text-muted-foreground">Save options to generate variants.</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </div>
+
+      <DialogPrimitive.Root open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/30 backdrop-blur-xs" />
+          <DialogPrimitive.Popup className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background shadow-xl">
+            <div className="flex items-start justify-between border-b px-5 py-4"><div><DialogPrimitive.Title className="font-semibold">Edit Variant</DialogPrimitive.Title><DialogPrimitive.Description className="mt-1 text-sm text-muted-foreground">{editing?.combination} · <span className="font-mono" translate="no">{editing?.sku}</span></DialogPrimitive.Description></div><DialogPrimitive.Close render={<Button variant="ghost" size="icon-sm" aria-label="Close variant editor" />}><XIcon aria-hidden="true" /></DialogPrimitive.Close></div>
+            <form onSubmit={submit} className="grid gap-5 p-5">
+              <Field><FieldLabel htmlFor="variant-price">Price override (BDT)</FieldLabel><Input id="variant-price" type="number" min="0" step="1" inputMode="numeric" value={priceOverride} onChange={(event) => setPriceOverride(event.target.value)} placeholder={editing ? String(poishaToTaka(editing.resolved_price)) : ""} /><FieldDescription>Leave blank to inherit the product base price. Customer-facing prices are rounded to whole taka.</FieldDescription></Field>
+              <label className="flex items-start gap-3 rounded-md border p-3"><input type="checkbox" className="mt-1 size-4 accent-orange-600" checked={active} onChange={(event) => setActive(event.target.checked)} /><span><span className="block text-sm font-medium">Available for sale</span><span className="text-xs text-muted-foreground">Inactive variants remain in inventory history but cannot be ordered.</span></span></label>
+              <div className="flex justify-end gap-2 border-t pt-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" disabled={isPending}>{isPending ? "Saving…" : "Save Variant"}</Button></div>
+            </form>
+          </DialogPrimitive.Popup>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+    </>
+  )
 }

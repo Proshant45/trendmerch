@@ -121,6 +121,7 @@ export function OrderStatusBadge({ status }: { status: OrderStatus }) {
     completed: "green",
     cancelled: "red",
     returned: "red",
+    partially_returned: "amber",
     refunded: "gray",
   }
   return (
@@ -144,6 +145,7 @@ export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
     cod_received: "green",
     rejected: "red",
     refunded: "gray",
+    partially_refunded: "amber",
   }
   return (
     <StatusBadge
@@ -152,5 +154,3 @@ export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
     />
   )
 }
-
-

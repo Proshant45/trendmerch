@@ -163,7 +163,7 @@ export const recordOrderPayment = (
 export const recordOrderRefund = (
   token: string,
   id: string,
-  input: { amount: number; parent_payment_id?: string; reason: string },
+  input: { amount: number; parent_payment_id?: string; reason: string; policy?: "return" | "cancellation" | "correction"; include_delivery_charge?: boolean },
 ) => command<Order>(token, `/admin/orders/${id}/refunds`, input)
 
 export type ReturnDisposition = "sellable" | "damaged" | "rejected"
@@ -171,31 +171,21 @@ export type ReturnDisposition = "sellable" | "damaged" | "rejected"
 export type ReturnRecord = {
   id: string
   status: string
+  replacement_order_id?: string
   items: Array<{ id: string; order_item_id: string; quantity: number; disposition?: ReturnDisposition }>
 }
 
-type ReturnRecordWire = {
-  id: string
-  Status: string
-  items?: Array<{ id: string; OrderItemID: string; Quantity: number; Disposition?: ReturnDisposition }>
-}
-
-function normalizeReturn(record: ReturnRecordWire): ReturnRecord {
-  return {
-    id: record.id,
-    status: record.Status,
-    items: (record.items ?? []).map((item) => ({ id: item.id, order_item_id: item.OrderItemID, quantity: item.Quantity, disposition: item.Disposition })),
-  }
-}
+export const linkExchangeOrder = (token: string, returnId: string, replacementOrderId: string) =>
+  command<ReturnRecord>(token, `/admin/returns/${returnId}/exchange`, { replacement_order_id: replacementOrderId })
 
 export const requestOrderReturn = (
   token: string,
   id: string,
   input: { reason: string; items: Array<{ order_item_id: string; quantity: number }> },
-) => command<ReturnRecordWire>(token, `/admin/orders/${id}/returns`, input).then(normalizeReturn)
+) => command<ReturnRecord>(token, `/admin/orders/${id}/returns`, input)
 
 export const inspectOrderReturn = (
   token: string,
   returnId: string,
   input: { items: Array<{ return_item_id: string; disposition: ReturnDisposition }> },
-) => command<ReturnRecordWire>(token, `/admin/returns/${returnId}/inspect`, input).then(normalizeReturn)
+) => command<ReturnRecord>(token, `/admin/returns/${returnId}/inspect`, input)

@@ -9,9 +9,6 @@ import {
   createProduct,
   updateProduct,
   deleteProduct,
-  createVariant,
-  updateVariant,
-  deleteVariant,
   createCategory,
   updateCategory,
   deleteCategory,
@@ -23,6 +20,7 @@ import {
   type ImageUploadURLResponse,
   type UpdateProductImageInput,
   configureProductOptions,
+  updateVariantMerchandising,
   type ProductOptionInput,
 } from "@/lib/api/catalog"
 import { requireAdminToken } from "@/lib/auth/session"
@@ -30,7 +28,6 @@ import {
   CATEGORY_STATUSES,
   PRODUCT_IMAGE_TYPES,
   PRODUCT_STATUSES,
-  T_SHIRT_TYPES,
   type ProductImage,
 } from "@/lib/domain/catalog"
 import type { CatalogFormState } from "@/features/catalog/catalog-form-state"
@@ -61,55 +58,6 @@ const updateProductSchema = z.object({
       .optional(),
   ),
   status: z.enum(PRODUCT_STATUSES).optional(),
-})
-
-const variantSchema = z.object({
-  size: z.string().trim().min(1, "Size is required."),
-  color_name: z.string().trim().min(1, "Color name is required."),
-  color_hex: z.string().trim().optional(),
-  tshirt_type: z.enum(T_SHIRT_TYPES),
-  price_override: z.preprocess(
-    (val) =>
-      val === "" || val === null || val === undefined ? null : Number(val),
-    z
-      .number()
-      .int()
-      .min(0, "Price override must be a non-negative integer.")
-      .nullable()
-      .optional(),
-  ),
-  stock_quantity: z.preprocess(
-    (val) => (val === "" || val === null ? 0 : Number(val)),
-    z.number().int().min(0, "Stock quantity must be a non-negative integer."),
-  ),
-})
-
-const updateVariantSchema = z.object({
-  size: z.string().trim().min(1, "Size is required.").optional(),
-  color_name: z.string().trim().min(1, "Color name is required.").optional(),
-  color_hex: z.string().trim().optional(),
-  tshirt_type: z.enum(T_SHIRT_TYPES).optional(),
-  price_override: z.preprocess(
-    (val) =>
-      val === "" || val === null || val === undefined ? null : Number(val),
-    z
-      .number()
-      .int()
-      .min(0, "Price override must be a non-negative integer.")
-      .nullable()
-      .optional(),
-  ),
-  stock_quantity: z.preprocess(
-    (val) => (val === "" || val === null ? undefined : Number(val)),
-    z
-      .number()
-      .int()
-      .min(0, "Stock quantity must be a non-negative integer.")
-      .optional(),
-  ),
-  active: z
-    .preprocess((val) => val === "true" || val === true, z.boolean())
-    .optional(),
 })
 
 type CatalogActionResult<T> =
@@ -201,6 +149,33 @@ export async function updateProductAction(
   return {
     message: "Product updated successfully.",
     ok: true,
+  }
+}
+
+const variantMerchandisingSchema = z.object({
+  price_override: z.number().int().min(0).nullable(),
+  active: z.boolean(),
+})
+
+export async function updateVariantMerchandisingAction(
+  productId: string,
+  variantId: string,
+  input: unknown,
+): Promise<CatalogActionResult<null>> {
+  const parsed = variantMerchandisingSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, message: "Enter a valid whole-taka price." }
+  const token = await requireAdminToken()
+  try {
+    await updateVariantMerchandising(token, variantId, {
+      price_override: parsed.data.price_override === null ? null : takaToPoisha(parsed.data.price_override),
+      active: parsed.data.active,
+    })
+    revalidatePath(`/admin/products/${productId}`)
+    revalidatePath("/admin/variants")
+    revalidatePath("/admin/inventory")
+    return { ok: true, data: null }
+  } catch (error) {
+    return apiActionError(error, "Could not update variant.")
   }
 }
 
@@ -315,94 +290,6 @@ export async function deleteProductImageAction(
   } catch (error) {
     return apiActionError(error, "Could not delete product image.")
   }
-}
-
-// --- Variants Actions ---
-export async function createVariantAction(
-  productId: string,
-  _state: CatalogFormState,
-  formData: FormData,
-): Promise<CatalogFormState> {
-  const parsed = variantSchema.safeParse({
-    size: formData.get("size"),
-    color_name: formData.get("color_name"),
-    color_hex: formData.get("color_hex"),
-    tshirt_type: formData.get("tshirt_type"),
-    price_override: formData.get("price_override"),
-    stock_quantity: formData.get("stock_quantity"),
-  })
-
-  if (!parsed.success) {
-    return {
-      message: "Check the highlighted fields.",
-      fieldErrors: parsed.error.flatten().fieldErrors,
-    }
-  }
-
-  const token = await requireAdminToken()
-
-  try {
-    await createVariant(token, productId, parsed.data)
-  } catch (error) {
-    return {
-      message: apiMessage(error, "Could not create product variant."),
-    }
-  }
-
-  revalidatePath(`/admin/products/${productId}`)
-  return {
-    message: "Variant created successfully.",
-    ok: true,
-  }
-}
-
-export async function updateVariantAction(
-  productId: string,
-  variantId: string,
-  _state: CatalogFormState,
-  formData: FormData,
-): Promise<CatalogFormState> {
-  const parsed = updateVariantSchema.safeParse({
-    size: formData.get("size"),
-    color_name: formData.get("color_name"),
-    color_hex: formData.get("color_hex"),
-    tshirt_type: formData.get("tshirt_type"),
-    price_override: formData.get("price_override"),
-    stock_quantity: formData.get("stock_quantity"),
-    active: formData.get("active"),
-  })
-
-  if (!parsed.success) {
-    return {
-      message: "Check the highlighted fields.",
-      fieldErrors: parsed.error.flatten().fieldErrors,
-    }
-  }
-
-  const token = await requireAdminToken()
-
-  try {
-    await updateVariant(token, variantId, parsed.data)
-  } catch (error) {
-    return {
-      message: apiMessage(error, "Could not update product variant."),
-    }
-  }
-
-  revalidatePath(`/admin/products/${productId}`)
-  return {
-    message: "Variant updated successfully.",
-    ok: true,
-  }
-}
-
-export async function deleteVariantAction(
-  productId: string,
-  variantId: string,
-) {
-  const token = await requireAdminToken()
-  await deleteVariant(token, variantId)
-  revalidatePath(`/admin/products/${productId}`)
 }
 
 // --- Categories Actions ---

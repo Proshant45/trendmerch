@@ -45,6 +45,7 @@ export function ProductForm({
   mode: "create" | "edit"
 }) {
   const treeCategories = buildCategoryTree(categories)
+  const hasCurrentCategory = !product || categories.some((category) => category.id === product.category_id)
 
   const [state, formAction, isPending] = useActionState(
     action,
@@ -119,6 +120,11 @@ export function ProductForm({
               <option value="" disabled>
                 Select a category
               </option>
+              {!hasCurrentCategory && product && (
+                <option value={product.category_id} disabled>
+                  Missing category — select a replacement
+                </option>
+              )}
               {treeCategories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {"\u00A0".repeat(cat.depth * 2)}

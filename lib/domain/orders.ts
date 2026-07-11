@@ -22,6 +22,7 @@ export const ORDER_STATUSES = [
   "completed",
   "cancelled",
   "returned",
+  "partially_returned",
   "refunded",
 ] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
@@ -38,6 +39,7 @@ export const PAYMENT_STATUSES = [
   "cod_received",
   "rejected",
   "refunded",
+  "partially_refunded",
 ] as const
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
 
@@ -102,6 +104,7 @@ export type Order = {
   subtotal: number
   delivery_charge: number
   discount: number
+  rounding_adjustment: number
   total: number
   advance_required: number
   amount_due: number
@@ -128,7 +131,7 @@ export function readyStockCapabilities(order: Order) {
     canCancel: order.order_status === "pending_confirmation" || order.order_status === "confirmed",
     canDispatch: order.order_status === "confirmed" && order.delivery_status === "ready_for_shipment",
     canDeliver: order.delivery_status === "shipped",
-    canReturn: order.delivery_status === "shipped" || order.delivery_status === "delivered",
+    canReturn: order.delivery_status === "shipped" || order.delivery_status === "delivered" || order.delivery_status === "returned",
   }
 }
 
@@ -162,6 +165,7 @@ export const orderStatusLabels: Record<OrderStatus, string> = {
   completed: "Completed",
   cancelled: "Cancelled",
   returned: "Returned",
+  partially_returned: "Partially Returned",
   refunded: "Refunded",
 }
 
@@ -177,6 +181,7 @@ export const paymentStatusLabels: Record<PaymentStatus, string> = {
   cod_received: "COD Payout Received",
   rejected: "Payment Rejected",
   refunded: "Refunded",
+  partially_refunded: "Partially Refunded",
 }
 
 export const deliveryStatusLabels: Record<DeliveryStatus, string> = {
@@ -202,6 +207,7 @@ export const allowedOrderTransitions: Record<OrderStatus, OrderStatus[]> = {
   completed: [],
   cancelled: [],
   returned: ["refunded"],
+  partially_returned: ["returned", "refunded"],
   refunded: [],
 }
 
@@ -217,4 +223,5 @@ export const allowedPaymentTransitions: Record<PaymentStatus, PaymentStatus[]> =
   cod_received: [],
   rejected: ["pending_verification"],
   refunded: [],
+  partially_refunded: [],
 }

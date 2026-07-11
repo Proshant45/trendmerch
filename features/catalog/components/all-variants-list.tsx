@@ -1,11 +1,7 @@
-"use client"
-
-import { PencilIcon, SearchIcon } from "lucide-react"
+import { ArrowUpRightIcon } from "lucide-react"
 import Link from "next/link"
-import { useState, useMemo } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
   Table,
   TableBody,
@@ -14,199 +10,109 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  T_SHIRT_TYPES,
-  tshirtTypeLabels,
-  type ProductVariant,
-} from "@/lib/domain/catalog"
+import type { InventoryVariant } from "@/lib/api/inventory"
+import { formatBDT } from "@/lib/format/money"
 
-type FlattenedVariant = ProductVariant & {
-  productName: string
-  productSlug: string
-  productId: string
-  basePrice: number
+function StockState({ variant }: { variant: InventoryVariant }) {
+  if (!variant.variant_active) {
+    return <span className="text-xs font-medium text-muted-foreground">Inactive</span>
+  }
+  if (variant.reserved_quantity > variant.on_hand_quantity) {
+    return <span className="text-xs font-semibold text-destructive">Shortage</span>
+  }
+  if (variant.available_quantity === 0) {
+    return <span className="text-xs font-medium text-muted-foreground">Out of stock</span>
+  }
+  if (variant.available_quantity <= 5) {
+    return <span className="text-xs font-semibold text-amber-700">Low stock</span>
+  }
+  return <span className="text-xs font-semibold text-emerald-700">In stock</span>
 }
 
-type AllVariantsListProps = {
-  variants: FlattenedVariant[]
-}
-
-const selectClassName =
-  "h-8 rounded-lg border border-input bg-background px-2.5 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-
-export function AllVariantsList({ variants }: AllVariantsListProps) {
-  const [query, setQuery] = useState("")
-  const [typeFilter, setTypeFilter] = useState("")
-  const [stockFilter, setStockFilter] = useState("")
-
-  const filteredVariants = useMemo(() => {
-    return variants.filter((v) => {
-      const matchesQuery =
-        v.productName.toLowerCase().includes(query.toLowerCase()) ||
-        v.color_name.toLowerCase().includes(query.toLowerCase()) ||
-        v.size.toLowerCase().includes(query.toLowerCase()) ||
-        v.tshirt_type.toLowerCase().includes(query.toLowerCase())
-
-      const matchesType = typeFilter ? v.tshirt_type === typeFilter : true
-
-      let matchesStock = true
-      if (stockFilter === "out") {
-        matchesStock = v.stock_quantity === 0
-      } else if (stockFilter === "low") {
-        matchesStock = v.stock_quantity > 0 && v.stock_quantity <= 5
-      }
-
-      return matchesQuery && matchesType && matchesStock
-    })
-  }, [variants, query, typeFilter, stockFilter])
-
+export function AllVariantsList({ variants }: { variants: InventoryVariant[] }) {
   return (
-    <div className="space-y-4">
-      {/* Filtering Toolbar */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[240px]">
-          <SearchIcon className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search variants by size, color, or product..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="pl-9 h-8"
-          />
-        </div>
-
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className={selectClassName}
-        >
-          <option value="">All fits</option>
-          {T_SHIRT_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {tshirtTypeLabels[type]}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={stockFilter}
-          onChange={(e) => setStockFilter(e.target.value)}
-          className={selectClassName}
-        >
-          <option value="">All stock levels</option>
-          <option value="low">Low stock (≤ 5)</option>
-          <option value="out">Out of stock (0)</option>
-        </select>
-
-        <div className="text-xs text-muted-foreground font-medium">
-          Showing {filteredVariants.length} of {variants.length} variants
-        </div>
+    <>
+      <div className="grid gap-3 md:hidden">
+        {variants.map((variant) => (
+          <article key={variant.variant_id} className="grid gap-3 rounded-md border bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Link href={`/admin/products/${variant.product_id}?tab=variants`} className="block truncate font-semibold hover:underline">{variant.product_name}</Link>
+                <span className="font-mono text-xs text-muted-foreground" translate="no">{variant.sku || "SKU pending"}</span>
+              </div>
+              <StockState variant={variant} />
+            </div>
+            <p className="text-sm">{variant.combination}</p>
+            <dl className="grid grid-cols-4 gap-2 rounded-md bg-muted/50 p-3 text-center">
+              <div><dt className="text-[10px] uppercase text-muted-foreground">Price</dt><dd className="mt-1 text-sm font-semibold">{formatBDT(variant.resolved_price)}</dd></div>
+              <div><dt className="text-[10px] uppercase text-muted-foreground">On Hand</dt><dd className="mt-1 font-semibold tabular-nums">{variant.on_hand_quantity}</dd></div>
+              <div><dt className="text-[10px] uppercase text-muted-foreground">Reserved</dt><dd className="mt-1 font-semibold tabular-nums">{variant.reserved_quantity}</dd></div>
+              <div><dt className="text-[10px] uppercase text-muted-foreground">Available</dt><dd className="mt-1 font-semibold tabular-nums">{variant.available_quantity}</dd></div>
+            </dl>
+            <Button variant="outline" size="sm" className="w-full" render={<Link href={`/admin/products/${variant.product_id}?tab=variants`} />}>Manage Variant <ArrowUpRightIcon aria-hidden="true" /></Button>
+          </article>
+        ))}
+        {variants.length === 0 && <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">No variants match these filters.</div>}
       </div>
-
-      {/* Variants Table */}
-      <div className="overflow-hidden rounded-md border bg-background">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Product</TableHead>
-              <TableHead>Fit / Type</TableHead>
-              <TableHead>Size</TableHead>
-              <TableHead>Color</TableHead>
-              <TableHead>Price (BDT)</TableHead>
-              <TableHead>Stock / Available</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredVariants.map((v) => (
-              <TableRow key={v.id}>
-                <TableCell className="font-medium text-sm">
-                  <Link
-                    href={`/admin/products/${v.productId}`}
-                    className="hover:underline text-primary"
-                  >
-                    {v.productName}
-                  </Link>
-                </TableCell>
-                <TableCell className="text-sm">
-                  {tshirtTypeLabels[v.tshirt_type]}
-                </TableCell>
-                <TableCell className="font-mono text-sm">{v.size}</TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    {v.color_hex && (
-                      <div
-                        className="size-3.5 shrink-0 rounded-full border border-border shadow-xs"
-                        style={{ backgroundColor: v.color_hex }}
-                      />
-                    )}
-                    <span className="text-sm">{v.color_name}</span>
-                  </div>
-                </TableCell>
-                <TableCell className="text-sm">
-                  {v.price_override ? (
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-emerald-700">৳{v.resolved_price}</span>
-                      <span className="text-xs text-muted-foreground line-through">৳{v.basePrice}</span>
-                    </div>
-                  ) : (
-                    <span>৳{v.resolved_price}</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-sm">
-                  <span
-                    className={`font-semibold ${
-                      v.stock_quantity === 0
-                        ? "text-rose-600"
-                        : v.stock_quantity <= 5
-                        ? "text-amber-600"
-                        : ""
-                    }`}
-                  >
-                    {v.stock_quantity}
-                  </span>
-                  <span className="mx-1 text-muted-foreground text-xs">/</span>
-                  <span className="text-muted-foreground">{v.available_stock} available</span>
-                </TableCell>
-                <TableCell>
-                  <span
-                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border ${
-                      v.active
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : "bg-zinc-50 text-zinc-600 border-zinc-200"
-                    }`}
-                  >
-                    {v.active ? "Active" : "Inactive"}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <div className="flex justify-end">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      render={<Link href={`/admin/products/${v.productId}`} />}
-                    >
-                      <PencilIcon className="size-3.5 mr-1" />
-                      Manage
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-
-            {filteredVariants.length === 0 && (
-              <TableRow>
-                <TableCell
-                  colSpan={8}
-                  className="h-24 text-center text-muted-foreground text-sm"
+      <div className="hidden overflow-x-auto rounded-md border bg-background md:block">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Product & SKU</TableHead>
+            <TableHead>Combination</TableHead>
+            <TableHead>Price</TableHead>
+            <TableHead className="text-right">On Hand</TableHead>
+            <TableHead className="text-right">Reserved</TableHead>
+            <TableHead className="text-right">Available</TableHead>
+            <TableHead>Stock Status</TableHead>
+            <TableHead className="text-right">Action</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {variants.map((variant) => (
+            <TableRow key={variant.variant_id}>
+              <TableCell className="min-w-52">
+                <Link
+                  href={`/admin/products/${variant.product_id}?tab=variants`}
+                  className="block font-medium hover:underline"
                 >
-                  No variants found matching the filters.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+                  {variant.product_name}
+                </Link>
+                <span className="font-mono text-xs text-muted-foreground" translate="no">
+                  {variant.sku || "SKU pending"}
+                </span>
+              </TableCell>
+              <TableCell className="max-w-80 break-words text-sm">
+                {variant.combination}
+              </TableCell>
+              <TableCell className="tabular-nums">{formatBDT(variant.resolved_price)}</TableCell>
+              <TableCell className="text-right tabular-nums">{variant.on_hand_quantity}</TableCell>
+              <TableCell className="text-right tabular-nums">{variant.reserved_quantity}</TableCell>
+              <TableCell className="text-right font-semibold tabular-nums">
+                {variant.available_quantity}
+              </TableCell>
+              <TableCell><StockState variant={variant} /></TableCell>
+              <TableCell className="text-right">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  render={<Link href={`/admin/products/${variant.product_id}?tab=variants`} />}
+                >
+                  Manage <ArrowUpRightIcon aria-hidden="true" />
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+          {variants.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={8} className="h-28 text-center text-muted-foreground">
+                No variants match these filters.
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
       </div>
-    </div>
+    </>
   )
 }

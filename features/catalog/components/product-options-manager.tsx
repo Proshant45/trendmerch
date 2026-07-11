@@ -1,81 +1,311 @@
 "use client"
 
 import { PlusIcon, Trash2Icon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
+import { useEffect, useState, useTransition } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { configureProductOptionsAction } from "@/features/catalog/actions/catalog-actions"
 import type { OptionPresentation, ProductOption } from "@/lib/domain/catalog"
 
-type DraftValue = { id?: string; label: string; swatch_hex?: string; image_url?: string; sort_order: number }
-type DraftOption = { id?: string; name: string; presentation_type: OptionPresentation; sort_order: number; values: DraftValue[] }
+type DraftValue = {
+  id?: string
+  label: string
+  swatch_hex?: string
+  image_url?: string
+  sort_order: number
+}
 
-const inputClass = "h-9 rounded-md border border-input bg-background px-3 text-sm"
+type DraftOption = {
+  id?: string
+  name: string
+  presentation_type: OptionPresentation
+  sort_order: number
+  values: DraftValue[]
+}
 
-export function ProductOptionsManager({ productId, options }: { productId: string; options: ProductOption[] }) {
-  const [draft, setDraft] = useState<DraftOption[]>(() => options.map((option) => ({
-    id: option.id,
-    name: option.name,
-    presentation_type: option.presentation_type,
-    sort_order: option.sort_order,
-    values: option.values.map((value) => ({ id: value.id, label: value.label, swatch_hex: value.swatch_hex, image_url: value.image_url, sort_order: value.sort_order })),
-  })))
+const selectClassName =
+  "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+
+function presentationForName(name: string): OptionPresentation {
+  return /colou?r/i.test(name) ? "color" : "text"
+}
+
+export function ProductOptionsManager({
+  productId,
+  options,
+}: {
+  productId: string
+  options: ProductOption[]
+}) {
+  const router = useRouter()
+  const [draft, setDraft] = useState<DraftOption[]>(() =>
+    options.map((option) => ({
+      id: option.id,
+      name: option.name,
+      presentation_type: /^size$/i.test(option.name.trim()) ? "text" : option.presentation_type,
+      sort_order: option.sort_order,
+      values: option.values.map((value) => ({
+        id: value.id,
+        label: value.label,
+        swatch_hex: value.swatch_hex,
+        image_url: value.image_url,
+        sort_order: value.sort_order,
+      })),
+    }))
+  )
   const [isPending, startTransition] = useTransition()
+  const [isDirty, setIsDirty] = useState(false)
 
-  const addOption = () => setDraft((current) => [...current, { name: "", presentation_type: "text", sort_order: current.length, values: [{ label: "", sort_order: 0 }] }])
-  const removeOption = (index: number) => setDraft((current) => current.filter((_, itemIndex) => itemIndex !== index))
-  const updateOption = (index: number, patch: Partial<DraftOption>) => setDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item))
-  const addValue = (index: number) => updateOption(index, { values: [...draft[index].values, { label: "", sort_order: draft[index].values.length }] })
-  const removeValue = (optionIndex: number, valueIndex: number) => updateOption(optionIndex, { values: draft[optionIndex].values.filter((_, index) => index !== valueIndex) })
-  const updateValue = (optionIndex: number, valueIndex: number, patch: Partial<DraftValue>) => updateOption(optionIndex, { values: draft[optionIndex].values.map((value, index) => index === valueIndex ? { ...value, ...patch } : value) })
+  useEffect(() => {
+    if (!isDirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    const guardNavigation = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!target?.closest("a[href]")) return
+      if (!window.confirm("Discard unsaved option changes?")) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    window.addEventListener("beforeunload", warn)
+    document.addEventListener("click", guardNavigation, true)
+    return () => {
+      window.removeEventListener("beforeunload", warn)
+      document.removeEventListener("click", guardNavigation, true)
+    }
+  }, [isDirty])
 
-  const save = () => startTransition(async () => {
-    const result = await configureProductOptionsAction(productId, draft)
-    if (result.ok) toast.success(result.message)
-    else toast.error(result.message)
+  function updateOption(index: number, patch: Partial<DraftOption>) {
+    setIsDirty(true)
+    setDraft((current) => current.map((option, itemIndex) =>
+      itemIndex === index ? { ...option, ...patch } : option
+    ))
+  }
+
+  function addOption() {
+    setIsDirty(true)
+    setDraft((current) => [
+      ...current,
+      {
+        name: "",
+        presentation_type: "text",
+        sort_order: current.length,
+        values: [{ label: "", sort_order: 0 }],
+      },
+    ])
+  }
+
+  function updateOptionName(index: number, name: string) {
+    const option = draft[index]
+    updateOption(index, {
+      name,
+      presentation_type: option.id || option.name ? option.presentation_type : presentationForName(name),
+    })
+  }
+
+  function addValue(optionIndex: number) {
+    const option = draft[optionIndex]
+    const values = option.values
+    updateOption(optionIndex, {
+      values: [
+        ...values,
+        {
+          label: "",
+          sort_order: values.length,
+          swatch_hex: option.presentation_type === "color" ? "#111827" : undefined,
+        },
+      ],
+    })
+  }
+
+  function updateValue(optionIndex: number, valueIndex: number, patch: Partial<DraftValue>) {
+    updateOption(optionIndex, {
+      values: draft[optionIndex].values.map((value, index) =>
+        index === valueIndex ? { ...value, ...patch } : value
+      ),
+    })
+  }
+
+  function save() {
+    startTransition(async () => {
+      const result = await configureProductOptionsAction(productId, draft)
+      if (result.ok) {
+        toast.success(result.message)
+        setIsDirty(false)
+        router.refresh()
+      }
+      else toast.error(result.message)
+    })
+  }
+
+  const variantCount = draft.length === 0
+    ? 1
+    : draft.reduce((total, option) => total * option.values.length, 1)
+  const normalizedNames = draft.map((option) => option.name.trim().toLowerCase())
+  const hasInvalidDraft = draft.some((option, optionIndex) => {
+    const labels = option.values.map((value) => value.label.trim().toLowerCase())
+    const duplicateName = normalizedNames.indexOf(normalizedNames[optionIndex]) !== optionIndex
+    const invalidPresentation = option.values.some((value) =>
+      option.presentation_type === "color"
+        ? !/^#[0-9A-Fa-f]{6}$/.test(value.swatch_hex ?? "")
+        : option.presentation_type === "image"
+          ? !/^https?:\/\//i.test(value.image_url ?? "")
+          : false
+    )
+    return !option.name.trim() || duplicateName || option.values.length === 0 || labels.some((label) => !label) || new Set(labels).size !== labels.length || invalidPresentation
   })
 
-  const count = draft.reduce((total, option) => total * Math.max(option.values.length, 1), draft.length ? 1 : 0) || 1
-
   return (
-    <div className="space-y-5">
+    <section aria-labelledby="variant-options-heading" className="grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-semibold">Variant options</h3>
-          <p className="text-sm text-muted-foreground">Define reusable axes such as Size, Color, Material, or Pack. Saving generates the full Cartesian set.</p>
+          <h2 id="variant-options-heading" className="font-semibold">Variant Options</h2>
+          <p className="text-sm text-muted-foreground">
+            Add independent choices such as Size and Color. Every combination becomes a variant.
+          </p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={addOption}><PlusIcon /> Add option</Button>
+        <Button type="button" variant="outline" size="sm" onClick={addOption}>
+          <PlusIcon aria-hidden="true" /> Add Option
+        </Button>
       </div>
+
+      {draft.length === 0 && (
+        <div className="rounded-md border border-dashed p-8 text-center">
+          <p className="font-medium">This product has one default variant.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Add an option when customers need to choose size, color, material, or another attribute.</p>
+        </div>
+      )}
 
       {draft.map((option, optionIndex) => (
-        <div key={option.id ?? `new-${optionIndex}`} className="space-y-3 rounded-lg border bg-muted/20 p-4">
-          <div className="grid gap-3 sm:grid-cols-[1fr_180px_auto]">
-            <Input aria-label="Option name" placeholder="Option name, e.g. Size" value={option.name} onChange={(event) => updateOption(optionIndex, { name: event.target.value })} />
-            <select aria-label="Presentation" className={inputClass} value={option.presentation_type} onChange={(event) => updateOption(optionIndex, { presentation_type: event.target.value as OptionPresentation })}>
-              <option value="text">Text</option><option value="color">Color swatch</option><option value="image">Image</option>
-            </select>
-            <Button type="button" variant="ghost" size="icon-sm" onClick={() => removeOption(optionIndex)} aria-label={`Remove ${option.name || "option"}`}><Trash2Icon /></Button>
+        <fieldset key={option.id ?? `new-${optionIndex}`} className="rounded-md border p-4">
+          <legend className="sr-only">Option {optionIndex + 1}</legend>
+          <div className="grid items-end gap-3 md:grid-cols-[minmax(200px,1fr)_220px_auto]">
+            <Field>
+              <FieldLabel htmlFor={`option-name-${optionIndex}`}>Option Name</FieldLabel>
+              <Input
+                id={`option-name-${optionIndex}`}
+                name={`option-name-${optionIndex}`}
+                autoComplete="off"
+                value={option.name}
+                onChange={(event) => updateOptionName(optionIndex, event.target.value)}
+                placeholder="Size, Color, Material…"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`option-presentation-${optionIndex}`}>Display As</FieldLabel>
+              <select
+                id={`option-presentation-${optionIndex}`}
+                className={selectClassName}
+                value={option.presentation_type}
+                onChange={(event) => {
+                  const presentation = event.target.value as OptionPresentation
+                  updateOption(optionIndex, {
+                    presentation_type: presentation,
+                    values: option.values.map((value) => ({
+                      ...value,
+                      swatch_hex: presentation === "color" ? (value.swatch_hex || "#111827") : undefined,
+                      image_url: presentation === "image" ? value.image_url : undefined,
+                    })),
+                  })
+                }}
+              >
+                <option value="text">Text buttons</option>
+                <option value="color">Color swatches</option>
+                <option value="image">Image choices</option>
+              </select>
+            </Field>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove ${option.name || `option ${optionIndex + 1}`}`}
+              onClick={() => {
+                setIsDirty(true)
+                setDraft((current) => current.filter((_, index) => index !== optionIndex))
+              }}
+            >
+              <Trash2Icon aria-hidden="true" />
+            </Button>
           </div>
-          <div className="space-y-2 pl-3 border-l-2 border-orange-200">
+
+          <div className="mt-4 grid gap-2 border-l-2 border-orange-200 pl-4">
+            <div className="grid gap-2 text-xs font-semibold uppercase text-muted-foreground md:grid-cols-[minmax(200px,1fr)_220px_36px]">
+              <span>Value</span>
+              <span>{option.presentation_type === "color" ? "Swatch Color" : option.presentation_type === "image" ? "Image URL" : ""}</span>
+              <span />
+            </div>
             {option.values.map((value, valueIndex) => (
-              <div key={value.id ?? `new-${valueIndex}`} className="grid gap-2 sm:grid-cols-[1fr_140px_1fr_auto]">
-                <Input aria-label="Value label" placeholder="Value label" value={value.label} onChange={(event) => updateValue(optionIndex, valueIndex, { label: event.target.value })} />
-                {option.presentation_type === "color" ? <Input aria-label="Swatch hex" placeholder="#111827" value={value.swatch_hex ?? ""} onChange={(event) => updateValue(optionIndex, valueIndex, { swatch_hex: event.target.value })} /> : <span />}
-                {option.presentation_type === "image" ? <Input aria-label="Image URL" placeholder="https://…" value={value.image_url ?? ""} onChange={(event) => updateValue(optionIndex, valueIndex, { image_url: event.target.value })} /> : <span />}
-                <Button type="button" variant="ghost" size="icon-sm" disabled={option.values.length === 1} onClick={() => removeValue(optionIndex, valueIndex)} aria-label="Remove value"><Trash2Icon /></Button>
+              <div key={value.id ?? `new-${valueIndex}`} className="grid items-center gap-2 md:grid-cols-[minmax(200px,1fr)_220px_36px]">
+                <Input
+                  aria-label={`${option.name || "Option"} value ${valueIndex + 1}`}
+                  name={`option-${optionIndex}-value-${valueIndex}`}
+                  autoComplete="off"
+                  value={value.label}
+                  onChange={(event) => updateValue(optionIndex, valueIndex, { label: event.target.value })}
+                  placeholder="Enter value…"
+                />
+                {option.presentation_type === "color" ? (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label={`Color picker for ${value.label || `value ${valueIndex + 1}`}`}
+                      className="size-9 rounded-md border bg-background p-1"
+                      value={/^#[0-9A-Fa-f]{6}$/.test(value.swatch_hex ?? "") ? value.swatch_hex : "#111827"}
+                      onChange={(event) => updateValue(optionIndex, valueIndex, { swatch_hex: event.target.value.toUpperCase() })}
+                    />
+                    <Input
+                      aria-label={`Hex color for ${value.label || `value ${valueIndex + 1}`}`}
+                      value={value.swatch_hex ?? ""}
+                      onChange={(event) => updateValue(optionIndex, valueIndex, { swatch_hex: event.target.value })}
+                      placeholder="#111827"
+                      spellCheck={false}
+                    />
+                  </div>
+                ) : option.presentation_type === "image" ? (
+                  <Input
+                    type="url"
+                    aria-label={`Image URL for ${value.label || `value ${valueIndex + 1}`}`}
+                    value={value.image_url ?? ""}
+                    onChange={(event) => updateValue(optionIndex, valueIndex, { image_url: event.target.value })}
+                    placeholder="https://…"
+                    spellCheck={false}
+                  />
+                ) : <span />}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={option.values.length === 1}
+                  aria-label={`Remove ${value.label || `value ${valueIndex + 1}`}`}
+                  onClick={() => updateOption(optionIndex, { values: option.values.filter((_, index) => index !== valueIndex) })}
+                >
+                  <Trash2Icon aria-hidden="true" />
+                </Button>
               </div>
             ))}
-            <Button type="button" variant="ghost" size="sm" onClick={() => addValue(optionIndex)}><PlusIcon /> Add value</Button>
+            <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => addValue(optionIndex)}>
+              <PlusIcon aria-hidden="true" /> Add Value
+            </Button>
           </div>
-        </div>
+        </fieldset>
       ))}
 
-      <div className="flex items-center justify-between gap-3 border-t pt-4">
-        <p className={count > 100 ? "text-sm font-medium text-destructive" : "text-sm text-muted-foreground"}>{count} variant{count === 1 ? "" : "s"} will be active (maximum 100).</p>
-        <Button type="button" onClick={save} disabled={isPending || count > 100}>{isPending ? "Generating…" : "Save & generate"}</Button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+        <div>
+          <p className={variantCount > 100 ? "font-medium text-destructive" : "font-medium"}>
+            {variantCount} generated variant{variantCount === 1 ? "" : "s"}
+          </p>
+          <FieldDescription>Maximum 100 active combinations per product.</FieldDescription>
+          {hasInvalidDraft && <p className="mt-1 text-sm text-destructive" role="alert">Complete every unique option/value and provide valid swatches or image URLs.</p>}
+        </div>
+        <Button type="button" onClick={save} disabled={isPending || variantCount > 100 || hasInvalidDraft}>
+          {isPending ? "Saving…" : "Save Options & Generate Variants"}
+        </Button>
       </div>
-    </div>
+    </section>
   )
 }

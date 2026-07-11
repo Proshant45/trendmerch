@@ -22,6 +22,7 @@ import {
   type PaymentPlan,
 } from "@/lib/domain/orders"
 import { listDropProducts } from "@/lib/api/drops"
+import { formatBDT, takaToPoisha } from "@/lib/format/money"
 
 interface OrderFormProps {
   products: Product[]
@@ -75,7 +76,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
 
   // Sum dynamic totals
   const subtotal = items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0)
-  const total = Math.max(0, subtotal + deliveryCharge - discount)
+  const total = Math.max(0, subtotal + takaToPoisha(deliveryCharge) - takaToPoisha(discount))
 
   // Calculate Advance Required based on backend constraints
   let advanceRequired = 0
@@ -88,7 +89,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
       const advanceAmount = dropInfo?.advance_amount ?? 200
       advanceRequired = advanceAmount * totalQty
     } else {
-      advanceRequired = 200 // flat default for ready stock advance plans
+      advanceRequired = 20000 // flat ৳200 default for ready-stock advance plans
     }
   }
   if (advanceRequired > total) {
@@ -150,11 +151,11 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
 
     // Check if variant has override price (variants override base product price)
     let price = currentItem.unit_price
-    if (matchedVariant.price_override !== null && matchedVariant.price_override !== undefined && matchedVariant.price_override > 0) {
+    if (matchedVariant.price_override !== null && matchedVariant.price_override !== undefined) {
       price = matchedVariant.price_override
     }
 
-    const label = `${matchedVariant.size} / ${matchedVariant.color_name} (${matchedVariant.tshirt_type || "regular"})`
+    const label = matchedVariant.option_values?.map((value) => value.label).join(" / ") || matchedVariant.sku || "Default"
 
     setItems((prev) => {
       const next = [...prev]
@@ -426,7 +427,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                                   const stockInfo = v.available_stock
                                   return (
                                     <option key={v.id} value={v.id}>
-                                      {v.size} / {v.color_name} {v.price_override ? `(৳${v.price_override})` : ""} [Stock: {stockInfo > 0 ? stockInfo : "Out"}]
+                                      {v.option_values?.map((value) => value.label).join(" / ") || v.sku || "Default"} {v.price_override !== null && v.price_override !== undefined ? `(${formatBDT(v.price_override)})` : ""} [Stock: {stockInfo > 0 ? stockInfo : "Out"}]
                                     </option>
                                   )
                                 })}
@@ -443,10 +444,10 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                               />
                             </td>
                             <td className="py-3 pr-4 text-right align-middle font-medium">
-                              ৳{item.unit_price}
+                              {formatBDT(item.unit_price)}
                             </td>
                             <td className="py-3 pr-4 text-right align-middle font-semibold text-emerald-600">
-                              ৳{item.unit_price * item.quantity}
+                              {formatBDT(item.unit_price * item.quantity)}
                             </td>
                             <td className="py-3 text-center align-middle">
                               <Button
@@ -480,7 +481,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
             <CardContent className="space-y-3">
               <div className="flex justify-between items-center text-sm">
                 <span className="text-muted-foreground">Items Subtotal:</span>
-                <span className="font-semibold">৳{subtotal}</span>
+                <span className="font-semibold">{formatBDT(subtotal)}</span>
               </div>
               <div className="flex justify-between items-center text-sm">
                 <span className="text-muted-foreground">Delivery Charge:</span>
@@ -493,20 +494,20 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
               <hr className="border-muted" />
               <div className="flex justify-between items-center text-base font-bold">
                 <span>Grand Total:</span>
-                <span className="text-emerald-700 text-lg">৳{total}</span>
+                <span className="text-emerald-700 text-lg">{formatBDT(total)}</span>
               </div>
               <div className="grid grid-cols-2 gap-4 pt-3 border-t border-muted/50">
                 <div className="bg-amber-50 border border-amber-200 rounded-md p-3">
                   <span className="block text-xs font-semibold text-amber-700 uppercase tracking-wider">
                     Advance Required
                   </span>
-                  <span className="text-xl font-bold text-amber-800">৳{advanceRequired}</span>
+                  <span className="text-xl font-bold text-amber-800">{formatBDT(advanceRequired)}</span>
                 </div>
                 <div className="bg-zinc-50 border border-zinc-200 rounded-md p-3">
                   <span className="block text-xs font-semibold text-zinc-700 uppercase tracking-wider">
                     Amount Due at Delivery
                   </span>
-                  <span className="text-xl font-bold text-zinc-800">৳{amountDue}</span>
+                  <span className="text-xl font-bold text-zinc-800">{formatBDT(amountDue)}</span>
                 </div>
               </div>
             </CardContent>

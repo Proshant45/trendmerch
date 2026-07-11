@@ -20,12 +20,55 @@ export type InventoryBalance = {
 }
 
 export type InventoryDiscrepancy = {
-  VariantID: string
-  LocationID: string
-  CachedOnHand: number
-  MovementOnHand: number
-  CachedReserved: number
-  ActiveReserved: number
+  variant_id: string
+  location_id: string
+  product_name: string
+  sku: string
+  combination: string
+  cached_on_hand: number
+  movement_on_hand: number
+  cached_reserved: number
+  active_reserved: number
+}
+
+export type InventoryVariant = {
+  variant_id: string
+  product_id: string
+  product_name: string
+  sku: string
+  combination: string
+  resolved_price: number
+  price_override: number | null
+  on_hand_quantity: number
+  reserved_quantity: number
+  available_quantity: number
+  variant_active: boolean
+  product_status: string
+  has_movements: boolean
+}
+
+export type InventoryVariantPage = {
+  data: InventoryVariant[]
+  total: number
+  page: number
+  limit: number
+}
+
+export async function listInventoryVariants(
+  token: string,
+  filters: { search?: string; stock?: string; active?: string; product_id?: string; page?: number; limit?: number } = {},
+) {
+  return apiFetch<InventoryVariantPage>("/admin/inventory/variants", {
+    token,
+    query: {
+      search: filters.search,
+      stock: filters.stock,
+      active: filters.active,
+      product_id: filters.product_id,
+      page: filters.page?.toString(),
+      limit: filters.limit?.toString(),
+    },
+  })
 }
 
 export async function adjustInventory(

@@ -249,6 +249,12 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
                   <span className="text-muted-foreground">Discount Applied:</span>
                   <span className="font-medium text-rose-600">- {formatBDT(order.discount)}</span>
                 </div>
+                {order.rounding_adjustment !== 0 && (
+                  <div className="flex justify-between text-xs text-muted-foreground italic">
+                    <span>Rounding Adjustment:</span>
+                    <span>{order.rounding_adjustment > 0 ? "+" : "-"} ৳{Math.abs(order.rounding_adjustment / 100).toFixed(2)}</span>
+                  </div>
+                )}
                 <hr className="border-muted" />
                 <div className="flex justify-between text-base font-bold">
                   <span>Grand Total:</span>

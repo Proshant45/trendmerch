@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -12,18 +13,22 @@ import (
 )
 
 type fakeRepository struct {
-	categories map[string]*Category
-	products   map[string]*Product
-	variants   map[string]*ProductVariant
-	images     map[string]*ProductImage
+	categories   map[string]*Category
+	products     map[string]*Product
+	variants     map[string]*ProductVariant
+	images       map[string]*ProductImage
+	options      map[string][]ProductOption
+	usedProducts map[string]bool
 }
 
 func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
-		categories: make(map[string]*Category),
-		products:   make(map[string]*Product),
-		variants:   make(map[string]*ProductVariant),
-		images:     make(map[string]*ProductImage),
+		categories:   make(map[string]*Category),
+		products:     make(map[string]*Product),
+		variants:     make(map[string]*ProductVariant),
+		images:       make(map[string]*ProductImage),
+		options:      make(map[string][]ProductOption),
+		usedProducts: make(map[string]bool),
 	}
 }
 
@@ -75,12 +80,28 @@ func (r *fakeRepository) ListCategories(ctx context.Context) ([]Category, error)
 func (r *fakeRepository) ListPublicCategories(ctx context.Context) ([]Category, error) {
 	var cats []Category
 	for _, c := range r.categories {
-		if c.DeletedAt != nil || c.Status != CategoryStatusActive {
+		if !r.categoryEffectivelyActive(c) {
 			continue
 		}
 		cats = append(cats, *c)
 	}
 	return cats, nil
+}
+
+func (r *fakeRepository) categoryEffectivelyActive(category *Category) bool {
+	visited := map[string]bool{}
+	current := category
+	for current != nil {
+		if current.DeletedAt != nil || current.Status != CategoryStatusActive || visited[current.ID] {
+			return false
+		}
+		visited[current.ID] = true
+		if current.ParentCategoryID == nil {
+			return true
+		}
+		current = r.categories[*current.ParentCategoryID]
+	}
+	return false
 }
 
 func (r *fakeRepository) UpdateCategory(ctx context.Context, cat *Category) error {
@@ -123,6 +144,9 @@ func (r *fakeRepository) CreateProduct(ctx context.Context, p *Product) error {
 		}
 	}
 	r.products[p.ID] = p
+	variant := &ProductVariant{ID: "default-" + p.ID, ProductID: p.ID, SKU: p.ProductCode + "-0001", CombinationKey: "default", Active: true}
+	r.variants[variant.ID] = variant
+	p.Variants = []ProductVariant{*variant}
 	return nil
 }
 
@@ -246,7 +270,7 @@ func (r *fakeRepository) DeleteProduct(ctx context.Context, id string) error {
 
 func (r *fakeRepository) CreateVariant(ctx context.Context, v *ProductVariant) error {
 	if v.ID == "" {
-		v.ID = "var-" + v.Size + "-" + v.ColorName
+		v.ID = "var-" + v.ProductID + "-" + v.Size + "-" + v.ColorName
 	}
 	if !v.Active {
 		v.Active = true
@@ -266,6 +290,19 @@ func (r *fakeRepository) FindVariantByID(ctx context.Context, id string) (*Produ
 		return nil, ErrVariantNotFound
 	}
 	return v, nil
+}
+
+func (r *fakeRepository) VariantIsSellable(ctx context.Context, id string) (bool, error) {
+	v, err := r.FindVariantByID(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	p, ok := r.products[v.ProductID]
+	if !ok {
+		return false, nil
+	}
+	cat, ok := r.categories[p.CategoryID]
+	return ok && v.Active && p.Status == ProductStatusActive && r.categoryEffectivelyActive(cat), nil
 }
 
 func (r *fakeRepository) ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error) {
@@ -316,6 +353,53 @@ func (r *fakeRepository) ConsumeReservedStock(ctx context.Context, variantID str
 	return nil
 }
 
+func (r *fakeRepository) ConfigureProductOptions(ctx context.Context, productID string, options []ProductOption, combinations []VariantCombination, requireUnusedVariants bool) ([]ProductOption, []ProductVariant, error) {
+	if requireUnusedVariants && r.usedProducts[productID] {
+		return nil, nil, ErrProductOptionMigrationRequired
+	}
+	r.options[productID] = options
+	product := r.products[productID]
+	if product.ProductCode == "" {
+		product.ProductCode = productCode(product.Name)
+	}
+	byKey := map[string]*ProductVariant{}
+	for _, variant := range r.variants {
+		if variant.ProductID == productID {
+			byKey[variant.CombinationKey] = variant
+		}
+	}
+	active := map[string]bool{}
+	for i, combination := range combinations {
+		active[combination.Key] = true
+		variant := byKey[combination.Key]
+		if variant == nil {
+			variant = &ProductVariant{ID: "generated-" + combination.Key, ProductID: productID, SKU: product.ProductCode + "-" + fmt.Sprintf("%04d", len(byKey)+i+1), CombinationKey: combination.Key, Active: true}
+			r.variants[variant.ID] = variant
+		} else {
+			variant.Active = true
+		}
+	}
+	var variants []ProductVariant
+	for _, variant := range r.variants {
+		if variant.ProductID != productID {
+			continue
+		}
+		if !active[variant.CombinationKey] {
+			variant.Active = false
+		}
+		variants = append(variants, *variant)
+	}
+	return options, variants, nil
+}
+
+func (r *fakeRepository) ListProductOptions(ctx context.Context, productID string) ([]ProductOption, error) {
+	return r.options[productID], nil
+}
+
+func (r *fakeRepository) ProductVariantsAreUsed(ctx context.Context, productID string) (bool, error) {
+	return r.usedProducts[productID], nil
+}
+
 func (r *fakeRepository) DeleteVariant(ctx context.Context, id string) error {
 	v, ok := r.variants[id]
 	if !ok {
@@ -336,6 +420,13 @@ func (r *fakeRepository) CreateProductImage(ctx context.Context, image *ProductI
 	}
 	r.images[image.ID] = image
 	return nil
+}
+
+func (r *fakeRepository) CreateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error {
+	if err := r.UnsetPrimaryProductImages(ctx, image.ProductID, ""); err != nil {
+		return err
+	}
+	return r.CreateProductImage(ctx, image)
 }
 
 func (r *fakeRepository) FindProductImageByID(ctx context.Context, id string) (*ProductImage, error) {
@@ -364,6 +455,13 @@ func (r *fakeRepository) UpdateProductImage(ctx context.Context, image *ProductI
 	}
 	r.images[image.ID] = image
 	return nil
+}
+
+func (r *fakeRepository) UpdateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error {
+	if err := r.UnsetPrimaryProductImages(ctx, image.ProductID, image.ID); err != nil {
+		return err
+	}
+	return r.UpdateProductImage(ctx, image)
 }
 
 func (r *fakeRepository) DeleteProductImage(ctx context.Context, id string) error {
@@ -499,6 +597,230 @@ func TestDeleteCategorySoftDeletesWithProducts(t *testing.T) {
 	}
 }
 
+func TestCategoryHierarchyRejectsCycles(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+
+	root, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Men"})
+	if err != nil {
+		t.Fatalf("create root category: %v", err)
+	}
+	child, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "T-Shirts", ParentCategoryID: &root.ID})
+	if err != nil {
+		t.Fatalf("create child category: %v", err)
+	}
+	if child.ParentCategoryID == nil || *child.ParentCategoryID != root.ID {
+		t.Fatalf("expected parent %s, got %#v", root.ID, child.ParentCategoryID)
+	}
+
+	_, err = svc.UpdateCategory(t.Context(), root.ID, UpdateCategoryRequest{ParentCategoryID: OptionalString{Set: true, Value: child.ID}})
+	if !errors.Is(err, ErrCategoryCycle) {
+		t.Fatalf("expected category cycle error, got %v", err)
+	}
+}
+
+func TestPublicCategoriesExcludeActiveDescendantsOfInactiveParent(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	root, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Men"})
+	if err != nil {
+		t.Fatalf("create root: %v", err)
+	}
+	child, err := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "T-Shirts", ParentCategoryID: &root.ID})
+	if err != nil {
+		t.Fatalf("create child: %v", err)
+	}
+	inactive := CategoryStatusInactive
+	if _, err := svc.UpdateCategory(t.Context(), root.ID, UpdateCategoryRequest{Status: &inactive}); err != nil {
+		t.Fatalf("deactivate root: %v", err)
+	}
+	categories, err := svc.ListPublicCategories(t.Context())
+	if err != nil {
+		t.Fatalf("list public categories: %v", err)
+	}
+	for _, category := range categories {
+		if category.ID == child.ID {
+			t.Fatalf("active child of inactive parent must be hidden")
+		}
+	}
+}
+
+func TestConfigureProductOptionsGeneratesVariantsAndPreservesMatchingSKU(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Apparel"})
+	price := 55000
+	product, err := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Graphic Shirt", BasePrice: &price})
+	if err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	request := ConfigureProductOptionsRequest{Options: []ProductOptionInput{
+		{Name: "Size", Values: []ProductOptionValueInput{{Label: "S"}, {Label: "M"}}},
+		{Name: "Color", PresentationType: OptionPresentationColor, Values: []ProductOptionValueInput{{Label: "Black", SwatchHex: "#000000"}, {Label: "White", SwatchHex: "#ffffff"}}},
+	}}
+	configured, err := svc.ConfigureProductOptions(t.Context(), product.ID, request)
+	if err != nil {
+		t.Fatalf("configure options: %v", err)
+	}
+	activeVariants := 0
+	firstSKU := ""
+	for _, variant := range configured.Variants {
+		if variant.Active {
+			activeVariants++
+			if firstSKU == "" {
+				firstSKU = variant.SKU
+			}
+		}
+	}
+	if activeVariants != 4 {
+		t.Fatalf("expected 4 active generated variants, got %d", activeVariants)
+	}
+
+	request.Options[0].Values = request.Options[0].Values[:1]
+	reconfigured, err := svc.ConfigureProductOptions(t.Context(), product.ID, request)
+	if err != nil {
+		t.Fatalf("reconfigure options: %v", err)
+	}
+	found := false
+	for _, variant := range reconfigured.Variants {
+		if variant.SKU == firstSKU {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected matching generated variant to preserve SKU %q", firstSKU)
+	}
+}
+
+func TestConfigureProductOptionsRejectsInvalidPresentationMetadata(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Options"})
+	price := 55000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Option Product", BasePrice: &price})
+
+	tests := []ConfigureProductOptionsRequest{
+		{Options: []ProductOptionInput{{Name: "Color", PresentationType: OptionPresentationColor, Values: []ProductOptionValueInput{{Label: "Blue", SwatchHex: "blue"}}}}},
+		{Options: []ProductOptionInput{{Name: "Material", PresentationType: OptionPresentationImage, Values: []ProductOptionValueInput{{Label: "Cotton", ImageURL: "javascript:alert(1)"}}}}},
+	}
+	for _, request := range tests {
+		if _, err := svc.ConfigureProductOptions(t.Context(), product.ID, request); !errors.Is(err, ErrInvalidOptionValue) {
+			t.Fatalf("expected invalid presentation metadata error, got %v", err)
+		}
+	}
+}
+
+func TestConfigureProductOptionsClearsMetadataNotUsedByPresentation(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Metadata"})
+	price := 55000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Metadata Product", BasePrice: &price})
+
+	configured, err := svc.ConfigureProductOptions(t.Context(), product.ID, ConfigureProductOptionsRequest{Options: []ProductOptionInput{{Name: "Size", PresentationType: OptionPresentationText, Values: []ProductOptionValueInput{{Label: "M", SwatchHex: "#000000", ImageURL: "https://example.test/stale.png"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := configured.Options[0].Values[0]
+	if value.SwatchHex != "" || value.ImageURL != "" {
+		t.Fatalf("expected unused metadata to be cleared, got swatch=%q image=%q", value.SwatchHex, value.ImageURL)
+	}
+}
+
+func TestConfigureProductOptionsBlocksAxisChangesAfterVariantUse(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Used Options"})
+	price := 55000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Used Product", BasePrice: &price})
+	original := ConfigureProductOptionsRequest{Options: []ProductOptionInput{{Name: "Size", Values: []ProductOptionValueInput{{Label: "M"}, {Label: "L"}}}}}
+	if _, err := svc.ConfigureProductOptions(t.Context(), product.ID, original); err != nil {
+		t.Fatal(err)
+	}
+	repo.usedProducts[product.ID] = true
+
+	changedAxis := ConfigureProductOptionsRequest{Options: []ProductOptionInput{{Name: "Fit", Values: []ProductOptionValueInput{{Label: "M"}}}}}
+	if _, err := svc.ConfigureProductOptions(t.Context(), product.ID, changedAxis); !errors.Is(err, ErrProductOptionMigrationRequired) {
+		t.Fatalf("expected migration-required error, got %v", err)
+	}
+	original.Options[0].Values = append(original.Options[0].Values, ProductOptionValueInput{Label: "XL"})
+	if _, err := svc.ConfigureProductOptions(t.Context(), product.ID, original); err != nil {
+		t.Fatalf("expected value expansion on stable axis to remain allowed, got %v", err)
+	}
+}
+
+func TestConfigureProductOptionsRejectsForeignOptionAndValueIDs(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Ownership"})
+	price := 55000
+	first, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "First Product", BasePrice: &price})
+	second, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Second Product", BasePrice: &price})
+	configured, err := svc.ConfigureProductOptions(t.Context(), first.ID, ConfigureProductOptionsRequest{Options: []ProductOptionInput{{Name: "Size", Values: []ProductOptionValueInput{{Label: "M"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignOption := configured.Options[0]
+
+	_, err = svc.ConfigureProductOptions(t.Context(), second.ID, ConfigureProductOptionsRequest{Options: []ProductOptionInput{{ID: foreignOption.ID, Name: "Size", Values: []ProductOptionValueInput{{Label: "L"}}}}})
+	if !errors.Is(err, ErrInvalidProductOption) {
+		t.Fatalf("expected foreign option ID rejection, got %v", err)
+	}
+	_, err = svc.ConfigureProductOptions(t.Context(), second.ID, ConfigureProductOptionsRequest{Options: []ProductOptionInput{{Name: "Size", Values: []ProductOptionValueInput{{ID: foreignOption.Values[0].ID, Label: "M"}}}}})
+	if !errors.Is(err, ErrInvalidOptionValue) {
+		t.Fatalf("expected foreign value ID rejection, got %v", err)
+	}
+}
+
+func TestProductActivationRequiresCategoryVariantAndPrimaryImage(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Apparel"})
+	price := 55000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Ready Shirt", BasePrice: &price})
+	active := ProductStatusActive
+	if _, err := svc.UpdateProduct(t.Context(), product.ID, UpdateProductRequest{Status: &active}); !errors.Is(err, ErrProductNotActivatable) {
+		t.Fatalf("expected incomplete product activation to fail, got %v", err)
+	}
+	if _, err := svc.CreateProductImage(t.Context(), product.ID, CreateProductImageRequest{ObjectKey: "products/" + product.ID + "/main.webp", URL: "https://example.test/main.webp", ImageType: ProductImageTypeMockup, IsPrimary: true}); err != nil {
+		t.Fatalf("create image: %v", err)
+	}
+	updated, err := svc.UpdateProduct(t.Context(), product.ID, UpdateProductRequest{Status: &active})
+	if err != nil {
+		t.Fatalf("activate complete product: %v", err)
+	}
+	if updated.Status != ProductStatusActive {
+		t.Fatalf("expected active, got %s", updated.Status)
+	}
+}
+
+func TestUpdateVariantMerchandisingOnlyChangesPriceAndAvailability(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Merchandising"})
+	price := 55000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Generic Product", BasePrice: &price})
+	variants, err := svc.ListVariants(t.Context(), product.ID)
+	if err != nil || len(variants) != 1 {
+		t.Fatalf("expected default variant, variants=%d err=%v", len(variants), err)
+	}
+	override := OptionalInt{Set: true, Valid: true, Value: 60000}
+	inactive := false
+	updated, err := svc.UpdateVariantMerchandising(t.Context(), variants[0].ID, UpdateVariantMerchandisingRequest{PriceOverride: override, Active: &inactive})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ResolvedPrice != 60000 || updated.Active || updated.SKU != variants[0].SKU {
+		t.Fatalf("unexpected merchandising update: %#v", updated)
+	}
+	clear := OptionalInt{Set: true, Valid: false}
+	updated, err = svc.UpdateVariantMerchandising(t.Context(), variants[0].ID, UpdateVariantMerchandisingRequest{PriceOverride: clear})
+	if err != nil || updated.ResolvedPrice != price {
+		t.Fatalf("expected inherited base price, response=%#v err=%v", updated, err)
+	}
+}
+
 func TestCreateProductInvalidPrice(t *testing.T) {
 	repo := newFakeRepository()
 	svc := NewService(repo)
@@ -529,33 +851,20 @@ func TestVariantPriceResolution(t *testing.T) {
 		BasePrice:  intPtr(500),
 	})
 
-	// Variant with no price override
-	v1, err := svc.CreateVariant(context.Background(), p.ID, CreateVariantRequest{
-		Size:      "L",
-		ColorName: "Black",
-	})
+	variants, err := svc.ListVariants(context.Background(), p.ID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if v1.ResolvedPrice != 500 {
-		t.Errorf("expected resolved price 500, got %d", v1.ResolvedPrice)
+	if variants[0].ResolvedPrice != 500 {
+		t.Errorf("expected inherited price 500, got %d", variants[0].ResolvedPrice)
 	}
-
-	// Variant with price override
-	v2, err := svc.CreateVariant(context.Background(), p.ID, CreateVariantRequest{
-		Size:          "XL",
-		ColorName:     "Black",
-		PriceOverride: OptionalInt{Set: true, Valid: true, Value: 550},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if v2.ResolvedPrice != 550 {
-		t.Errorf("expected resolved price 550, got %d", v2.ResolvedPrice)
+	v2, err := svc.UpdateVariantMerchandising(context.Background(), variants[0].ID, UpdateVariantMerchandisingRequest{PriceOverride: OptionalInt{Set: true, Valid: true, Value: 550}})
+	if err != nil || v2.ResolvedPrice != 550 {
+		t.Fatalf("expected override price 550, response=%#v err=%v", v2, err)
 	}
 }
 
-func TestUpdateVariantReactivatesSoftDeletedVariant(t *testing.T) {
+func TestUpdateVariantMerchandisingCanReactivateVariant(t *testing.T) {
 	repo := newFakeRepository()
 	svc := NewService(repo)
 
@@ -565,24 +874,10 @@ func TestUpdateVariantReactivatesSoftDeletedVariant(t *testing.T) {
 		Name:       "Test Tee",
 		BasePrice:  intPtr(500),
 	})
-	v, err := svc.CreateVariant(context.Background(), p.ID, CreateVariantRequest{
-		Size:      "L",
-		ColorName: "Black",
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if err := svc.DeleteVariant(context.Background(), v.ID); err != nil {
-		t.Fatalf("unexpected error deleting variant: %v", err)
-	}
-	if repo.variants[v.ID].Active {
-		t.Error("expected variant to be inactive after delete")
-	}
-
-	updated, err := svc.UpdateVariant(context.Background(), v.ID, UpdateVariantRequest{
-		Active: boolPtr(true),
-	})
+	variants, _ := svc.ListVariants(context.Background(), p.ID)
+	v := variants[0]
+	repo.variants[v.ID].Active = false
+	updated, err := svc.UpdateVariantMerchandising(context.Background(), v.ID, UpdateVariantMerchandisingRequest{Active: boolPtr(true)})
 	if err != nil {
 		t.Fatalf("unexpected error reactivating variant: %v", err)
 	}
@@ -606,6 +901,37 @@ func TestCreateProductImageMakesFirstImagePrimary(t *testing.T) {
 	}
 	if !image.IsPrimary {
 		t.Error("expected first image to become primary automatically")
+	}
+}
+
+func TestActiveProductCannotLoseItsPrimaryImage(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Protected Images"})
+	price := 50000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Protected Product", BasePrice: &price})
+	image, err := svc.CreateProductImage(t.Context(), product.ID, CreateProductImageRequest{ObjectKey: "products/" + product.ID + "/primary.webp", URL: "https://example.test/primary.webp", ImageType: ProductImageTypeMockup, IsPrimary: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := ProductStatusActive
+	if _, err := svc.UpdateProduct(t.Context(), product.ID, UpdateProductRequest{Status: &active}); err != nil {
+		t.Fatal(err)
+	}
+	primary := false
+	if _, err := svc.UpdateProductImage(t.Context(), image.ID, UpdateProductImageRequest{IsPrimary: &primary}); !errors.Is(err, ErrProductNotActivatable) {
+		t.Fatalf("expected primary unset protection, got %v", err)
+	}
+	if err := svc.DeleteProductImage(t.Context(), image.ID); !errors.Is(err, ErrProductNotActivatable) {
+		t.Fatalf("expected primary delete protection, got %v", err)
+	}
+	inactiveCategory, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Inactive Destination"})
+	inactive := CategoryStatusInactive
+	if _, err := svc.UpdateCategory(t.Context(), inactiveCategory.ID, UpdateCategoryRequest{Status: &inactive}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdateProduct(t.Context(), product.ID, UpdateProductRequest{CategoryID: &inactiveCategory.ID}); !errors.Is(err, ErrProductNotActivatable) {
+		t.Fatalf("expected active-product category invariant, got %v", err)
 	}
 }
 

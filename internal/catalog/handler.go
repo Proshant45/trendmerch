@@ -252,28 +252,6 @@ func (h *Handler) GetPublicProductBySlug(c *gin.Context) {
 
 // --- Variants ---
 
-func (h *Handler) CreateVariant(c *gin.Context) {
-	productID := c.Param("id")
-	if productID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing product id"})
-		return
-	}
-
-	var req CreateVariantRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
-		return
-	}
-
-	resp, err := h.svc.CreateVariant(c.Request.Context(), productID, req)
-	if err != nil {
-		h.writeError(c, err)
-		return
-	}
-
-	c.JSON(http.StatusCreated, resp)
-}
-
 func (h *Handler) ListVariants(c *gin.Context) {
 	productID := c.Param("id")
 	if productID == "" {
@@ -290,41 +268,42 @@ func (h *Handler) ListVariants(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-func (h *Handler) UpdateVariant(c *gin.Context) {
+func (h *Handler) UpdateVariantMerchandising(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing variant id"})
 		return
 	}
-
-	var req UpdateVariantRequest
+	var req UpdateVariantMerchandisingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
 	}
-
-	resp, err := h.svc.UpdateVariant(c.Request.Context(), id, req)
+	resp, err := h.svc.UpdateVariantMerchandising(c.Request.Context(), id, req)
 	if err != nil {
 		h.writeError(c, err)
 		return
 	}
-
 	c.JSON(http.StatusOK, resp)
 }
 
-func (h *Handler) DeleteVariant(c *gin.Context) {
-	id := c.Param("id")
-	if id == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing variant id"})
+func (h *Handler) ConfigureProductOptions(c *gin.Context) {
+	productID := c.Param("id")
+	if productID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing product id"})
 		return
 	}
-
-	if err := h.svc.DeleteVariant(c.Request.Context(), id); err != nil {
+	var req ConfigureProductOptionsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	response, err := h.svc.ConfigureProductOptions(c.Request.Context(), productID, req)
+	if err != nil {
 		h.writeError(c, err)
 		return
 	}
-
-	c.Status(http.StatusNoContent)
+	c.JSON(http.StatusOK, response)
 }
 
 // --- Product Images ---
@@ -434,7 +413,7 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrDuplicateSlug), errors.Is(err, ErrDuplicateVariant), errors.Is(err, ErrDuplicateImageObject):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey):
+	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey), errors.Is(err, ErrCategoryCycle), errors.Is(err, ErrVariantLimitExceeded), errors.Is(err, ErrOptionHasNoValues), errors.Is(err, ErrInvalidProductOption), errors.Is(err, ErrInvalidOptionValue), errors.Is(err, ErrProductNotActivatable), errors.Is(err, ErrProductOptionMigrationRequired), errors.Is(err, ErrLastActiveVariant):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrImageStorageNotConfigured):
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})

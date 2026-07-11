@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"trendmerch-api/internal/customer"
 )
@@ -16,7 +15,6 @@ type Service interface {
 	GetOrderByNumber(ctx context.Context, number string) (*OrderResponse, error)
 	ListOrders(ctx context.Context, filter OrderFilter) (*OrderListResponse, error)
 	UpdateOrder(ctx context.Context, id string, req UpdateOrderRequest) (*OrderResponse, error)
-	UpdateOrderStatus(ctx context.Context, id string, req UpdateOrderStatusRequest) (*OrderResponse, error)
 	UpdateOrderPaymentStatus(ctx context.Context, id string, req UpdatePaymentStatusRequest) (*OrderResponse, error)
 	CreateReadyStockCheckout(ctx context.Context, customerID string, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error)
 	ListOrdersByCustomer(ctx context.Context, customerID string, page, limit int) (*CustomerOrderListResponse, error)
@@ -81,7 +79,13 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		}
 
 		// Fetch product and variant info from CatalogReader
-		varInfo, err := s.catalogReader.GetVariant(ctx, itemReq.VariantID)
+		var varInfo *CatalogVariantInfo
+		var err error
+		if itemReq.DropID == "" {
+			varInfo, err = s.catalogReader.GetSellableVariant(ctx, itemReq.VariantID)
+		} else {
+			varInfo, err = s.catalogReader.GetVariant(ctx, itemReq.VariantID)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +145,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 			VariantID:            &itemReq.VariantID,
 			DropID:               dropIDPtr,
 			ProductNameSnapshot:  prodInfo.Name,
-			VariantLabelSnapshot: varInfo.ColorName + " / " + varInfo.Size,
+			VariantLabelSnapshot: varInfo.CombinationLabel,
 			TshirtTypeSnapshot:   varInfo.TShirtType,
 			SizeSnapshot:         varInfo.Size,
 			ColorSnapshot:        varInfo.ColorName,
@@ -174,10 +178,11 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		discount = 0
 	}
 
-	total := subtotal + deliveryCharge - discount
-	if total < 0 {
+	rawTotal := subtotal + deliveryCharge - discount
+	if rawTotal < 0 {
 		return nil, ErrInvalidPricing
 	}
+	total, roundingAdjustment := roundPoishaToTaka(rawTotal)
 
 	// Calculate Advance Required
 	advanceRequired := 0
@@ -190,11 +195,11 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 				advanceRequired = *dropInfo.AdvanceAmount * totalQty
 			} else {
 				// Preorder fallback if drop has no custom advance
-				advanceRequired = 200 * totalQty
+				advanceRequired = 20000 * totalQty
 			}
 		} else {
 			// Ready stock flat advance default
-			advanceRequired = 200
+			advanceRequired = 20000
 		}
 	}
 
@@ -228,6 +233,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		Subtotal:                subtotal,
 		DeliveryCharge:          deliveryCharge,
 		Discount:                discount,
+		RoundingAdjustment:      roundingAdjustment,
 		Total:                   total,
 		AdvanceRequired:         advanceRequired,
 		AmountDue:               total,
@@ -374,11 +380,13 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 	}
 
 	// Recalculate totals
-	total := o.Subtotal + o.DeliveryCharge - o.Discount
-	if total < 0 {
+	rawTotal := o.Subtotal + o.DeliveryCharge - o.Discount
+	if rawTotal < 0 {
 		return nil, ErrInvalidPricing
 	}
+	total, roundingAdjustment := roundPoishaToTaka(rawTotal)
 	o.Total = total
+	o.RoundingAdjustment = roundingAdjustment
 
 	// Recalculate Advance Required
 	advanceRequired := 0
@@ -401,10 +409,10 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 			if err == nil && dropInfo.AdvanceAmount != nil {
 				advanceRequired = *dropInfo.AdvanceAmount * totalQty
 			} else {
-				advanceRequired = 200 * totalQty
+				advanceRequired = 20000 * totalQty
 			}
 		} else {
-			advanceRequired = 200
+			advanceRequired = 20000
 		}
 	}
 	if advanceRequired > total {
@@ -414,108 +422,6 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 	o.AmountDue = total
 
 	if err := s.repo.UpdateOrder(ctx, o); err != nil {
-		return nil, err
-	}
-
-	resp := ToOrderResponse(o)
-	return &resp, nil
-}
-
-func (s *service) UpdateOrderStatus(ctx context.Context, id string, req UpdateOrderStatusRequest) (*OrderResponse, error) {
-	var response *OrderResponse
-	err := s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader) error {
-		var err error
-		response, err = updateOrderStatus(ctx, repo, catalogReader, id, req)
-		return err
-	})
-	return response, err
-}
-
-func updateOrderStatus(ctx context.Context, repo Repository, catalogReader CatalogReader, id string, req UpdateOrderStatusRequest) (*OrderResponse, error) {
-	o, err := repo.FindOrderByIDForUpdate(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-
-	newStatus := strings.ToLower(strings.TrimSpace(req.Status))
-	if newStatus == "" {
-		return nil, ErrInvalidOrderStatus
-	}
-
-	if !CanTransitionOrder(o.OrderStatus, newStatus) {
-		return nil, ErrInvalidOrderTransition
-	}
-
-	oldStatus := o.OrderStatus
-
-	// Trigger stock reservation when transitioning from pending_confirmation to confirmed
-	if oldStatus == OrderStatusPendingConfirmation && newStatus == OrderStatusConfirmed {
-		type reservedItem struct {
-			variantID string
-			quantity  int
-		}
-		var reserved []reservedItem
-		var reserveErr error
-
-		for _, item := range o.Items {
-			if item.FulfillmentType == "stock" && item.VariantID != nil {
-				if err := catalogReader.ReserveStock(ctx, *item.VariantID, item.Quantity); err != nil {
-					reserveErr = err
-					break
-				}
-				reserved = append(reserved, reservedItem{
-					variantID: *item.VariantID,
-					quantity:  item.Quantity,
-				})
-			}
-		}
-
-		if reserveErr != nil {
-			// Rollback successful stock reservations
-			for _, r := range reserved {
-				_ = catalogReader.ReleaseStock(ctx, r.variantID, r.quantity)
-			}
-			return nil, reserveErr
-		}
-	}
-
-	// Trigger stock release when order is cancelled from a confirmed/processing state
-	if oldStatus != OrderStatusPendingConfirmation && newStatus == OrderStatusCancelled {
-		for _, item := range o.Items {
-			if item.FulfillmentType == "stock" && item.VariantID != nil {
-				if err := catalogReader.ReleaseStock(ctx, *item.VariantID, item.Quantity); err != nil {
-					return nil, err
-				}
-			}
-		}
-	}
-
-	if newStatus == OrderStatusShipped {
-		for _, item := range o.Items {
-			if item.FulfillmentType == "stock" && item.VariantID != nil {
-				if err := catalogReader.ConsumeReservedStock(ctx, *item.VariantID, item.Quantity); err != nil {
-					return nil, err
-				}
-			}
-		}
-	}
-
-	o.OrderStatus = newStatus
-
-	now := time.Now()
-	if newStatus == OrderStatusConfirmed {
-		o.ConfirmedAt = &now
-		o.DeliveryStatus = DeliveryStatusReadyForShipment
-		if o.OrderType == OrderTypeReadyStock && o.PaymentPlan == PaymentPlanCODOnly {
-			o.PaymentStatus = PaymentStatusCODPending
-		}
-	} else if newStatus == OrderStatusCancelled {
-		o.CancelledAt = &now
-	} else if newStatus == OrderStatusCompleted {
-		o.CompletedAt = &now
-	}
-
-	if err := repo.UpdateOrder(ctx, o); err != nil {
 		return nil, err
 	}
 
@@ -571,19 +477,12 @@ func (s *service) CreateReadyStockCheckout(ctx context.Context, customerID strin
 		if item.Quantity <= 0 {
 			return nil, ErrInvalidPricing
 		}
-		variant, err := s.catalogReader.GetVariant(ctx, item.VariantID)
+		variant, err := s.catalogReader.GetSellableVariant(ctx, item.VariantID)
 		if err != nil {
 			return nil, err
 		}
 		if !variant.Active || variant.AvailableStock < item.Quantity {
 			return nil, ErrInsufficientStock
-		}
-		product, err := s.catalogReader.GetProduct(ctx, variant.ProductID)
-		if err != nil {
-			return nil, err
-		}
-		if product.Status != "active" {
-			return nil, ErrProductNotFound
 		}
 		items = append(items, CreateOrderItemRequest{
 			ProductID: variant.ProductID,
@@ -654,6 +553,13 @@ func deliveryChargeForZone(zone string) (int, error) {
 	default:
 		return 0, ErrInvalidDeliveryZone
 	}
+}
+
+// roundPoishaToTaka applies the commercial settlement rule: nearest whole taka,
+// with an exact half-taka rounded upward. The adjustment is persisted on orders.
+func roundPoishaToTaka(poisha int) (total int, adjustment int) {
+	rounded := ((poisha + 50) / 100) * 100
+	return rounded, rounded - poisha
 }
 
 func validatePaymentPlanAgainstDropRule(paymentPlan string, paymentRule string) error {

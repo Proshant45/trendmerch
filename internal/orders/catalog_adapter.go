@@ -2,9 +2,8 @@ package orders
 
 import (
 	"context"
-	"errors"
-
 	"trendmerch-api/internal/catalog"
+	"trendmerch-api/internal/inventory"
 )
 
 type CatalogProductReader struct {
@@ -33,33 +32,51 @@ func (r *CatalogProductReader) GetVariant(ctx context.Context, variantID string)
 	if err != nil {
 		return nil, ErrProductNotFound
 	}
+	var combination string
+	if err := r.catalogRepo.DB().WithContext(ctx).Raw(`SELECT COALESCE(string_agg(po.name || ': ' || pov.label, ' · ' ORDER BY po.sort_order, pov.sort_order),'Default')
+		FROM variant_option_values vov JOIN product_option_values pov ON pov.id=vov.option_value_id
+		JOIN product_options po ON po.id=pov.product_option_id WHERE vov.variant_id=?`, variantID).Scan(&combination).Error; err != nil {
+		return nil, err
+	}
 	return &CatalogVariantInfo{
-		ID:             v.ID,
-		ProductID:      v.ProductID,
-		Size:           v.Size,
-		ColorName:      v.ColorName,
-		TShirtType:     v.TShirtType,
-		PriceOverride:  v.PriceOverride,
-		Active:         v.Active,
-		AvailableStock: v.AvailableStock(),
+		ID:               v.ID,
+		ProductID:        v.ProductID,
+		SKU:              v.SKU,
+		CombinationLabel: combination,
+		Size:             v.Size,
+		ColorName:        v.ColorName,
+		TShirtType:       v.TShirtType,
+		PriceOverride:    v.PriceOverride,
+		Active:           v.Active,
+		AvailableStock:   v.AvailableStock(),
 	}, nil
 }
 
-func (r *CatalogProductReader) ReserveStock(ctx context.Context, variantID string, quantity int) error {
-	return mapCatalogStockError(r.catalogRepo.ReserveStock(ctx, variantID, quantity))
-}
-
-func (r *CatalogProductReader) ReleaseStock(ctx context.Context, variantID string, quantity int) error {
-	return mapCatalogStockError(r.catalogRepo.ReleaseStock(ctx, variantID, quantity))
-}
-
-func (r *CatalogProductReader) ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error {
-	return mapCatalogStockError(r.catalogRepo.ConsumeReservedStock(ctx, variantID, quantity))
-}
-
-func mapCatalogStockError(err error) error {
-	if errors.Is(err, catalog.ErrInsufficientStock) {
-		return ErrInsufficientStock
+func (r *CatalogProductReader) GetSellableVariant(ctx context.Context, variantID string) (*CatalogVariantInfo, error) {
+	sellable, err := r.catalogRepo.VariantIsSellable(ctx, variantID)
+	if err != nil {
+		return nil, err
 	}
-	return err
+	if !sellable {
+		return nil, ErrCatalogItemUnsellable
+	}
+	variant, err := r.GetVariant(ctx, variantID)
+	if err != nil {
+		return nil, err
+	}
+	var balance struct {
+		OnHand   int
+		Reserved int
+	}
+	if err := r.catalogRepo.DB().WithContext(ctx).Table("inventory_balances").
+		Select("on_hand_quantity AS on_hand, reserved_quantity AS reserved").
+		Where("variant_id = ? AND location_id = ?", variantID, inventory.DefaultLocationID).
+		Scan(&balance).Error; err != nil {
+		return nil, err
+	}
+	variant.AvailableStock = balance.OnHand - balance.Reserved
+	if variant.AvailableStock < 0 {
+		variant.AvailableStock = 0
+	}
+	return variant, nil
 }

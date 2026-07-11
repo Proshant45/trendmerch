@@ -11,7 +11,7 @@ The collection of sellable product information: categories, size charts, product
 _Avoid_: Product management, inventory catalog
 
 **Category**:
-A required storefront grouping used to organize products for navigation and filtering.
+A node in the hierarchical storefront taxonomy used to organize products for navigation and filtering; a Category may have one parent and any number of descendants, but cycles are forbidden.
 _Avoid_: Collection, menu group
 
 **Size Chart**:
@@ -38,29 +38,61 @@ _Avoid_: File upload, asset blob
 The publication state of a product: draft, active, paused, or archived.
 _Avoid_: Active flag, visibility flag
 
+**Product Activation**:
+The transition that makes a Product storefront-ready, requiring an active Category, at least one active Product Variant, a primary Product Image, and valid resolved prices; stock availability is not an activation requirement.
+_Avoid_: Product availability, product creation
+
 **Product Variant**:
-The purchasable size, color, and T-shirt type combination for a product.
+The purchasable combination of a Product's Option Values, with its own SKU, price, status, and inventory identity; a Product without configurable options has one default Product Variant.
 _Avoid_: SKU item, option
+
+**Product Option**:
+An ordered configurable dimension of a Product, such as size, color, material, or style.
+_Avoid_: Variant type, attribute
+
+**Option Value**:
+An ordered allowed value within a Product Option, such as medium, black, cotton, or oversized.
+_Avoid_: Variant value, attribute value
+
+**Variant Generation**:
+The creation and reconciliation of Product Variants from the Cartesian combinations of a Product's Option Values.
+_Avoid_: SKU generation, option creation
+
+**SKU**:
+The globally unique, immutable operational identifier assigned to a Product Variant for inventory handling, labels, and reconciliation.
+_Avoid_: Variant label, product code
+
+**Product Code**:
+The immutable short identifier used as the stable prefix when generating SKUs for a Product's variants.
+_Avoid_: Product slug, SKU
 
 **Resolved Variant Price**:
 The customer-facing price for a product variant, using the variant price override when present and otherwise the product base price.
 _Avoid_: Final price, computed price
 
-**T-Shirt Type**:
-The controlled fit/type classification for a variant, such as regular, oversized, or drop shoulder.
-_Avoid_: Product style, fit label
-
-**Size**:
-The controlled size value for a product variant.
-_Avoid_: Measurement, dimension
-
-**Color Name**:
-The merchandising name for a variant color, optionally paired with a hex color for storefront swatches.
-_Avoid_: Color code, shade
-
 **Available Stock**:
-The ready-stock quantity available for new confirmed orders, calculated as stock quantity minus reserved quantity.
+The ready-stock quantity available for new confirmations, calculated as the greater of zero or On-hand Stock minus Reserved Stock.
 _Avoid_: Inventory balance, stock count
+
+**On-hand Stock**:
+The physical sellable quantity currently controlled by TrendMerch, including units already reserved for confirmed orders.
+_Avoid_: Stock quantity, available stock
+
+**Reserved Stock**:
+The portion of On-hand Stock allocated to confirmed orders but not yet dispatched.
+_Avoid_: Held stock, sold stock
+
+**Inventory Movement**:
+An immutable record of a change to a Product Variant's On-hand Stock, including its quantity delta, business reason, time, and responsible actor or system operation.
+_Avoid_: Stock edit, inventory update
+
+**Stock Shortage**:
+The operational condition where a Product Variant's Reserved Stock exceeds its truthful On-hand Stock and one or more reservations require resolution.
+_Avoid_: Negative stock, out of stock
+
+**Inventory Location**:
+A physical or logical place where On-hand Stock is controlled and against which Inventory Movements and Stock Reservations are recorded.
+_Avoid_: Warehouse field, stock source
 
 ### Drops and Orders
 
@@ -92,9 +124,33 @@ _Avoid_: Channel, fulfillment mode
 A purchased line in an order with product and variant details preserved as they were at order time.
 _Avoid_: Cart item, order row
 
+**Order Confirmation**:
+TrendMerch's acceptance of a ready-stock order after its payment-plan requirements and stock availability have been satisfied, causing its stock to be reserved.
+_Avoid_: Order approval, payment confirmation
+
+**Order Expiry**:
+The automatic cancellation of an unconfirmed ready-stock checkout Order after its confirmation window ends; it has no inventory effect because no stock was reserved.
+_Avoid_: Reservation expiry, order rejection
+
 **Stock Reservation**:
 Ready stock held for a confirmed or payment-confirmed order before dispatch, cancellation, or sale completion.
 _Avoid_: Cart hold, inventory lock
+
+**Dispatch**:
+The handoff of a ready-stock order to delivery, when its Reserved Stock is consumed and the units leave TrendMerch's controlled inventory.
+_Avoid_: Order completion, stock release
+
+**Return-to-stock**:
+The inventory action that restores a returned unit to On-hand Stock only after TrendMerch physically receives and accepts it as sellable.
+_Avoid_: Delivery return, automatic restock
+
+**Return**:
+A workflow for receiving and assessing a specified quantity from an Order Item after dispatch; an Order's partial or full return outcome is derived from its returned item quantities.
+_Avoid_: Order cancellation, automatic refund
+
+**Return Disposition**:
+The inspection outcome for returned units: sellable, damaged, or rejected; only sellable units qualify for Return-to-stock.
+_Avoid_: Return status, stock condition
 
 ### Request and Quote Workflows
 
@@ -115,6 +171,14 @@ The customer-facing proof of a custom design that must be approved before produc
 _Avoid_: Mockup, artwork file
 
 ### Payments and Delivery
+
+**Money**:
+A BDT amount stored and calculated as integer poisha; customer payment and refund settlement is rounded to whole taka.
+_Avoid_: Float amount, integer taka
+
+**Rounding Adjustment**:
+The explicit difference between a poisha-precise calculated amount and its nearest-taka, half-up settlement amount.
+_Avoid_: Hidden rounding, decimal remainder
 
 **Manual Payment**:
 A customer-submitted bKash, Nagad, or bank payment that requires admin verification.
@@ -179,6 +243,10 @@ _Avoid_: Supplier, factory
 **Admin User**:
 A backend operator account used by people who manage catalog, orders, payments, delivery, production, support, and operations.
 _Avoid_: Staff user, operator account
+
+**Admin Permission**:
+A named authorization capability that allows an Admin User to perform a sensitive catalog, inventory, order, or payment operation.
+_Avoid_: Admin access, login role
 
 **Customer Account**:
 A customer login backed by phone number OTP verification, enabling authenticated checkout and order history.

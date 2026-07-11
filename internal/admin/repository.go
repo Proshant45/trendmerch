@@ -78,7 +78,22 @@ func (r *SQLRepository) List(ctx context.Context, filter UserFilter) ([]User, er
 }
 
 func (r *SQLRepository) Create(ctx context.Context, user *User) error {
-	if err := r.db.WithContext(ctx).Create(user).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
+		permissions := []string{PermissionCatalogManage, PermissionOrdersManage}
+		if user.Role == UserRoleAdmin {
+			permissions = []string{PermissionCatalogManage, PermissionInventoryAdjust, PermissionOrdersManage, PermissionPaymentsManage}
+		}
+		for _, permission := range permissions {
+			if err := tx.Exec("INSERT INTO admin_permissions(user_id,permission) VALUES (?,?) ON CONFLICT DO NOTHING", user.ID, permission).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicateUser
 		}

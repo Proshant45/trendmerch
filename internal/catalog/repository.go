@@ -3,10 +3,14 @@ package catalog
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"trendmerch-api/internal/inventory"
 )
 
 type Repository interface {
@@ -34,20 +38,21 @@ type Repository interface {
 	DeleteProduct(ctx context.Context, id string) error
 
 	// Variants
-	CreateVariant(ctx context.Context, v *ProductVariant) error
 	FindVariantByID(ctx context.Context, id string) (*ProductVariant, error)
+	VariantIsSellable(ctx context.Context, id string) (bool, error)
 	ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error)
 	UpdateVariant(ctx context.Context, v *ProductVariant) error
-	DeleteVariant(ctx context.Context, id string) error
-	ReserveStock(ctx context.Context, variantID string, quantity int) error
-	ReleaseStock(ctx context.Context, variantID string, quantity int) error
-	ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error
+	ConfigureProductOptions(ctx context.Context, productID string, options []ProductOption, combinations []VariantCombination, requireUnusedVariants bool) ([]ProductOption, []ProductVariant, error)
+	ListProductOptions(ctx context.Context, productID string) ([]ProductOption, error)
+	ProductVariantsAreUsed(ctx context.Context, productID string) (bool, error)
 
 	// Product Images
 	CreateProductImage(ctx context.Context, image *ProductImage) error
+	CreateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error
 	FindProductImageByID(ctx context.Context, id string) (*ProductImage, error)
 	ListProductImagesByProduct(ctx context.Context, productID string) ([]ProductImage, error)
 	UpdateProductImage(ctx context.Context, image *ProductImage) error
+	UpdateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error
 	DeleteProductImage(ctx context.Context, id string) error
 	UnsetPrimaryProductImages(ctx context.Context, productID string, exceptImageID string) error
 }
@@ -112,7 +117,14 @@ func (r *SQLRepository) ListCategories(ctx context.Context) ([]Category, error) 
 
 func (r *SQLRepository) ListPublicCategories(ctx context.Context) ([]Category, error) {
 	var categories []Category
-	if err := r.db.WithContext(ctx).Where("status = ? AND deleted_at IS NULL", CategoryStatusActive).Order("sort_order asc, name asc").Find(&categories).Error; err != nil {
+	query := `WITH RECURSIVE visible_categories AS (
+		SELECT * FROM categories WHERE parent_category_id IS NULL AND status = ? AND deleted_at IS NULL
+		UNION ALL
+		SELECT child.* FROM categories child
+		JOIN visible_categories parent ON parent.id = child.parent_category_id
+		WHERE child.status = ? AND child.deleted_at IS NULL
+	) SELECT * FROM visible_categories ORDER BY sort_order ASC, name ASC`
+	if err := r.db.WithContext(ctx).Raw(query, CategoryStatusActive, CategoryStatusActive).Scan(&categories).Error; err != nil {
 		return nil, err
 	}
 	return categories, nil
@@ -134,7 +146,6 @@ func (r *SQLRepository) DeleteCategory(ctx context.Context, id string) error {
 		Where("id = ? AND deleted_at IS NULL", id).
 		Updates(map[string]any{
 			"status":     CategoryStatusInactive,
-			"deleted_at": gorm.Expr("now()"),
 			"updated_at": gorm.Expr("now()"),
 		})
 	if result.Error != nil {
@@ -157,7 +168,21 @@ func (r *SQLRepository) HasProducts(ctx context.Context, categoryID string) (boo
 // --- Products ---
 
 func (r *SQLRepository) CreateProduct(ctx context.Context, p *Product) error {
-	if err := r.db.WithContext(ctx).Create(p).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(p).Error; err != nil {
+			return err
+		}
+		variant := ProductVariant{
+			ID: newUUID(), ProductID: p.ID, SKU: p.ProductCode + "-0001",
+			CombinationKey: "default", Active: true,
+		}
+		if err := tx.Create(&variant).Error; err != nil {
+			return err
+		}
+		p.Variants = []ProductVariant{variant}
+		return nil
+	})
+	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicateSlug
 		}
@@ -174,6 +199,11 @@ func (r *SQLRepository) FindProductByID(ctx context.Context, id string) (*Produc
 		}
 		return nil, err
 	}
+	products := []Product{p}
+	if err := hydrateInventoryBalances(r.db.WithContext(ctx), products); err != nil {
+		return nil, err
+	}
+	p = products[0]
 	return &p, nil
 }
 
@@ -185,6 +215,11 @@ func (r *SQLRepository) FindProductBySlug(ctx context.Context, slug string) (*Pr
 		}
 		return nil, err
 	}
+	products := []Product{p}
+	if err := hydrateInventoryBalances(r.db.WithContext(ctx), products); err != nil {
+		return nil, err
+	}
+	p = products[0]
 	return &p, nil
 }
 
@@ -202,17 +237,30 @@ func (r *SQLRepository) ListProducts(ctx context.Context, filter ProductFilter) 
 	if err := query.Order("created_at desc").Find(&products).Error; err != nil {
 		return nil, err
 	}
+	if err := hydrateInventoryBalances(r.db.WithContext(ctx), products); err != nil {
+		return nil, err
+	}
 	return products, nil
 }
 
 func (r *SQLRepository) FindPublicProductBySlug(ctx context.Context, slug string) (*Product, error) {
 	var p Product
-	if err := preloadProductRelations(r.db.WithContext(ctx)).Where("slug = ? AND status = ?", strings.ToLower(strings.TrimSpace(slug)), ProductStatusActive).First(&p).Error; err != nil {
+	visibleCategories := `WITH RECURSIVE visible AS (
+		SELECT id FROM categories WHERE parent_category_id IS NULL AND status='active' AND deleted_at IS NULL
+		UNION ALL SELECT child.id FROM categories child JOIN visible parent ON parent.id=child.parent_category_id
+		WHERE child.status='active' AND child.deleted_at IS NULL
+	) SELECT id FROM visible`
+	if err := preloadProductRelations(r.db.WithContext(ctx)).Where("slug = ? AND status = ? AND category_id IN ("+visibleCategories+") AND EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id=products.id AND pi.is_primary=true) AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id=products.id AND pv.active=true)", strings.ToLower(strings.TrimSpace(slug)), ProductStatusActive).First(&p).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProductNotFound
 		}
 		return nil, err
 	}
+	products := []Product{p}
+	if err := hydrateInventoryBalances(r.db.WithContext(ctx), products); err != nil {
+		return nil, err
+	}
+	p = products[0]
 	return &p, nil
 }
 
@@ -220,11 +268,23 @@ func (r *SQLRepository) ListPublicProducts(ctx context.Context, filter PublicPro
 	var total int64
 	var products []Product
 
-	query := r.db.WithContext(ctx).Model(&Product{}).Where("products.status = ?", ProductStatusActive)
+	visibleCategories := `WITH RECURSIVE visible AS (
+		SELECT id,parent_category_id,slug FROM categories WHERE parent_category_id IS NULL AND status='active' AND deleted_at IS NULL
+		UNION ALL SELECT child.id,child.parent_category_id,child.slug FROM categories child JOIN visible parent ON parent.id=child.parent_category_id
+		WHERE child.status='active' AND child.deleted_at IS NULL
+	) SELECT id FROM visible`
+	query := r.db.WithContext(ctx).Model(&Product{}).Where("products.status = ? AND products.category_id IN ("+visibleCategories+") AND EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id=products.id AND pi.is_primary=true) AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id=products.id AND pv.active=true)", ProductStatusActive)
 
 	if filter.CategorySlug != "" {
-		query = query.Joins("JOIN categories ON categories.id = products.category_id").
-			Where("categories.slug = ? AND categories.deleted_at IS NULL AND categories.status = ?", filter.CategorySlug, CategoryStatusActive)
+		descendants := `WITH RECURSIVE visible AS (
+			SELECT id,parent_category_id,slug FROM categories WHERE parent_category_id IS NULL AND status='active' AND deleted_at IS NULL
+			UNION ALL SELECT child.id,child.parent_category_id,child.slug FROM categories child JOIN visible parent ON parent.id=child.parent_category_id
+			WHERE child.status='active' AND child.deleted_at IS NULL
+		), selected AS (
+			SELECT id FROM visible WHERE slug=?
+			UNION ALL SELECT child.id FROM visible child JOIN selected parent ON child.parent_category_id=parent.id
+		) SELECT id FROM selected`
+		query = query.Where("products.category_id IN ("+descendants+")", filter.CategorySlug)
 	}
 	if filter.Featured != nil {
 		query = query.Where("products.is_featured = ?", *filter.Featured)
@@ -248,8 +308,44 @@ func (r *SQLRepository) ListPublicProducts(ctx context.Context, filter PublicPro
 		Find(&products).Error; err != nil {
 		return 0, nil, err
 	}
+	if err := hydrateInventoryBalances(r.db.WithContext(ctx), products); err != nil {
+		return 0, nil, err
+	}
 
 	return total, products, nil
+}
+
+func hydrateInventoryBalances(db *gorm.DB, products []Product) error {
+	variantIDs := make([]string, 0)
+	for i := range products {
+		for j := range products[i].Variants {
+			variantIDs = append(variantIDs, products[i].Variants[j].ID)
+		}
+	}
+	if len(variantIDs) == 0 {
+		return nil
+	}
+	type balance struct {
+		VariantID string
+		OnHand    int
+		Reserved  int
+	}
+	var balances []balance
+	if err := db.Table("inventory_balances").Select("variant_id,on_hand_quantity AS on_hand,reserved_quantity AS reserved").Where("variant_id IN ? AND location_id = ?", variantIDs, inventory.DefaultLocationID).Scan(&balances).Error; err != nil {
+		return err
+	}
+	byVariant := make(map[string]balance, len(balances))
+	for _, item := range balances {
+		byVariant[item.VariantID] = item
+	}
+	for i := range products {
+		for j := range products[i].Variants {
+			item := byVariant[products[i].Variants[j].ID]
+			products[i].Variants[j].StockQuantity = item.OnHand
+			products[i].Variants[j].ReservedQuantity = item.Reserved
+		}
+	}
+	return nil
 }
 
 func (r *SQLRepository) UpdateProduct(ctx context.Context, p *Product) error {
@@ -276,16 +372,6 @@ func (r *SQLRepository) DeleteProduct(ctx context.Context, id string) error {
 
 // --- Variants ---
 
-func (r *SQLRepository) CreateVariant(ctx context.Context, v *ProductVariant) error {
-	if err := r.db.WithContext(ctx).Create(v).Error; err != nil {
-		if isUniqueViolation(err) {
-			return ErrDuplicateVariant
-		}
-		return err
-	}
-	return nil
-}
-
 func (r *SQLRepository) FindVariantByID(ctx context.Context, id string) (*ProductVariant, error) {
 	var v ProductVariant
 	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&v).Error; err != nil {
@@ -295,6 +381,24 @@ func (r *SQLRepository) FindVariantByID(ctx context.Context, id string) (*Produc
 		return nil, err
 	}
 	return &v, nil
+}
+
+func (r *SQLRepository) VariantIsSellable(ctx context.Context, id string) (bool, error) {
+	const query = `SELECT EXISTS(
+		WITH RECURSIVE visible AS (
+			SELECT id FROM categories WHERE parent_category_id IS NULL AND status='active' AND deleted_at IS NULL
+			UNION ALL SELECT child.id FROM categories child JOIN visible parent ON parent.id=child.parent_category_id
+			WHERE child.status='active' AND child.deleted_at IS NULL
+		)
+		SELECT 1 FROM product_variants variant JOIN products product ON product.id=variant.product_id
+		WHERE variant.id=? AND variant.active=true AND product.status='active'
+		AND product.category_id IN (SELECT id FROM visible)
+	)`
+	var sellable bool
+	if err := r.db.WithContext(ctx).Raw(query, id).Scan(&sellable).Error; err != nil {
+		return false, err
+	}
+	return sellable, nil
 }
 
 func (r *SQLRepository) ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error) {
@@ -315,60 +419,137 @@ func (r *SQLRepository) UpdateVariant(ctx context.Context, v *ProductVariant) er
 	return nil
 }
 
-func (r *SQLRepository) ReserveStock(ctx context.Context, variantID string, quantity int) error {
-	result := r.db.WithContext(ctx).
-		Model(&ProductVariant{}).
-		Where("id = ? AND active = true AND stock_quantity - reserved_quantity >= ?", variantID, quantity).
-		UpdateColumn("reserved_quantity", gorm.Expr("reserved_quantity + ?", quantity))
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected != 1 {
-		return ErrInsufficientStock
-	}
-	return nil
+func (r *SQLRepository) ConfigureProductOptions(ctx context.Context, productID string, options []ProductOption, combinations []VariantCombination, requireUnusedVariants bool) ([]ProductOption, []ProductVariant, error) {
+	var storedOptions []ProductOption
+	var storedVariants []ProductVariant
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var lockedVariants []ProductVariant
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("product_id = ?", productID).Find(&lockedVariants).Error; err != nil {
+			return err
+		}
+		if requireUnusedVariants {
+			used, err := (&SQLRepository{db: tx}).ProductVariantsAreUsed(ctx, productID)
+			if err != nil {
+				return err
+			}
+			if used {
+				return ErrProductOptionMigrationRequired
+			}
+		}
+		var product Product
+		if err := tx.First(&product, "id = ?", productID).Error; err != nil {
+			return err
+		}
+		if product.ProductCode == "" {
+			product.ProductCode = productCode(product.Name)
+			if err := tx.Model(&product).Update("product_code", product.ProductCode).Error; err != nil {
+				return err
+			}
+		}
+
+		optionIDs := make([]string, 0, len(options))
+		valueIDs := make([]string, 0)
+		for i := range options {
+			optionIDs = append(optionIDs, options[i].ID)
+			if err := tx.Omit("Values").Clauses(clause.OnConflict{
+				Columns: []clause.Column{{Name: "id"}},
+				DoUpdates: clause.AssignmentColumns([]string{
+					"name", "presentation_type", "sort_order", "active", "updated_at",
+				}),
+			}).Create(&options[i]).Error; err != nil {
+				return err
+			}
+			for j := range options[i].Values {
+				valueIDs = append(valueIDs, options[i].Values[j].ID)
+				if err := tx.Clauses(clause.OnConflict{
+					Columns: []clause.Column{{Name: "id"}},
+					DoUpdates: clause.AssignmentColumns([]string{
+						"label", "swatch_hex", "image_url", "sort_order", "active", "updated_at",
+					}),
+				}).Create(&options[i].Values[j]).Error; err != nil {
+					return err
+				}
+			}
+		}
+		optionQuery := tx.Model(&ProductOption{}).Where("product_id = ?", productID)
+		if len(optionIDs) > 0 {
+			optionQuery = optionQuery.Where("id NOT IN ?", optionIDs)
+		}
+		if err := optionQuery.Update("active", false).Error; err != nil {
+			return err
+		}
+		valueQuery := tx.Model(&ProductOptionValue{}).Where("product_option_id IN (SELECT id FROM product_options WHERE product_id = ?)", productID)
+		if len(valueIDs) > 0 {
+			valueQuery = valueQuery.Where("id NOT IN ?", valueIDs)
+		}
+		if err := valueQuery.Update("active", false).Error; err != nil {
+			return err
+		}
+
+		var existing []ProductVariant
+		if err := tx.Where("product_id = ?", productID).Order("created_at asc").Find(&existing).Error; err != nil {
+			return err
+		}
+		byKey := make(map[string]*ProductVariant, len(existing))
+		for i := range existing {
+			byKey[existing[i].CombinationKey] = &existing[i]
+		}
+		activeKeys := map[string]bool{}
+		for index, combination := range combinations {
+			activeKeys[combination.Key] = true
+			variant := byKey[combination.Key]
+			if variant == nil {
+				variant = &ProductVariant{ID: newUUID(), ProductID: productID, SKU: fmt.Sprintf("%s-%04d", product.ProductCode, len(existing)+index+1), CombinationKey: combination.Key, Active: true}
+				if err := tx.Create(variant).Error; err != nil {
+					return err
+				}
+			} else if !variant.Active {
+				variant.Active = true
+				if err := tx.Model(variant).Update("active", true).Error; err != nil {
+					return err
+				}
+			}
+			if err := tx.Where("variant_id = ?", variant.ID).Delete(&VariantOptionValue{}).Error; err != nil {
+				return err
+			}
+			for _, valueID := range combination.ValueIDs {
+				if err := tx.Create(&VariantOptionValue{VariantID: variant.ID, OptionValueID: valueID}).Error; err != nil {
+					return err
+				}
+			}
+		}
+		for i := range existing {
+			if !activeKeys[existing[i].CombinationKey] && existing[i].Active {
+				if err := tx.Model(&existing[i]).Update("active", false).Error; err != nil {
+					return err
+				}
+			}
+		}
+		if err := tx.Where("product_id = ? AND active = true", productID).Order("sort_order asc").Preload("Values", "active = true").Find(&storedOptions).Error; err != nil {
+			return err
+		}
+		return tx.Where("product_id = ?", productID).Order("sku asc").Find(&storedVariants).Error
+	})
+	return storedOptions, storedVariants, err
 }
 
-func (r *SQLRepository) ReleaseStock(ctx context.Context, variantID string, quantity int) error {
-	result := r.db.WithContext(ctx).
-		Model(&ProductVariant{}).
-		Where("id = ? AND reserved_quantity >= ?", variantID, quantity).
-		UpdateColumn("reserved_quantity", gorm.Expr("reserved_quantity - ?", quantity))
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected != 1 {
-		return ErrInsufficientStock
-	}
-	return nil
+func (r *SQLRepository) ListProductOptions(ctx context.Context, productID string) ([]ProductOption, error) {
+	var options []ProductOption
+	err := r.db.WithContext(ctx).Where("product_id = ? AND active = true", productID).Order("sort_order asc").Preload("Values", "active = true").Find(&options).Error
+	return options, err
 }
 
-func (r *SQLRepository) ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error {
-	result := r.db.WithContext(ctx).
-		Model(&ProductVariant{}).
-		Where("id = ? AND stock_quantity >= ? AND reserved_quantity >= ?", variantID, quantity, quantity).
-		Updates(map[string]any{
-			"stock_quantity":    gorm.Expr("stock_quantity - ?", quantity),
-			"reserved_quantity": gorm.Expr("reserved_quantity - ?", quantity),
-		})
-	if result.Error != nil {
-		return result.Error
+func (r *SQLRepository) ProductVariantsAreUsed(ctx context.Context, productID string) (bool, error) {
+	var used bool
+	query := `SELECT EXISTS(
+		SELECT 1 FROM inventory_movements im JOIN product_variants v ON v.id=im.variant_id WHERE v.product_id=?
+		UNION ALL
+		SELECT 1 FROM order_items oi JOIN product_variants v ON v.id=oi.variant_id WHERE v.product_id=?
+	) AS used`
+	if err := r.db.WithContext(ctx).Raw(query, productID, productID).Scan(&used).Error; err != nil {
+		return false, err
 	}
-	if result.RowsAffected != 1 {
-		return ErrInsufficientStock
-	}
-	return nil
-}
-
-func (r *SQLRepository) DeleteVariant(ctx context.Context, id string) error {
-	result := r.db.WithContext(ctx).Model(&ProductVariant{}).Where("id = ?", id).Update("active", false)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return ErrVariantNotFound
-	}
-	return nil
+	return used, nil
 }
 
 // --- Product Images ---
@@ -381,6 +562,19 @@ func (r *SQLRepository) CreateProductImage(ctx context.Context, image *ProductIm
 		return err
 	}
 	return nil
+}
+
+func (r *SQLRepository) CreateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&ProductImage{}).Where("product_id = ? AND is_primary = true", image.ProductID).Update("is_primary", false).Error; err != nil {
+			return err
+		}
+		return tx.Create(image).Error
+	})
+	if isUniqueViolation(err) {
+		return ErrDuplicateImageObject
+	}
+	return err
 }
 
 func (r *SQLRepository) FindProductImageByID(ctx context.Context, id string) (*ProductImage, error) {
@@ -410,6 +604,19 @@ func (r *SQLRepository) UpdateProductImage(ctx context.Context, image *ProductIm
 		return err
 	}
 	return nil
+}
+
+func (r *SQLRepository) UpdateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&ProductImage{}).Where("product_id = ? AND id <> ? AND is_primary = true", image.ProductID, image.ID).Update("is_primary", false).Error; err != nil {
+			return err
+		}
+		return tx.Save(image).Error
+	})
+	if isUniqueViolation(err) {
+		return ErrDuplicateImageObject
+	}
+	return err
 }
 
 func (r *SQLRepository) DeleteProductImage(ctx context.Context, id string) error {
@@ -450,6 +657,9 @@ func publicProductSortOrder(sort string) string {
 func preloadProductRelations(db *gorm.DB) *gorm.DB {
 	return db.
 		Preload("Variants").
+		Preload("Variants.OptionValues").
+		Preload("Options", "active = true").
+		Preload("Options.Values", "active = true").
 		Preload("Images", func(tx *gorm.DB) *gorm.DB {
 			return tx.Order("sort_order asc, created_at asc")
 		})

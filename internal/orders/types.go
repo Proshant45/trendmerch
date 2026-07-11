@@ -38,6 +38,7 @@ const (
 	PaymentStatusCODReceived         = "cod_received"
 	PaymentStatusRejected            = "rejected"
 	PaymentStatusRefunded            = "refunded"
+	PaymentStatusPartiallyRefunded   = "partially_refunded"
 )
 
 const (
@@ -52,6 +53,7 @@ const (
 	OrderStatusCompleted           = "completed"
 	OrderStatusCancelled           = "cancelled"
 	OrderStatusReturned            = "returned"
+	OrderStatusPartiallyReturned   = "partially_returned"
 	OrderStatusRefunded            = "refunded"
 )
 
@@ -68,8 +70,8 @@ const (
 	DeliveryZoneInsideDhaka  = "inside_dhaka"
 	DeliveryZoneOutsideDhaka = "outside_dhaka"
 
-	InsideDhakaDeliveryCharge  = 80
-	OutsideDhakaDeliveryCharge = 130
+	InsideDhakaDeliveryCharge  = 8000
+	OutsideDhakaDeliveryCharge = 13000
 )
 
 const PaymentMethodCOD = "cod"
@@ -165,14 +167,16 @@ type CatalogProductInfo struct {
 }
 
 type CatalogVariantInfo struct {
-	ID             string
-	ProductID      string
-	Size           string
-	ColorName      string
-	TShirtType     string
-	PriceOverride  *int
-	Active         bool
-	AvailableStock int
+	ID               string
+	ProductID        string
+	SKU              string
+	CombinationLabel string
+	Size             string
+	ColorName        string
+	TShirtType       string
+	PriceOverride    *int
+	Active           bool
+	AvailableStock   int
 }
 
 type DropInfo struct {
@@ -186,9 +190,7 @@ type DropInfo struct {
 type CatalogReader interface {
 	GetProduct(ctx context.Context, productID string) (*CatalogProductInfo, error)
 	GetVariant(ctx context.Context, variantID string) (*CatalogVariantInfo, error)
-	ReserveStock(ctx context.Context, variantID string, quantity int) error
-	ReleaseStock(ctx context.Context, variantID string, quantity int) error
-	ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error
+	GetSellableVariant(ctx context.Context, variantID string) (*CatalogVariantInfo, error)
 }
 
 type DropReader interface {
@@ -236,6 +238,7 @@ type Order struct {
 	Subtotal                int         `gorm:"not null" json:"subtotal"`
 	DeliveryCharge          int         `gorm:"not null;default:0" json:"delivery_charge"`
 	Discount                int         `gorm:"not null;default:0" json:"discount"`
+	RoundingAdjustment      int         `gorm:"not null;default:0" json:"rounding_adjustment"`
 	Total                   int         `gorm:"not null" json:"total"`
 	AdvanceRequired         int         `gorm:"not null;default:0" json:"advance_required"`
 	AmountDue               int         `gorm:"not null;default:0" json:"amount_due"`
@@ -358,10 +361,6 @@ type UpdateOrderRequest struct {
 	NotesAdmin             *string `json:"notes_admin"`
 }
 
-type UpdateOrderStatusRequest struct {
-	Status string `json:"status" binding:"required"`
-}
-
 type UpdatePaymentStatusRequest struct {
 	Status string `json:"status" binding:"required"`
 }
@@ -436,6 +435,7 @@ type OrderResponse struct {
 	Subtotal                int                 `json:"subtotal"`
 	DeliveryCharge          int                 `json:"delivery_charge"`
 	Discount                int                 `json:"discount"`
+	RoundingAdjustment      int                 `json:"rounding_adjustment"`
 	Total                   int                 `json:"total"`
 	AdvanceRequired         int                 `json:"advance_required"`
 	AmountDue               int                 `json:"amount_due"`
@@ -609,6 +609,7 @@ func ToOrderResponse(o *Order) OrderResponse {
 		Subtotal:                o.Subtotal,
 		DeliveryCharge:          o.DeliveryCharge,
 		Discount:                o.Discount,
+		RoundingAdjustment:      o.RoundingAdjustment,
 		Total:                   o.Total,
 		AdvanceRequired:         o.AdvanceRequired,
 		AmountDue:               o.AmountDue,

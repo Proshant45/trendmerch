@@ -1,8 +1,8 @@
 # TrendMerch Database Entity-Relationship (ER) Diagram
 
-This document contains the Entity-Relationship (ER) diagrams for the TrendMerch platform, mapping the PostgreSQL schema described in [database-schema.md](file:///home/prosh/projects/trendmerch-api/docs/database-schema.md).
+This document maps the PostgreSQL schema described in [database-schema.md](database-schema.md). Domain language lives in [CONTEXT.md](../CONTEXT.md); ready-stock rules in [ready-stock-lifecycle.md](specs/ready-stock-lifecycle.md).
 
-The schema consists of **24 tables** optimized for ready-stock items, preorder drops, custom request quote workflows, production tracking, and operational logging.
+The live foundation covers hierarchical catalog options, inventory ledgers, ready-stock order/delivery/payment lifecycles, returns, and admin permissions, plus planned tables for drops, production, and social ops.
 
 ---
 
@@ -20,6 +20,7 @@ erDiagram
         text password_hash
         text role
         text status
+        bigint auth_version
         timestamptz last_login_at
         timestamptz created_at
         timestamptz updated_at
@@ -27,6 +28,7 @@ erDiagram
 
     categories {
         uuid id PK
+        uuid parent_category_id FK
         text name
         text slug
         text description
@@ -75,6 +77,7 @@ erDiagram
         uuid size_chart_id FK
         text name
         text slug
+        text product_code
         text description_short
         text description_long
         text product_kind
@@ -105,20 +108,116 @@ erDiagram
         timestamptz updated_at
     }
 
+    product_options {
+        uuid id PK
+        uuid product_id FK
+        text name
+        text presentation_type
+        int sort_order
+        boolean active
+    }
+
+    product_option_values {
+        uuid id PK
+        uuid product_option_id FK
+        text label
+        text swatch_hex
+        text image_url
+        int sort_order
+        boolean active
+    }
+
+    variant_option_values {
+        uuid variant_id PK_FK
+        uuid option_value_id PK_FK
+    }
+
     product_variants {
         uuid id PK
         uuid product_id FK
         text sku
+        text combination_key
         text tshirt_type
         text size
         text color_name
         text color_hex
         int price_override
-        int stock_quantity
-        int reserved_quantity
         boolean active
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    inventory_locations {
+        uuid id PK
+        text code
+        text name
+        boolean active
+    }
+
+    inventory_balances {
+        uuid variant_id PK_FK
+        uuid location_id PK_FK
+        int on_hand_quantity
+        int reserved_quantity
+        timestamptz updated_at
+    }
+
+    inventory_movements {
+        uuid id PK
+        uuid variant_id FK
+        uuid location_id FK
+        int quantity_delta
+        text reason
+        text note
+        text source_type
+        uuid source_id
+        text actor_type
+        uuid actor_id
+        text idempotency_key
+        timestamptz created_at
+    }
+
+    stock_reservations {
+        uuid id PK
+        uuid order_item_id FK
+        uuid variant_id FK
+        uuid location_id FK
+        int quantity
+        text state
+        text idempotency_key
+    }
+
+    admin_permissions {
+        uuid user_id PK_FK
+        text permission PK
+        timestamptz created_at
+    }
+
+    returns {
+        uuid id PK
+        uuid order_id FK
+        text status
+        uuid replacement_order_id FK
+        text idempotency_key
+    }
+
+    return_items {
+        uuid id PK
+        uuid return_id FK
+        uuid order_item_id FK
+        int quantity
+        text disposition
+        int refund_amount
+    }
+
+    outbox_events {
+        uuid id PK
+        text event_type
+        text aggregate_type
+        uuid aggregate_id
+        jsonb payload
+        timestamptz occurred_at
+        timestamptz processed_at
     }
 
     drops {
@@ -228,19 +327,18 @@ erDiagram
     payments {
         uuid id PK
         uuid order_id FK
-        text method
-        text payment_type
-        text status
+        uuid parent_payment_id FK
+        text kind
         int amount
-        text sender_number_raw
-        text sender_number_normalized
-        text transaction_id
-        text screenshot_url
-        text gateway_reference
-        uuid verified_by_user_id FK
-        timestamptz verified_at
-        text rejected_reason
-        text notes
+        text currency
+        text method
+        text status
+        text external_reference
+        text reason
+        text actor_type
+        uuid actor_id
+        text idempotency_key
+        text request_hash
         timestamptz created_at
         timestamptz updated_at
     }
@@ -248,27 +346,12 @@ erDiagram
     deliveries {
         uuid id PK
         uuid order_id FK
-        text zone
-        text courier_partner
-        text courier_order_id
-        text tracking_id
-        int delivery_charge_collected
-        int courier_cost
-        int cod_amount
-        text cod_status
-        timestamptz cod_collected_at
-        timestamptz cod_payout_received_at
-        int courier_fee
-        int cod_fee
-        int net_payout
         text status
-        text failed_reason
-        int redelivery_count
-        timestamptz pickup_at
-        timestamptz shipped_at
+        text courier_provider
+        text courier_reference
+        timestamptz dispatched_at
         timestamptz delivered_at
         timestamptz returned_at
-        text notes
         timestamptz created_at
         timestamptz updated_at
     }
@@ -432,21 +515,48 @@ erDiagram
         timestamptz updated_at
     }
 
-    inventory_movements {
+    customer_otps {
         uuid id PK
-        uuid variant_id FK
-        text movement_type
-        int quantity_delta
-        text reference_type
-        uuid reference_id
-        text notes
-        uuid created_by_user_id FK
+        text phone_normalized
+        text otp_code
+        timestamptz expires_at
+        int attempts
+        boolean verified
         timestamptz created_at
+    }
+
+    order_number_counters {
+        date order_date PK
+        bigint last_value
+    }
+
+    product_reviews {
+        uuid id PK
+        uuid product_id FK
+        uuid customer_id FK
+        text customer_name
+        text location
+        int rating
+        text comment
+        text status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    service_reviews {
+        uuid id PK
+        uuid customer_id FK
+        text customer_name
+        text location
+        int rating
+        text comment
+        text status
+        timestamptz created_at
+        timestamptz updated_at
     }
 
     users ||--o{ product_designs : "creates"
     users ||--o{ product_designs : "approves"
-    users ||--o{ payments : "verifies"
     users ||--o{ custom_requests : "assigned to"
     users ||--o{ bulk_requests : "assigned to"
     users ||--o{ production_batches : "creates"
@@ -454,22 +564,34 @@ erDiagram
     users ||--o{ audit_logs : "performs"
     users ||--o{ social_leads : "assigned to"
     users ||--o{ reply_templates : "manages"
-    users ||--o{ inventory_movements : "logs movement"
+    customers ||--o{ product_reviews : "writes"
+    products ||--o{ product_reviews : "reviewed in"
+    customers ||--o| service_reviews : "writes"
 
+    categories ||--o{ categories : "parent of"
     categories ||--o{ products : "contains"
     size_charts ||--o{ products : "defines sizes"
     product_designs ||--o{ products : "visualizes"
     
     products ||--o{ product_images : "has"
+    products ||--o{ product_options : "defines"
     products ||--o{ product_variants : "has"
     products ||--o{ drop_products : "included in"
     products ||--o{ order_items : "referenced in"
     products ||--o{ production_batch_items : "referenced in"
     products ||--o{ social_leads : "interested in"
 
+    product_options ||--o{ product_option_values : "allows"
+    product_option_values ||--o{ variant_option_values : "used in"
+    product_variants ||--o{ variant_option_values : "composed of"
     product_variants ||--o{ order_items : "referenced in"
     product_variants ||--o{ production_batch_items : "referenced in"
-    product_variants ||--o{ inventory_movements : "tracks stock"
+    product_variants ||--o{ inventory_balances : "stock at"
+    product_variants ||--o{ inventory_movements : "movement of"
+    product_variants ||--o{ stock_reservations : "reserved as"
+    inventory_locations ||--o{ inventory_balances : "holds"
+    inventory_locations ||--o{ inventory_movements : "at"
+    inventory_locations ||--o{ stock_reservations : "at"
 
     drops ||--o{ drop_products : "contains"
     drops ||--o{ order_items : "associated drop"
@@ -479,12 +601,19 @@ erDiagram
     customers ||--o{ orders : "places"
     customers ||--o{ custom_requests : "submits"
 
+    users ||--o{ admin_permissions : "granted"
+
     orders ||--|{ order_items : "contains"
     orders ||--o{ payments : "paid by"
     orders ||--|| deliveries : "delivered via"
+    orders ||--o{ returns : "may return"
     orders ||--o{ custom_requests : "converted from"
     orders ||--o{ bulk_requests : "converted from"
     orders ||--o{ social_leads : "leads to"
+    order_items ||--o| stock_reservations : "reserves"
+    returns ||--|{ return_items : "contains"
+    returns ||--o| orders : "exchange replacement"
+    return_items }o--|| order_items : "from"
 
     vendors ||--o{ production_batches : "manufactures"
     
@@ -502,65 +631,123 @@ erDiagram
 To prevent clutter, the schema is decomposed into logical sub-domains below.
 
 ### 2.1. Product Catalog & Designs
-This sub-domain governs how physical products and conceptual designs are categorized and represented.
 
-- **`categories`** organizes products.
-- **`size_charts`** defines sizing structures for different fit styles (regular, oversized, drop shoulder).
-- **`product_designs`** registers conceptual ideas/mockups before they go live, tracking approval flow by administrators.
-- **`products`** combines categories, size charts, and approved designs into a sellable catalog item.
-- **`product_images`** holds multiple mockups or lifestyle views with a constraint allowing only one primary image per product.
-- **`product_variants`** stores specific options (size, color, stock levels).
+- **`categories`** form a tree (`parent_category_id`); slugs are globally unique.
+- **`size_charts`** / **`product_designs`** remain optional product attachments.
+- **`products`** have immutable `product_code` and poisha `base_price`.
+- **`product_options` / `product_option_values`** define axes; variants are Cartesian combinations.
+- **`product_variants`** hold SKU, `combination_key`, price override, and active flag — not inventory source of truth.
+- **`product_images`** allow at most one primary image per product.
 
 ```mermaid
 erDiagram
+    categories ||--o{ categories : "parent of"
     categories ||--o{ products : "contains"
     size_charts ||--o{ products : "defines sizes"
     product_designs ||--o{ products : "visualizes"
     products ||--o{ product_images : "has"
+    products ||--o{ product_options : "defines"
     products ||--o{ product_variants : "has"
+    product_options ||--o{ product_option_values : "allows"
+    product_option_values ||--o{ variant_option_values : "used in"
+    product_variants ||--o{ variant_option_values : "composed of"
     users ||--o{ product_designs : "creates"
     users ||--o{ product_designs : "approves"
 
     categories {
         uuid id PK
+        uuid parent_category_id FK
         text name
         text slug
-    }
-    size_charts {
-        uuid id PK
-        text tshirt_type
-        jsonb chart_data
-    }
-    product_designs {
-        uuid id PK
-        text title
-        uuid created_by_user_id
-        uuid approved_by_user_id
+        text status
     }
     products {
         uuid id PK
         uuid category_id FK
-        uuid design_id FK
-        uuid size_chart_id FK
         text name
+        text product_code
         int base_price
+        text status
     }
-    product_images {
+    product_options {
         uuid id PK
         uuid product_id FK
-        text url
-        boolean is_primary
+        text name
+        text presentation_type
+    }
+    product_option_values {
+        uuid id PK
+        uuid product_option_id FK
+        text label
     }
     product_variants {
         uuid id PK
         uuid product_id FK
-        text size
-        text color_name
-        int stock_quantity
+        text sku
+        text combination_key
+        int price_override
+        boolean active
     }
-    users {
+    product_images {
         uuid id PK
+        uuid product_id FK
+        boolean is_primary
+    }
+```
+
+---
+
+### 2.1b. Inventory Ledgers
+
+- **`inventory_locations`** — default `main` seeded; all rows location-aware.
+- **`inventory_balances`** — cached on-hand and reserved per variant/location.
+- **`inventory_movements`** — immutable on-hand deltas.
+- **`stock_reservations`** — one active reservation per confirmed stock order item.
+
+```mermaid
+erDiagram
+    inventory_locations ||--o{ inventory_balances : "holds"
+    inventory_locations ||--o{ inventory_movements : "at"
+    inventory_locations ||--o{ stock_reservations : "at"
+    product_variants ||--o{ inventory_balances : "stock at"
+    product_variants ||--o{ inventory_movements : "movement of"
+    product_variants ||--o{ stock_reservations : "reserved as"
+    order_items ||--o| stock_reservations : "reserves"
+
+    inventory_locations {
+        uuid id PK
+        text code
         text name
+    }
+    inventory_balances {
+        uuid variant_id PK_FK
+        uuid location_id PK_FK
+        int on_hand_quantity
+        int reserved_quantity
+    }
+    inventory_movements {
+        uuid id PK
+        uuid variant_id FK
+        uuid location_id FK
+        int quantity_delta
+        text reason
+        text idempotency_key
+    }
+    stock_reservations {
+        uuid id PK
+        uuid order_item_id FK
+        uuid variant_id FK
+        int quantity
+        text state
+    }
+    product_variants {
+        uuid id PK
+        text sku
+    }
+    order_items {
+        uuid id PK
+        uuid order_id FK
+        uuid variant_id FK
     }
 ```
 
@@ -599,13 +786,13 @@ erDiagram
 ---
 
 ### 2.3. Transactions, Customers & Fulfillment
-This is the core e-commerce transactional database that tracks orders, payments, and shipments.
 
-- **`customers`** is phone-normalized to track repeat customers easily (without requiring account registration for checkout).
-- **`orders`** stores the invoice details, UTM attribution data, totals, and current statuses.
-- **`order_items`** contains snapshots of the variant's properties (to prevent changes to the live product catalog from invalidating historical order reports).
-- **`payments`** handles manual payments (e.g. bKash/Nagad transactions) verified by staff, cash-on-delivery collection, and refunds.
-- **`deliveries`** tracks courier zone pricing, shipping costs, and tracking details. It is a **1-to-1** relation with `orders`.
+- **`customers`** are phone-normalized; storefront checkout requires OTP auth.
+- **`orders`** hold commercial state, poisha totals, and `rounding_adjustment`.
+- **`order_items`** snapshot product/variant labels and unit prices at order time.
+- **`payments`** ledger rows (`kind` payment/refund) are the money source of truth; order payment fields are projections.
+- **`deliveries`** are 1:1 provider-neutral ready-stock records (`ready` → `dispatched` → `delivered` / `returned`).
+- **`returns` / `return_items`** handle post-dispatch goods; only sellable units return to stock.
 
 ```mermaid
 erDiagram
@@ -613,10 +800,16 @@ erDiagram
     orders ||--|{ order_items : "contains"
     orders ||--o{ payments : "paid by"
     orders ||--|| deliveries : "delivered via"
-    users ||--o{ payments : "verifies"
+    orders ||--o{ returns : "may return"
+    returns ||--|{ return_items : "contains"
+    return_items }o--|| order_items : "from"
+    payments ||--o{ payments : "parent refund of"
     products ||--o{ order_items : "referenced in"
     product_variants ||--o{ order_items : "referenced in"
     drops ||--o{ order_items : "associated drop"
+    customers ||--o{ product_reviews : "writes"
+    products ||--o{ product_reviews : "reviewed in"
+    customers ||--o| service_reviews : "writes"
 
     customers {
         uuid id PK
@@ -627,6 +820,9 @@ erDiagram
         text order_number
         uuid customer_id FK
         int total
+        int rounding_adjustment
+        text order_status
+        text payment_status
     }
     order_items {
         uuid id PK
@@ -640,15 +836,31 @@ erDiagram
     payments {
         uuid id PK
         uuid order_id FK
+        uuid parent_payment_id FK
+        text kind
+        int amount
         text method
-        text transaction_id
-        uuid verified_by_user_id FK
+        text status
+        text idempotency_key
     }
     deliveries {
         uuid id PK
         uuid order_id FK
-        text courier_partner
-        text tracking_id
+        text status
+    }
+    returns {
+        uuid id PK
+        uuid order_id FK
+        text status
+        uuid replacement_order_id FK
+    }
+    return_items {
+        uuid id PK
+        uuid return_id FK
+        uuid order_item_id FK
+        int quantity
+        text disposition
+        int refund_amount
     }
     users {
         uuid id PK
@@ -657,6 +869,33 @@ erDiagram
     products { uuid id PK }
     product_variants { uuid id PK }
     drops { uuid id PK }
+    customer_otps {
+        uuid id PK
+        text phone_normalized
+        text otp_code
+        timestamptz expires_at
+    }
+    order_number_counters {
+        date order_date PK
+        bigint last_value
+    }
+    product_reviews {
+        uuid id PK
+        uuid product_id FK
+        uuid customer_id FK
+        text customer_name
+        int rating
+        text comment
+        text status
+    }
+    service_reviews {
+        uuid id PK
+        uuid customer_id FK
+        text customer_name
+        int rating
+        text comment
+        text status
+    }
 ```
 
 ---
@@ -759,19 +998,29 @@ erDiagram
 
 | Child Table | Parent Table | Column (FK) | Relation Type | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `products` | `categories` | `category_id` | N:1 | Every product belongs to one category. |
-| `products` | `size_charts` | `size_chart_id` | N:1 | Products optional size standard definitions. |
-| `products` | `product_designs` | `design_id` | N:1 | A product displays a registered theme design. |
-| `product_images` | `products` | `product_id` | N:1 (with unique constraint) | Gallery entries; only one can be set primary. |
-| `product_variants` | `products` | `product_id` | N:1 | Standard variant options (size, color options). |
-| `drop_products` | `drops` | `drop_id` | N:1 | Campaign aggregation. |
-| `drop_products` | `products` | `product_id` | N:1 | Standard product inclusion. |
-| `orders` | `customers` | `customer_id` | N:1 | Invoice billing entity. |
-| `order_items` | `orders` | `order_id` | N:1 (Cascade delete) | Invoice detail items. |
-| `payments` | `orders` | `order_id` | N:1 | Multiple partial manual transactions. |
-| `deliveries` | `orders` | `order_id` | 1:1 | One unique courier delivery parcel status. |
-| `production_batches` | `drops` | `drop_id` | N:1 | Drop production execution. |
-| `production_batches` | `vendors` | `vendor_id` | N:1 | Contract manufacturer batching. |
-| `production_batch_items` | `production_batches` | `production_batch_id`| N:1 | Batch lines. |
-| `order_items` | `production_batches` | `production_batch_id`| N:1 | Fulfillable production lot details. |
-| `inventory_movements` | `product_variants` | `variant_id` | N:1 | Historical audit ledger for ready stock. |
+| `categories` | `categories` | `parent_category_id` | N:1 | Hierarchical taxonomy. |
+| `products` | `categories` | `category_id` | N:1 | One direct category per product. |
+| `products` | `size_charts` | `size_chart_id` | N:1 | Optional size chart. |
+| `products` | `product_designs` | `design_id` | N:1 | Optional design attachment. |
+| `product_images` | `products` | `product_id` | N:1 | Gallery; unique primary per product. |
+| `product_options` | `products` | `product_id` | N:1 | Product-owned option axes. |
+| `product_option_values` | `product_options` | `product_option_id` | N:1 | Allowed values on an axis. |
+| `variant_option_values` | `product_variants` / `product_option_values` | composite | N:N | Variant composition. |
+| `product_variants` | `products` | `product_id` | N:1 | Sellable SKU identity. |
+| `inventory_balances` | `product_variants` / `inventory_locations` | composite PK | N:1 each | Cached on-hand/reserved. |
+| `inventory_movements` | `product_variants` | `variant_id` | N:1 | Immutable on-hand ledger. |
+| `stock_reservations` | `order_items` | `order_item_id` | 1:1 | Confirmed stock hold. |
+| `drop_products` | `drops` / `products` | FKs | N:1 each | Campaign catalog. |
+| `orders` | `customers` | `customer_id` | N:1 | Buyer identity. |
+| `order_items` | `orders` | `order_id` | N:1 | Line items with snapshots. |
+| `payments` | `orders` | `order_id` | N:1 | Money ledger rows. |
+| `payments` | `payments` | `parent_payment_id` | N:1 | Refund → original payment. |
+| `deliveries` | `orders` | `order_id` | 1:1 | Provider-neutral delivery state. |
+| `returns` | `orders` | `order_id` | N:1 | Post-dispatch return header. |
+| `return_items` | `returns` / `order_items` | FKs | N:1 each | Returned quantities. |
+| `product_reviews` | `products` | `product_id` | N:1 | Customer review for product. |
+| `product_reviews` | `customers` | `customer_id` | N:1 | Reviewer customer identity. |
+| `service_reviews` | `customers` | `customer_id` | 1:1 | Reviewer customer identity (one per customer). |
+| `admin_permissions` | `users` | `user_id` | N:1 | Named admin capabilities. |
+| `production_batches` | `drops` / `vendors` | FKs | N:1 | Planned production. |
+| `order_items` | `production_batches` | `production_batch_id` | N:1 | Optional production link. |

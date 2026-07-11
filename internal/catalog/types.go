@@ -47,15 +47,16 @@ const (
 // --- GORM Models ---
 
 type Category struct {
-	ID          string     `gorm:"type:uuid;primaryKey" json:"id"`
-	Name        string     `gorm:"type:text;not null" json:"name"`
-	Slug        string     `gorm:"type:text;uniqueIndex;not null" json:"slug"`
-	Description string     `gorm:"type:text" json:"description,omitempty"`
-	SortOrder   int        `gorm:"not null;default:0" json:"sort_order"`
-	Status      string     `gorm:"type:text;not null;default:active" json:"status"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
+	ID               string     `gorm:"type:uuid;primaryKey" json:"id"`
+	ParentCategoryID *string    `gorm:"type:uuid" json:"parent_category_id,omitempty"`
+	Name             string     `gorm:"type:text;not null" json:"name"`
+	Slug             string     `gorm:"type:text;uniqueIndex;not null" json:"slug"`
+	Description      string     `gorm:"type:text" json:"description,omitempty"`
+	SortOrder        int        `gorm:"not null;default:0" json:"sort_order"`
+	Status           string     `gorm:"type:text;not null;default:active" json:"status"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	DeletedAt        *time.Time `json:"deleted_at,omitempty"`
 }
 
 func (Category) TableName() string { return "categories" }
@@ -78,6 +79,7 @@ func (c *Category) BeforeCreate(tx *gorm.DB) error {
 type Product struct {
 	ID          string    `gorm:"type:uuid;primaryKey" json:"id"`
 	CategoryID  string    `gorm:"type:uuid;not null" json:"category_id"`
+	ProductCode string    `gorm:"type:text" json:"product_code"`
 	Name        string    `gorm:"type:text;not null" json:"name"`
 	Slug        string    `gorm:"type:text;uniqueIndex;not null" json:"slug"`
 	Description string    `gorm:"type:text" json:"description,omitempty"`
@@ -90,6 +92,7 @@ type Product struct {
 	Category *Category        `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
 	Variants []ProductVariant `gorm:"foreignKey:ProductID" json:"variants,omitempty"`
 	Images   []ProductImage   `gorm:"foreignKey:ProductID" json:"images,omitempty"`
+	Options  []ProductOption  `gorm:"foreignKey:ProductID" json:"options,omitempty"`
 }
 
 func (Product) TableName() string { return "products" }
@@ -110,18 +113,21 @@ func (p *Product) BeforeCreate(tx *gorm.DB) error {
 }
 
 type ProductVariant struct {
-	ID               string    `gorm:"type:uuid;primaryKey" json:"id"`
-	ProductID        string    `gorm:"type:uuid;not null" json:"product_id"`
-	Size             string    `gorm:"type:text;not null" json:"size"`
-	ColorName        string    `gorm:"type:text;not null" json:"color_name"`
-	ColorHex         string    `gorm:"type:text" json:"color_hex,omitempty"`
-	TShirtType       string    `gorm:"column:tshirt_type;type:text;not null;default:regular" json:"tshirt_type"`
-	PriceOverride    *int      `json:"price_override,omitempty"`
-	StockQuantity    int       `gorm:"not null;default:0" json:"stock_quantity"`
-	ReservedQuantity int       `gorm:"not null;default:0" json:"reserved_quantity"`
-	Active           bool      `gorm:"not null;default:true" json:"active"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID               string               `gorm:"type:uuid;primaryKey" json:"id"`
+	ProductID        string               `gorm:"type:uuid;not null" json:"product_id"`
+	SKU              string               `gorm:"type:text" json:"sku"`
+	CombinationKey   string               `gorm:"type:text" json:"combination_key"`
+	Size             string               `gorm:"type:text;not null" json:"size"`
+	ColorName        string               `gorm:"type:text;not null" json:"color_name"`
+	ColorHex         string               `gorm:"type:text" json:"color_hex,omitempty"`
+	TShirtType       string               `gorm:"column:tshirt_type;type:text;not null;default:regular" json:"tshirt_type"`
+	PriceOverride    *int                 `json:"price_override,omitempty"`
+	StockQuantity    int                  `gorm:"not null;default:0" json:"stock_quantity"`
+	ReservedQuantity int                  `gorm:"not null;default:0" json:"reserved_quantity"`
+	Active           bool                 `gorm:"not null;default:true" json:"active"`
+	CreatedAt        time.Time            `json:"created_at"`
+	UpdatedAt        time.Time            `json:"updated_at"`
+	OptionValues     []ProductOptionValue `gorm:"many2many:variant_option_values;joinForeignKey:VariantID;joinReferences:OptionValueID" json:"option_values,omitempty"`
 }
 
 func (ProductVariant) TableName() string { return "product_variants" }
@@ -133,9 +139,6 @@ func (v *ProductVariant) BeforeCreate(tx *gorm.DB) error {
 			return err
 		}
 		v.ID = id.String()
-	}
-	if v.TShirtType == "" {
-		v.TShirtType = TShirtTypeRegular
 	}
 	if !v.Active {
 		v.Active = true
@@ -185,18 +188,34 @@ type ImageUploadSigner interface {
 // --- Request Types ---
 
 type CreateCategoryRequest struct {
-	Name        string `json:"name" binding:"required"`
-	Slug        string `json:"slug"`
-	Description string `json:"description"`
-	SortOrder   int    `json:"sort_order"`
+	Name             string  `json:"name" binding:"required"`
+	Slug             string  `json:"slug"`
+	Description      string  `json:"description"`
+	SortOrder        int     `json:"sort_order"`
+	ParentCategoryID *string `json:"parent_category_id"`
 }
 
 type UpdateCategoryRequest struct {
-	Name        *string `json:"name"`
-	Slug        *string `json:"slug"`
-	Description *string `json:"description"`
-	SortOrder   *int    `json:"sort_order"`
-	Status      *string `json:"status"`
+	Name             *string        `json:"name"`
+	Slug             *string        `json:"slug"`
+	Description      *string        `json:"description"`
+	SortOrder        *int           `json:"sort_order"`
+	Status           *string        `json:"status"`
+	ParentCategoryID OptionalString `json:"parent_category_id"`
+}
+
+type OptionalString struct {
+	Value string
+	Set   bool
+}
+
+func (o *OptionalString) UnmarshalJSON(data []byte) error {
+	o.Set = true
+	if strings.EqualFold(strings.TrimSpace(string(data)), "null") {
+		o.Value = ""
+		return nil
+	}
+	return json.Unmarshal(data, &o.Value)
 }
 
 type CreateProductRequest struct {
@@ -218,22 +237,11 @@ type UpdateProductRequest struct {
 	Status      *string `json:"status"`
 }
 
-type CreateVariantRequest struct {
-	Size          string      `json:"size" binding:"required"`
-	ColorName     string      `json:"color_name" binding:"required"`
-	ColorHex      string      `json:"color_hex"`
-	TShirtType    string      `json:"tshirt_type"`
+// UpdateVariantMerchandisingRequest intentionally excludes SKU, option values,
+// and stock. Variant identity is generated from product options and inventory is
+// changed only through the auditable inventory ledger.
+type UpdateVariantMerchandisingRequest struct {
 	PriceOverride OptionalInt `json:"price_override"`
-	StockQuantity int         `json:"stock_quantity"`
-}
-
-type UpdateVariantRequest struct {
-	Size          *string     `json:"size"`
-	ColorName     *string     `json:"color_name"`
-	ColorHex      *string     `json:"color_hex"`
-	TShirtType    *string     `json:"tshirt_type"`
-	PriceOverride OptionalInt `json:"price_override"`
-	StockQuantity *int        `json:"stock_quantity"`
 	Active        *bool       `json:"active"`
 }
 
@@ -299,19 +307,21 @@ func (o *OptionalInt) UnmarshalJSON(data []byte) error {
 // --- Response Types ---
 
 type CategoryResponse struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Slug        string    `json:"slug"`
-	Description string    `json:"description,omitempty"`
-	SortOrder   int       `json:"sort_order"`
-	Status      string    `json:"status"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID               string    `json:"id"`
+	ParentCategoryID *string   `json:"parent_category_id,omitempty"`
+	Name             string    `json:"name"`
+	Slug             string    `json:"slug"`
+	Description      string    `json:"description,omitempty"`
+	SortOrder        int       `json:"sort_order"`
+	Status           string    `json:"status"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 type ProductResponse struct {
 	ID          string                 `json:"id"`
 	CategoryID  string                 `json:"category_id"`
+	ProductCode string                 `json:"product_code"`
 	Name        string                 `json:"name"`
 	Slug        string                 `json:"slug"`
 	Description string                 `json:"description,omitempty"`
@@ -322,22 +332,26 @@ type ProductResponse struct {
 	UpdatedAt   time.Time              `json:"updated_at"`
 	Variants    []VariantResponse      `json:"variants,omitempty"`
 	Images      []ProductImageResponse `json:"images,omitempty"`
+	Options     []ProductOption        `json:"options,omitempty"`
 }
 
 type VariantResponse struct {
-	ID             string    `json:"id"`
-	ProductID      string    `json:"product_id"`
-	Size           string    `json:"size"`
-	ColorName      string    `json:"color_name"`
-	ColorHex       string    `json:"color_hex,omitempty"`
-	TShirtType     string    `json:"tshirt_type"`
-	PriceOverride  *int      `json:"price_override,omitempty"`
-	ResolvedPrice  int       `json:"resolved_price"`
-	StockQuantity  int       `json:"stock_quantity"`
-	AvailableStock int       `json:"available_stock"`
-	Active         bool      `json:"active"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID             string               `json:"id"`
+	ProductID      string               `json:"product_id"`
+	SKU            string               `json:"sku"`
+	CombinationKey string               `json:"combination_key"`
+	Size           string               `json:"size"`
+	ColorName      string               `json:"color_name"`
+	ColorHex       string               `json:"color_hex,omitempty"`
+	TShirtType     string               `json:"tshirt_type"`
+	PriceOverride  *int                 `json:"price_override,omitempty"`
+	ResolvedPrice  int                  `json:"resolved_price"`
+	StockQuantity  int                  `json:"stock_quantity"`
+	AvailableStock int                  `json:"available_stock"`
+	Active         bool                 `json:"active"`
+	CreatedAt      time.Time            `json:"created_at"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+	OptionValues   []ProductOptionValue `json:"option_values,omitempty"`
 }
 
 type ProductImageResponse struct {
@@ -379,13 +393,16 @@ type PublicProductResponse struct {
 }
 
 type PublicVariantResponse struct {
-	ID             string `json:"id"`
-	Size           string `json:"size"`
-	ColorName      string `json:"color_name"`
-	ColorHex       string `json:"color_hex,omitempty"`
-	TShirtType     string `json:"tshirt_type"`
-	ResolvedPrice  int    `json:"resolved_price"`
-	AvailableStock int    `json:"available_stock"`
+	ID             string               `json:"id"`
+	SKU            string               `json:"sku"`
+	CombinationKey string               `json:"combination_key"`
+	Size           string               `json:"size"`
+	ColorName      string               `json:"color_name"`
+	ColorHex       string               `json:"color_hex,omitempty"`
+	TShirtType     string               `json:"tshirt_type"`
+	ResolvedPrice  int                  `json:"resolved_price"`
+	AvailableStock int                  `json:"available_stock"`
+	OptionValues   []ProductOptionValue `json:"option_values,omitempty"`
 }
 
 type PublicProductImageResponse struct {
@@ -407,14 +424,15 @@ type PublicProductListResponse struct {
 
 func ToCategoryResponse(c *Category) CategoryResponse {
 	return CategoryResponse{
-		ID:          c.ID,
-		Name:        c.Name,
-		Slug:        c.Slug,
-		Description: c.Description,
-		SortOrder:   c.SortOrder,
-		Status:      c.Status,
-		CreatedAt:   c.CreatedAt,
-		UpdatedAt:   c.UpdatedAt,
+		ID:               c.ID,
+		ParentCategoryID: c.ParentCategoryID,
+		Name:             c.Name,
+		Slug:             c.Slug,
+		Description:      c.Description,
+		SortOrder:        c.SortOrder,
+		Status:           c.Status,
+		CreatedAt:        c.CreatedAt,
+		UpdatedAt:        c.UpdatedAt,
 	}
 }
 
@@ -422,6 +440,7 @@ func ToProductResponse(p *Product) ProductResponse {
 	resp := ProductResponse{
 		ID:          p.ID,
 		CategoryID:  p.CategoryID,
+		ProductCode: p.ProductCode,
 		Name:        p.Name,
 		Slug:        p.Slug,
 		Description: p.Description,
@@ -430,6 +449,7 @@ func ToProductResponse(p *Product) ProductResponse {
 		Status:      p.Status,
 		CreatedAt:   p.CreatedAt,
 		UpdatedAt:   p.UpdatedAt,
+		Options:     p.Options,
 	}
 	for i := range p.Variants {
 		resp.Variants = append(resp.Variants, ToVariantResponse(&p.Variants[i], p.BasePrice))
@@ -451,6 +471,8 @@ func ToVariantResponse(v *ProductVariant, basePrice int) VariantResponse {
 	return VariantResponse{
 		ID:             v.ID,
 		ProductID:      v.ProductID,
+		SKU:            v.SKU,
+		CombinationKey: v.CombinationKey,
 		Size:           v.Size,
 		ColorName:      v.ColorName,
 		ColorHex:       v.ColorHex,
@@ -462,6 +484,7 @@ func ToVariantResponse(v *ProductVariant, basePrice int) VariantResponse {
 		Active:         v.Active,
 		CreatedAt:      v.CreatedAt,
 		UpdatedAt:      v.UpdatedAt,
+		OptionValues:   v.OptionValues,
 	}
 }
 
@@ -493,12 +516,15 @@ func ToPublicVariantResponse(v *ProductVariant, basePrice int) PublicVariantResp
 	}
 	return PublicVariantResponse{
 		ID:             v.ID,
+		SKU:            v.SKU,
+		CombinationKey: v.CombinationKey,
 		Size:           v.Size,
 		ColorName:      v.ColorName,
 		ColorHex:       v.ColorHex,
 		TShirtType:     v.TShirtType,
 		ResolvedPrice:  resolved,
 		AvailableStock: v.AvailableStock(),
+		OptionValues:   v.OptionValues,
 	}
 }
 

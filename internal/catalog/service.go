@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -30,10 +31,9 @@ type Service interface {
 	GetPublicProductBySlug(ctx context.Context, slug string) (*PublicProductResponse, error)
 
 	// Variants
-	CreateVariant(ctx context.Context, productID string, req CreateVariantRequest) (*VariantResponse, error)
 	ListVariants(ctx context.Context, productID string) ([]VariantResponse, error)
-	UpdateVariant(ctx context.Context, id string, req UpdateVariantRequest) (*VariantResponse, error)
-	DeleteVariant(ctx context.Context, id string) error
+	UpdateVariantMerchandising(ctx context.Context, id string, req UpdateVariantMerchandisingRequest) (*VariantResponse, error)
+	ConfigureProductOptions(ctx context.Context, productID string, req ConfigureProductOptionsRequest) (*ProductOptionsResponse, error)
 
 	// Product Images
 	CreateImageUploadURL(ctx context.Context, productID string, req CreateImageUploadURLRequest) (*ImageUploadURLResponse, error)
@@ -59,17 +59,23 @@ func NewServiceWithImageSigner(repo Repository, imageSigner ImageUploadSigner) S
 // --- Categories ---
 
 func (s *service) CreateCategory(ctx context.Context, req CreateCategoryRequest) (*CategoryResponse, error) {
+	if req.ParentCategoryID != nil {
+		if _, err := s.repo.FindCategoryByID(ctx, *req.ParentCategoryID); err != nil {
+			return nil, err
+		}
+	}
 	slug := sanitizeSlug(req.Slug)
 	if slug == "" {
 		slug = slugify(req.Name)
 	}
 
 	cat := &Category{
-		Name:        strings.TrimSpace(req.Name),
-		Slug:        slug,
-		Description: strings.TrimSpace(req.Description),
-		SortOrder:   req.SortOrder,
-		Status:      CategoryStatusActive,
+		ParentCategoryID: req.ParentCategoryID,
+		Name:             strings.TrimSpace(req.Name),
+		Slug:             slug,
+		Description:      strings.TrimSpace(req.Description),
+		SortOrder:        req.SortOrder,
+		Status:           CategoryStatusActive,
 	}
 
 	if err := s.repo.CreateCategory(ctx, cat); err != nil {
@@ -140,6 +146,20 @@ func (s *service) UpdateCategory(ctx context.Context, id string, req UpdateCateg
 		}
 		cat.Status = status
 	}
+	if req.ParentCategoryID.Set {
+		if req.ParentCategoryID.Value == id {
+			return nil, ErrCategoryCycle
+		}
+		if req.ParentCategoryID.Value == "" {
+			cat.ParentCategoryID = nil
+		} else {
+			if err := s.ensureCategoryIsNotDescendant(ctx, id, req.ParentCategoryID.Value); err != nil {
+				return nil, err
+			}
+			parentID := req.ParentCategoryID.Value
+			cat.ParentCategoryID = &parentID
+		}
+	}
 
 	if err := s.repo.UpdateCategory(ctx, cat); err != nil {
 		return nil, err
@@ -147,6 +167,26 @@ func (s *service) UpdateCategory(ctx context.Context, id string, req UpdateCateg
 
 	resp := ToCategoryResponse(cat)
 	return &resp, nil
+}
+
+func (s *service) ensureCategoryIsNotDescendant(ctx context.Context, categoryID, proposedParentID string) error {
+	visited := map[string]bool{}
+	currentID := proposedParentID
+	for currentID != "" {
+		if currentID == categoryID || visited[currentID] {
+			return ErrCategoryCycle
+		}
+		visited[currentID] = true
+		category, err := s.repo.FindCategoryByID(ctx, currentID)
+		if err != nil {
+			return err
+		}
+		if category.ParentCategoryID == nil {
+			return nil
+		}
+		currentID = *category.ParentCategoryID
+	}
+	return nil
 }
 
 func (s *service) DeleteCategory(ctx context.Context, id string) error {
@@ -173,6 +213,7 @@ func (s *service) CreateProduct(ctx context.Context, req CreateProductRequest) (
 
 	p := &Product{
 		CategoryID:  req.CategoryID,
+		ProductCode: newProductCode(req.Name),
 		Name:        strings.TrimSpace(req.Name),
 		Slug:        slug,
 		Description: strings.TrimSpace(req.Description),
@@ -187,6 +228,163 @@ func (s *service) CreateProduct(ctx context.Context, req CreateProductRequest) (
 
 	resp := ToProductResponse(p)
 	return &resp, nil
+}
+
+func (s *service) ConfigureProductOptions(ctx context.Context, productID string, req ConfigureProductOptionsRequest) (*ProductOptionsResponse, error) {
+	product, err := s.repo.FindProductByID(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := s.repo.ListProductOptions(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	axesChanged := optionAxesChanged(existing, req.Options)
+	existingOptions := map[string]ProductOption{}
+	existingOptionsByID := map[string]ProductOption{}
+	for _, option := range existing {
+		existingOptions[strings.ToLower(option.Name)] = option
+		existingOptionsByID[option.ID] = option
+	}
+	options := make([]ProductOption, len(req.Options))
+	seenNames := map[string]bool{}
+	for i, input := range req.Options {
+		name := strings.TrimSpace(input.Name)
+		key := strings.ToLower(name)
+		if name == "" || seenNames[key] {
+			return nil, ErrInvalidProductOption
+		}
+		seenNames[key] = true
+		presentation := strings.ToLower(strings.TrimSpace(input.PresentationType))
+		if presentation == "" {
+			presentation = OptionPresentationText
+		}
+		if presentation != OptionPresentationText && presentation != OptionPresentationColor && presentation != OptionPresentationImage {
+			return nil, ErrInvalidProductOption
+		}
+		optionID := input.ID
+		existingOption, matchedOption := existingOptions[key]
+		if optionID != "" {
+			ownedOption, owned := existingOptionsByID[optionID]
+			if !owned || (!matchedOption && !strings.EqualFold(ownedOption.Name, name)) {
+				return nil, ErrInvalidProductOption
+			}
+			existingOption, matchedOption = ownedOption, true
+		}
+		if optionID == "" && matchedOption {
+			optionID = existingOption.ID
+		}
+		if optionID == "" {
+			optionID = newUUID()
+		}
+		option := ProductOption{ID: optionID, ProductID: productID, Name: name, PresentationType: presentation, SortOrder: input.SortOrder, Active: true}
+		seenValues := map[string]bool{}
+		existingValues := map[string]ProductOptionValue{}
+		existingValuesByID := map[string]ProductOptionValue{}
+		if matchedOption {
+			for _, value := range existingOption.Values {
+				existingValues[strings.ToLower(value.Label)] = value
+				existingValuesByID[value.ID] = value
+			}
+		}
+		for _, valueInput := range input.Values {
+			label := strings.TrimSpace(valueInput.Label)
+			valueKey := strings.ToLower(label)
+			if label == "" || seenValues[valueKey] {
+				return nil, ErrInvalidOptionValue
+			}
+			seenValues[valueKey] = true
+			valueID := valueInput.ID
+			if valueID != "" {
+				if _, owned := existingValuesByID[valueID]; !owned {
+					return nil, ErrInvalidOptionValue
+				}
+			}
+			if existingValue, ok := existingValues[valueKey]; valueID == "" && ok {
+				valueID = existingValue.ID
+			}
+			if valueID == "" {
+				valueID = newUUID()
+			}
+			swatchHex := strings.TrimSpace(valueInput.SwatchHex)
+			imageURL := strings.TrimSpace(valueInput.ImageURL)
+			switch presentation {
+			case OptionPresentationColor:
+				if !regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`).MatchString(swatchHex) {
+					return nil, ErrInvalidOptionValue
+				}
+				imageURL = ""
+			case OptionPresentationImage:
+				parsedURL, parseErr := url.ParseRequestURI(imageURL)
+				if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.Host == "" {
+					return nil, ErrInvalidOptionValue
+				}
+				swatchHex = ""
+			default:
+				swatchHex, imageURL = "", ""
+			}
+			option.Values = append(option.Values, ProductOptionValue{ID: valueID, ProductOptionID: optionID, Label: label, SwatchHex: swatchHex, ImageURL: imageURL, SortOrder: valueInput.SortOrder, Active: true})
+		}
+		options[i] = option
+	}
+	combinations, err := BuildVariantCombinations(options, MaxGeneratedVariants)
+	if err != nil {
+		return nil, err
+	}
+	storedOptions, variants, err := s.repo.ConfigureProductOptions(ctx, productID, options, combinations, axesChanged)
+	if err != nil {
+		return nil, err
+	}
+	response := &ProductOptionsResponse{Options: storedOptions}
+	for i := range variants {
+		response.Variants = append(response.Variants, ToVariantResponse(&variants[i], product.BasePrice))
+	}
+	return response, nil
+}
+
+func optionAxesChanged(existing []ProductOption, requested []ProductOptionInput) bool {
+	if len(existing) != len(requested) {
+		return true
+	}
+	existingNames := make(map[string]struct{}, len(existing))
+	for _, option := range existing {
+		existingNames[strings.ToLower(strings.TrimSpace(option.Name))] = struct{}{}
+	}
+	for _, option := range requested {
+		if _, ok := existingNames[strings.ToLower(strings.TrimSpace(option.Name))]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
+func productCode(name string) string {
+	var builder strings.Builder
+	for _, char := range strings.ToUpper(name) {
+		if char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' {
+			builder.WriteRune(char)
+		}
+		if builder.Len() == 8 {
+			break
+		}
+	}
+	if builder.Len() < 3 {
+		builder.WriteString("PRD")
+	}
+	return builder.String()
+}
+
+func newProductCode(name string) string {
+	id := strings.ReplaceAll(newUUID(), "-", "")
+	return productCode(name) + strings.ToUpper(id[len(id)-6:])
+}
+
+func newUUID() string {
+	id, err := uuid.NewV7()
+	if err != nil {
+		panic(err)
+	}
+	return id.String()
 }
 
 func (s *service) GetProduct(ctx context.Context, id string) (*ProductResponse, error) {
@@ -248,7 +446,20 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 		if status != ProductStatusDraft && status != ProductStatusActive && status != ProductStatusPaused && status != ProductStatusArchived {
 			return nil, ErrInvalidStatus
 		}
+		if status == ProductStatusActive {
+			if err := s.validateProductActivation(ctx, p); err != nil {
+				return nil, err
+			}
+		}
+		if p.Status == ProductStatusArchived && status != ProductStatusArchived {
+			return nil, ErrInvalidStatus
+		}
 		p.Status = status
+	}
+	if p.Status == ProductStatusActive {
+		if err := s.validateProductActivation(ctx, p); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := s.repo.UpdateProduct(ctx, p); err != nil {
@@ -257,6 +468,43 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 
 	resp := ToProductResponse(p)
 	return &resp, nil
+}
+
+func (s *service) validateProductActivation(ctx context.Context, product *Product) error {
+	categoryID := product.CategoryID
+	visited := map[string]bool{}
+	for categoryID != "" {
+		if visited[categoryID] {
+			return ErrCategoryCycle
+		}
+		visited[categoryID] = true
+		category, err := s.repo.FindCategoryByID(ctx, categoryID)
+		if err != nil || category.Status != CategoryStatusActive {
+			return ErrProductNotActivatable
+		}
+		if category.ParentCategoryID == nil {
+			break
+		}
+		categoryID = *category.ParentCategoryID
+	}
+	hasVariant := false
+	for _, variant := range product.Variants {
+		if variant.Active && (variant.PriceOverride == nil || *variant.PriceOverride >= 0) {
+			hasVariant = true
+			break
+		}
+	}
+	hasPrimaryImage := false
+	for _, image := range product.Images {
+		if image.IsPrimary {
+			hasPrimaryImage = true
+			break
+		}
+	}
+	if !hasVariant || !hasPrimaryImage || product.BasePrice < 0 {
+		return ErrProductNotActivatable
+	}
+	return nil
 }
 
 func (s *service) DeleteProduct(ctx context.Context, id string) error {
@@ -315,52 +563,6 @@ func normalizePublicProductFilter(filter PublicProductFilter) PublicProductFilte
 
 // --- Variants ---
 
-func (s *service) CreateVariant(ctx context.Context, productID string, req CreateVariantRequest) (*VariantResponse, error) {
-	p, err := s.repo.FindProductByID(ctx, productID)
-	if err != nil {
-		return nil, err
-	}
-
-	tshirtType := strings.ToLower(strings.TrimSpace(req.TShirtType))
-	if tshirtType == "" {
-		tshirtType = TShirtTypeRegular
-	}
-	if tshirtType != TShirtTypeRegular && tshirtType != TShirtTypeOversized && tshirtType != TShirtTypeDropShoulder {
-		return nil, ErrInvalidTShirtType
-	}
-
-	var priceOverride *int
-	if req.PriceOverride.Set && req.PriceOverride.Valid {
-		if req.PriceOverride.Value < 0 {
-			return nil, ErrInvalidPrice
-		}
-		po := req.PriceOverride.Value
-		priceOverride = &po
-	}
-
-	if req.StockQuantity < 0 {
-		req.StockQuantity = 0
-	}
-
-	v := &ProductVariant{
-		ProductID:     productID,
-		Size:          strings.ToUpper(strings.TrimSpace(req.Size)),
-		ColorName:     strings.TrimSpace(req.ColorName),
-		ColorHex:      strings.TrimSpace(req.ColorHex),
-		TShirtType:    tshirtType,
-		PriceOverride: priceOverride,
-		StockQuantity: req.StockQuantity,
-		Active:        true,
-	}
-
-	if err := s.repo.CreateVariant(ctx, v); err != nil {
-		return nil, err
-	}
-
-	resp := ToVariantResponse(v, p.BasePrice)
-	return &resp, nil
-}
-
 func (s *service) ListVariants(ctx context.Context, productID string) ([]VariantResponse, error) {
 	p, err := s.repo.FindProductByID(ctx, productID)
 	if err != nil {
@@ -379,65 +581,49 @@ func (s *service) ListVariants(ctx context.Context, productID string) ([]Variant
 	return resps, nil
 }
 
-func (s *service) UpdateVariant(ctx context.Context, id string, req UpdateVariantRequest) (*VariantResponse, error) {
+func (s *service) UpdateVariantMerchandising(ctx context.Context, id string, req UpdateVariantMerchandisingRequest) (*VariantResponse, error) {
 	v, err := s.repo.FindVariantByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-
 	p, err := s.repo.FindProductByID(ctx, v.ProductID)
 	if err != nil {
 		return nil, err
 	}
-
-	if req.Size != nil {
-		v.Size = strings.ToUpper(strings.TrimSpace(*req.Size))
-	}
-	if req.ColorName != nil {
-		v.ColorName = strings.TrimSpace(*req.ColorName)
-	}
-	if req.ColorHex != nil {
-		v.ColorHex = strings.TrimSpace(*req.ColorHex)
-	}
-	if req.TShirtType != nil {
-		tshirtType := strings.ToLower(strings.TrimSpace(*req.TShirtType))
-		if tshirtType != TShirtTypeRegular && tshirtType != TShirtTypeOversized && tshirtType != TShirtTypeDropShoulder {
-			return nil, ErrInvalidTShirtType
-		}
-		v.TShirtType = tshirtType
-	}
 	if req.PriceOverride.Set {
 		if !req.PriceOverride.Valid {
 			v.PriceOverride = nil
+		} else if req.PriceOverride.Value < 0 {
+			return nil, ErrInvalidPrice
 		} else {
-			if req.PriceOverride.Value < 0 {
-				return nil, ErrInvalidPrice
-			}
-			po := req.PriceOverride.Value
-			v.PriceOverride = &po
+			price := req.PriceOverride.Value
+			v.PriceOverride = &price
 		}
 	}
-	if req.StockQuantity != nil {
-		qty := *req.StockQuantity
-		if qty < 0 {
-			qty = 0
+	if req.Active != nil && !*req.Active && v.Active && p.Status == ProductStatusActive {
+		variants, err := s.repo.ListVariantsByProduct(ctx, p.ID)
+		if err != nil {
+			return nil, err
 		}
-		v.StockQuantity = qty
+		activeOthers := false
+		for i := range variants {
+			if variants[i].ID != v.ID && variants[i].Active {
+				activeOthers = true
+				break
+			}
+		}
+		if !activeOthers {
+			return nil, ErrLastActiveVariant
+		}
 	}
 	if req.Active != nil {
 		v.Active = *req.Active
 	}
-
 	if err := s.repo.UpdateVariant(ctx, v); err != nil {
 		return nil, err
 	}
-
 	resp := ToVariantResponse(v, p.BasePrice)
 	return &resp, nil
-}
-
-func (s *service) DeleteVariant(ctx context.Context, id string) error {
-	return s.repo.DeleteVariant(ctx, id)
 }
 
 // --- Product Images ---
@@ -514,11 +700,10 @@ func (s *service) CreateProductImage(ctx context.Context, productID string, req 
 	}
 
 	if image.IsPrimary {
-		if err := s.repo.UnsetPrimaryProductImages(ctx, productID, ""); err != nil {
+		if err := s.repo.CreateProductImageReplacingPrimary(ctx, image); err != nil {
 			return nil, err
 		}
-	}
-	if err := s.repo.CreateProductImage(ctx, image); err != nil {
+	} else if err := s.repo.CreateProductImage(ctx, image); err != nil {
 		return nil, err
 	}
 
@@ -561,15 +746,23 @@ func (s *service) UpdateProductImage(ctx context.Context, id string, req UpdateP
 		image.SortOrder = *req.SortOrder
 	}
 	if req.IsPrimary != nil {
+		if image.IsPrimary && !*req.IsPrimary {
+			product, err := s.repo.FindProductByID(ctx, image.ProductID)
+			if err != nil {
+				return nil, err
+			}
+			if product.Status == ProductStatusActive {
+				return nil, ErrProductNotActivatable
+			}
+		}
 		image.IsPrimary = *req.IsPrimary
 	}
 
 	if image.IsPrimary {
-		if err := s.repo.UnsetPrimaryProductImages(ctx, image.ProductID, image.ID); err != nil {
+		if err := s.repo.UpdateProductImageReplacingPrimary(ctx, image); err != nil {
 			return nil, err
 		}
-	}
-	if err := s.repo.UpdateProductImage(ctx, image); err != nil {
+	} else if err := s.repo.UpdateProductImage(ctx, image); err != nil {
 		return nil, err
 	}
 
@@ -578,6 +771,19 @@ func (s *service) UpdateProductImage(ctx context.Context, id string, req UpdateP
 }
 
 func (s *service) DeleteProductImage(ctx context.Context, id string) error {
+	image, err := s.repo.FindProductImageByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if image.IsPrimary {
+		product, err := s.repo.FindProductByID(ctx, image.ProductID)
+		if err != nil {
+			return err
+		}
+		if product.Status == ProductStatusActive {
+			return ErrProductNotActivatable
+		}
+	}
 	return s.repo.DeleteProductImage(ctx, id)
 }
 

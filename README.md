@@ -1,10 +1,14 @@
 # Project trendmerch-api
 
-One Paragraph of project description goes here
+TrendMerch backend API: Bangladesh-focused social-commerce for ready-stock and preorder T-shirts. Go modular monolith over PostgreSQL.
+
+Money is stored as integer **BDT poisha**. Ready-stock inventory uses location-aware ledgers; order, delivery, and payment are separate lifecycles. Domain language is in [CONTEXT.md](CONTEXT.md).
 
 ## Engineering Guidelines
 
 This project follows a domain-driven modular monolith architecture with clean repository seams. Read [docs/architecture-guidelines.md](docs/architecture-guidelines.md) before adding new modules, repositories, handlers, or workflows.
+
+Key decision records: [docs/adr/](docs/adr/). Ready-stock completion rules: [docs/specs/ready-stock-lifecycle.md](docs/specs/ready-stock-lifecycle.md). Schema: [docs/database-schema.md](docs/database-schema.md).
 
 ## Getting Started
 
@@ -38,6 +42,15 @@ Product image upload URLs use Cloudflare R2 when these variables are configured:
 | `R2_PRESIGN_TTL` | Signed upload URL lifetime; defaults to `15m`. |
 
 If R2 is not configured, the API still starts, but `POST /v1/admin/products/:id/images/upload-url` returns service unavailable.
+
+### Money and ready-stock notes
+
+- All money fields are **poisha** (৳1 = 100). Order totals apply nearest-taka half-up settlement and store `rounding_adjustment`.
+- Admin stock/money commands expect an `Idempotency-Key` header.
+- Named admin permissions: `catalog.manage`, `inventory.adjust`, `orders.manage`, `payments.manage` (seeded by role on user create / migration 0019).
+- Ready-stock admin lifecycle (requires permissions + JWT): confirm, cancel, dispatch, deliver, payments, refunds, returns under `/v1/admin/...`.
+- Inventory: `POST /v1/admin/inventory/adjustments`, `GET /v1/admin/inventory/reconciliation`, `GET /v1/admin/inventory/variants`.
+- Catalog options: `PUT /v1/admin/products/:id/options`; merchandising: `PUT /v1/admin/variants/:id/merchandising`.
 
 ## MakeFile
 

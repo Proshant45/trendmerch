@@ -12,8 +12,12 @@ const (
 	UserRoleAdmin   = "admin"
 	UserRoleManager = "manager"
 
-	UserStatusActive   = "active"
-	UserStatusInactive = "inactive"
+	UserStatusActive          = "active"
+	UserStatusInactive        = "inactive"
+	PermissionCatalogManage   = "catalog.manage"
+	PermissionInventoryAdjust = "inventory.adjust"
+	PermissionOrdersManage    = "orders.manage"
+	PermissionPaymentsManage  = "payments.manage"
 )
 
 type User struct {

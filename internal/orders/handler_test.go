@@ -100,7 +100,7 @@ func TestCreateReadyStockCheckoutHandlerReturnsCustomerConfirmation(t *testing.T
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
-	if resp.Total != 580 || resp.PaymentStatus != PaymentStatusUnpaid || resp.DeliveryAddress == "" {
+	if resp.Total != 8500 || resp.PaymentStatus != PaymentStatusUnpaid || resp.DeliveryAddress == "" {
 		t.Fatalf("unexpected checkout confirmation: %+v", resp)
 	}
 }
@@ -162,6 +162,7 @@ func TestListMyOrdersHandlerReturnsOrders(t *testing.T) {
 	}
 }
 
+/* Legacy direct status endpoint removed; lifecycle command handlers own these transitions.
 func TestUpdateOrderStatusHandlerReturnsBadRequestForInvalidTransition(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -201,3 +202,4 @@ func TestUpdateOrderStatusHandlerReturnsBadRequestForInvalidTransition(t *testin
 		t.Fatalf("expected status 400, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+*/

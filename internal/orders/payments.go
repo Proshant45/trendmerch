@@ -1,0 +1,262 @@
+package orders
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"trendmerch-api/internal/inventory"
+)
+
+var (
+	ErrInvalidPaymentAmount    = errors.New("invalid payment amount")
+	ErrRefundExceedsPayment    = errors.New("refund exceeds verified payments")
+	ErrInvalidParentPayment    = errors.New("parent payment is not a verified payment for this order")
+	ErrPaymentExceedsAmountDue = errors.New("payment exceeds order amount due")
+)
+
+type PaymentRecord struct {
+	ID                                   string  `gorm:"type:uuid;primaryKey" json:"id"`
+	OrderID                              string  `gorm:"type:uuid;not null" json:"order_id"`
+	ParentPaymentID                      *string `gorm:"type:uuid" json:"parent_payment_id,omitempty"`
+	Kind                                 string  `json:"kind"`
+	Amount                               int     `json:"amount"`
+	Currency                             string  `json:"currency"`
+	Method                               string  `json:"method"`
+	Status                               string  `json:"status"`
+	ExternalReference, Reason, ActorType string
+	ActorID                              *string `gorm:"type:uuid"`
+	IdempotencyKey                       string
+	RequestHash                          string
+	CreatedAt, UpdatedAt                 time.Time
+}
+
+func (PaymentRecord) TableName() string { return "payments" }
+
+type PaymentCommand struct {
+	Amount            int    `json:"amount"`
+	Method            string `json:"method"`
+	ExternalReference string `json:"external_reference"`
+}
+type RefundCommand struct {
+	Amount                int    `json:"amount"`
+	ParentPaymentID       string `json:"parent_payment_id"`
+	Reason                string `json:"reason"`
+	Policy                string `json:"policy,omitempty"`
+	IncludeDeliveryCharge bool   `json:"include_delivery_charge,omitempty"`
+}
+
+type ReadyStockFinancial interface {
+	RecordPayment(context.Context, string, string, PaymentCommand, LifecycleActor) (*OrderResponse, error)
+	RecordRefund(context.Context, string, string, RefundCommand, LifecycleActor) (*OrderResponse, error)
+}
+
+type readyStockFinancial struct{ db *gorm.DB }
+
+func NewReadyStockFinancial(db *gorm.DB) ReadyStockFinancial { return &readyStockFinancial{db: db} }
+
+func (s *readyStockFinancial) RecordPayment(ctx context.Context, orderID, key string, cmd PaymentCommand, actor LifecycleActor) (*OrderResponse, error) {
+	if key == "" {
+		return nil, ErrIdempotencyKeyRequired
+	}
+	if cmd.Amount <= 0 || cmd.Method == "" {
+		return nil, ErrInvalidPaymentAmount
+	}
+	requestHash := operationRequestHash("payment", cmd)
+	return s.record(ctx, orderID, key, "payment", requestHash, actor, func(tx *gorm.DB, order *Order) error {
+		if cmd.Amount > order.AmountDue {
+			return ErrPaymentExceedsAmountDue
+		}
+		payment := PaymentRecord{ID: newLifecycleID(), OrderID: order.ID, Kind: "payment", Amount: cmd.Amount, Currency: "BDT", Method: cmd.Method, Status: "verified", ExternalReference: cmd.ExternalReference, ActorType: actor.Type, IdempotencyKey: key, RequestHash: requestHash}
+		payment.ActorID = &actor.ID
+		if err := tx.Create(&payment).Error; err != nil {
+			return err
+		}
+		return recalculatePaymentSummary(tx, order, actor, key, "PaymentSettled")
+	})
+}
+
+func (s *readyStockFinancial) RecordRefund(ctx context.Context, orderID, key string, cmd RefundCommand, actor LifecycleActor) (*OrderResponse, error) {
+	if key == "" {
+		return nil, ErrIdempotencyKeyRequired
+	}
+	if cmd.Amount <= 0 || cmd.Reason == "" {
+		return nil, ErrInvalidPaymentAmount
+	}
+	if cmd.Policy != "" && cmd.Policy != "return" && cmd.Policy != "cancellation" && cmd.Policy != "correction" {
+		return nil, ErrInvalidPaymentAmount
+	}
+	requestHash := operationRequestHash("refund", cmd)
+	return s.record(ctx, orderID, key, "refund", requestHash, actor, func(tx *gorm.DB, order *Order) error {
+		paid, refunded, err := paymentTotals(tx, order.ID)
+		if err != nil {
+			return err
+		}
+		if cmd.Amount > paid-refunded {
+			return ErrRefundExceedsPayment
+		}
+		eligible := 0
+		policy := cmd.Policy
+		if policy == "" {
+			if order.OrderStatus == OrderStatusCancelled {
+				policy = "cancellation"
+			} else {
+				policy = "return"
+			}
+		}
+		switch policy {
+		case "cancellation":
+			if order.OrderStatus != OrderStatusCancelled {
+				return ErrRefundExceedsPayment
+			}
+			eligible = order.Total
+		case "return":
+			if err := tx.Table("return_items ri").Select("COALESCE(SUM(ri.refund_amount),0)").Joins("JOIN returns r ON r.id = ri.return_id").Where("r.order_id = ? AND ri.disposition IN ('sellable','damaged')", order.ID).Scan(&eligible).Error; err != nil {
+				return err
+			}
+			if cmd.IncludeDeliveryCharge {
+				eligible += order.DeliveryCharge
+			}
+		case "correction":
+			// An explained admin correction is bounded by verified, unrefunded
+			// money but is not tied to returned item quantities.
+			eligible = refunded + cmd.Amount
+		}
+		if cmd.Amount > eligible-refunded {
+			return ErrRefundExceedsPayment
+		}
+		refund := PaymentRecord{ID: newLifecycleID(), OrderID: order.ID, Kind: "refund", Amount: cmd.Amount, Currency: "BDT", Method: "manual", Status: "completed", Reason: cmd.Reason, ActorType: actor.Type, IdempotencyKey: key, RequestHash: requestHash}
+		refund.ActorID = &actor.ID
+		if cmd.ParentPaymentID != "" {
+			var parent PaymentRecord
+			if err := tx.Where("id = ? AND order_id = ? AND kind = 'payment' AND status IN ('verified','completed')", cmd.ParentPaymentID, order.ID).First(&parent).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrInvalidParentPayment
+				}
+				return err
+			}
+			var allocated int
+			if err := tx.Model(&PaymentRecord{}).Where("parent_payment_id = ? AND kind = 'refund' AND status = 'completed'", parent.ID).Select("COALESCE(SUM(amount),0)").Scan(&allocated).Error; err != nil {
+				return err
+			}
+			if cmd.Amount > parent.Amount-allocated {
+				return ErrRefundExceedsPayment
+			}
+			refund.ParentPaymentID = &cmd.ParentPaymentID
+		}
+		if err := tx.Create(&refund).Error; err != nil {
+			return err
+		}
+		return recalculatePaymentSummary(tx, order, actor, key, "RefundCompleted")
+	})
+}
+
+func (s *readyStockFinancial) record(ctx context.Context, orderID, key, kind, requestHash string, actor LifecycleActor, fn func(*gorm.DB, *Order) error) (*OrderResponse, error) {
+	var response OrderResponse
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var existing PaymentRecord
+		if err := tx.Where("idempotency_key = ?", key).First(&existing).Error; err == nil {
+			if existing.OrderID != orderID || existing.Kind != kind || existing.RequestHash != requestHash {
+				return inventory.ErrIdempotencyConflict
+			}
+			var order Order
+			if err := tx.Preload("Items").First(&order, "id = ?", orderID).Error; err != nil {
+				return err
+			}
+			response = ToOrderResponse(&order)
+			return nil
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		var order Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Items").First(&order, "id = ?", orderID).Error; err != nil {
+			return err
+		}
+		if err := fn(tx, &order); err != nil {
+			return err
+		}
+		response = ToOrderResponse(&order)
+		return nil
+	})
+	return &response, err
+}
+
+func operationRequestHash(operation string, command any) string {
+	payload, _ := json.Marshal(struct {
+		Operation string `json:"operation"`
+		Command   any    `json:"command"`
+	}{Operation: operation, Command: command})
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
+func paymentTotals(tx *gorm.DB, orderID string) (int, int, error) {
+	var paid, refunded int
+	if err := tx.Model(&PaymentRecord{}).Where("order_id = ? AND kind = 'payment' AND status IN ('verified','completed')", orderID).Select("COALESCE(SUM(amount),0)").Scan(&paid).Error; err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Model(&PaymentRecord{}).Where("order_id = ? AND kind = 'refund' AND status = 'completed'", orderID).Select("COALESCE(SUM(amount),0)").Scan(&refunded).Error; err != nil {
+		return 0, 0, err
+	}
+	return paid, refunded, nil
+}
+
+func recalculatePaymentSummary(tx *gorm.DB, order *Order, actor LifecycleActor, key, event string) error {
+	paid, refunded, err := paymentTotals(tx, order.ID)
+	if err != nil {
+		return err
+	}
+	net := paid - refunded
+	due := order.Total - net
+	if due < 0 {
+		due = 0
+	}
+	if refunded > 0 {
+		order.AmountDue = 0
+		if net == 0 {
+			order.PaymentStatus = PaymentStatusRefunded
+		} else {
+			order.PaymentStatus = PaymentStatusPartiallyRefunded
+		}
+	} else if due == 0 {
+		order.AmountDue = 0
+		if order.PaymentPlan == PaymentPlanCODOnly {
+			order.PaymentStatus = PaymentStatusCODReceived
+		} else {
+			order.PaymentStatus = PaymentStatusPaid
+		}
+	} else if paid > 0 {
+		order.AmountDue = due
+		order.PaymentStatus = PaymentStatusPartiallyPaid
+	} else {
+		order.AmountDue = due
+	}
+	if err := tx.Save(order).Error; err != nil {
+		return err
+	}
+	if err := completeIfSettled(tx, order); err != nil {
+		return err
+	}
+	payload := []byte(`{"order_id":"` + order.ID + `"}`)
+	return tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: event, AggregateType: "order", AggregateID: order.ID, Payload: payload}).Error
+}
+
+func completeIfSettled(tx *gorm.DB, order *Order) error {
+	var delivery deliveryRecord
+	if err := tx.Where("order_id = ?", order.ID).First(&delivery).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	settled := order.PaymentStatus == PaymentStatusPaid || order.PaymentStatus == PaymentStatusCODReceived
+	if delivery.Status == "delivered" && settled && order.OrderStatus == OrderStatusConfirmed {
+		now := time.Now().UTC()
+		order.OrderStatus = OrderStatusCompleted
+		order.CompletedAt = &now
+		return tx.Save(order).Error
+	}
+	return nil
+}

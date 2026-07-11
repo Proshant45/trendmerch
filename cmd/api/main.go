@@ -114,7 +114,9 @@ func main() {
 	ordersCustomerReader := orders.NewCustomerReader(customerSvc)
 	ordersRepo := orders.NewRepository(db.DB())
 	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader, ordersCustomerReader, orders.NewPostgresTransactionRunner(db.DB()))
-	ordersHandler := orders.NewHandler(ordersSvc)
+	ordersHandler := orders.NewCompleteReadyStockHandler(ordersSvc, orders.NewReadyStockLifecycle(db.DB()), orders.NewReadyStockFinancial(db.DB()), orders.NewReadyStockReturns(db.DB()))
+	stopExpiryWorker := orders.StartReadyStockExpiryWorker(db.DB(), 24*time.Hour, 15*time.Minute)
+	defer stopExpiryWorker()
 
 	// Reviews module
 	reviewsVerifier := reviews.NewDbOrderVerifier(db.DB())

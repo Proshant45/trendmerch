@@ -25,19 +25,22 @@ Supported order types:
 ## 2. Product Rules
 
 - A `product` is the public sellable item.
-- A `product_variant` is the purchasable size/color/type combination.
+- A `product_variant` is the purchasable combination of a product’s option values (or one default variant when the product has no options).
 - A `product_design` is the design/artwork concept and can be reused across products.
-- Product variants are unique by:
-
-```text
-product_id + tshirt_type + size + color_name
-```
+- Categories form a cycle-free tree with globally unique slugs. Each product has one direct category; parent browsing includes descendants. An inactive ancestor hides the branch from public navigation.
+- Products own ordered options and option values. Variants are reconciled from the Cartesian matrix (cap 100). Structural option changes that rewrite used variant identities are blocked.
+- Product codes and variant SKUs are globally unique and immutable once assigned.
+- Product activation requires an effectively active category, at least one active variant, a primary image, and valid resolved prices. Zero stock does not block activation. Archive is terminal; catalog deletion is logical.
 
 Product availability:
 
-- Ready-stock availability comes from variant stock.
+- Ready-stock availability comes from inventory balances: `max(0, on_hand - reserved)` at the default location.
 - Preorder availability comes from membership in a live drop.
 - Custom and bulk products are request/quote flows, not normal checkout products.
+
+Money:
+
+- All money is integer BDT **poisha**. Customer settlement rounds to nearest whole taka (half-up) with an explicit order `rounding_adjustment`. Prices are VAT-inclusive.
 
 ## 3. Drop / Preorder Rules
 
@@ -60,19 +63,40 @@ Preorder rules:
 
 ## 4. Ready-Stock Rules
 
-Ready-stock orders can be fulfilled from available variant stock.
+Ready-stock orders are fulfilled from inventory ledgers, not from cart holds.
 
 ```text
-available_stock = stock_quantity - reserved_quantity
+available_stock = max(0, on_hand_quantity - reserved_quantity)
+```
+
+Inventory facts:
+
+- Every on-hand change is an immutable, location-aware **inventory movement**.
+- Every confirmed stock order item has a persistent **stock reservation**.
+- Variant balances are transactional cached projections; reconciliation reports discrepancies and never silently repairs them.
+- Truthful on-hand may fall below reserved (shortage). Shortages block new allocation and require explicit admin resolution.
+
+Order flow:
+
+```text
+checkout (pending_confirmation, no reservation)
+  -> confirm (reserve all stock items; delivery = ready)
+  -> dispatch (consume reservations + on-hand; delivery = dispatched)
+  -> deliver (delivery = delivered)
+  -> complete when payment settled
 ```
 
 Rules:
 
-- Do not reserve stock in cart.
-- Reserve stock only after order confirmation or payment/COD confirmation.
-- If order is cancelled before shipping, release reserved quantity.
-- When shipped/sold, reduce both stock and reserved quantity.
-- COD ready-stock orders require phone/address confirmation before dispatch.
+- Authenticated customer checkout only. Checkout performs a non-binding availability check; pending orders reserve nothing.
+- Pending ready-stock checkouts expire after a configurable window (default 24 hours) with no inventory effect.
+- Confirmation validates payment-plan rules: COD becomes `cod_pending`; prepaid plans must already be paid.
+- Confirmation commercially locks items, quantities, address, and pricing.
+- Cancel before dispatch releases reservations. After dispatch, goods use item-and-quantity **returns**.
+- Return dispositions: `sellable`, `damaged`, `rejected`. Only sellable accepted units return to stock.
+- Exchanges are a linked return plus a replacement order.
+- Delivery charges are non-refundable after dispatch except an explained admin override.
+- Stock- and money-affecting commands require idempotency keys.
 
 ## 5. Custom Order Rules
 
@@ -111,13 +135,13 @@ Rules:
 
 ## 7. Payment Rules
 
-Payment is manual-first.
+Payment is ledger-first: rows on `payments` are the financial source of truth. Order `payment_status` and `amount_due` are cached projections.
 
 Supported methods:
 
 | Method | Use |
 |---|---|
-| `cod` | Mainly ready-stock orders after confirmation. |
+| `cod` | Ready-stock COD after confirmation; settlement when courier payout is recorded. |
 | `bkash_manual` | Advance/full payment submitted by customer and verified by admin. |
 | `nagad_manual` | Advance/full payment submitted by customer and verified by admin. |
 | `bank_transfer` | Optional for bulk/high-value orders later. |
@@ -134,44 +158,41 @@ Payment plans:
 
 Rules:
 
-- Transaction ID submission does not mean payment is verified.
-- Admin must verify manual payment before marking it verified.
-- Transaction IDs should be unique per payment method.
-- COD is not final revenue until courier payout is received.
+- Payments belong to orders; refunds may reference a parent payment.
+- Transaction ID / external reference submission does not by itself mean payment is verified.
+- Admin verification (or admin-recorded settlement) produces a verified/completed payment fact.
+- Refunds cannot exceed verified receipts and require cancellation, accepted return quantities, or an explained correction.
+- COD is not final revenue until courier payout is recorded as a verified payment.
 - Preorder/custom/bulk orders require advance or full payment before production.
+- Money amounts are poisha; settlement totals on orders use nearest-taka half-up rounding.
 
 ## 8. Delivery Rules
 
-Delivery is manual courier workflow first.
+Delivery is a separate lifecycle from commercial order status. Ready-stock uses a provider-neutral delivery record.
 
-Delivery lifecycle:
-
-```text
-not_ready -> ready_to_ship -> courier_booked -> picked_up -> in_transit -> out_for_delivery -> delivered
-```
-
-Failure statuses:
+Ready-stock delivery lifecycle:
 
 ```text
-delivery_failed -> return_initiated -> returned_to_sender
+ready -> dispatched -> delivered
+                  \-> returned (via return workflow)
 ```
+
+Order-level `delivery_status` may still show denormalized values such as `not_ready`, `ready_for_shipment`, `shipped`, `delivered`, `returned` for list filters; the `deliveries` table is the command source of truth for ready-stock.
 
 Rules:
 
-- Each shippable order gets one delivery record in MVP.
-- Admin chooses courier and saves tracking ID manually.
-- Tracking ID is required before customer-facing shipped update.
-- Failed delivery reason must be recorded.
-- COD orders must track COD collection and payout status.
+- Each ready-stock confirmation creates one delivery record (`ready`).
+- Dispatch is whole-order: consumes all reservations and on-hand stock atomically.
+- Courier-specific booking states and API sync are deferred; admin may store provider/reference later.
+- Failed-delivery reason tracking remains a product requirement for future courier work; it is not yet a first-class ready-stock command.
+- COD collection and payout are payment-ledger events, not only delivery fields.
 - Repeat failed-delivery customers may require advance payment next time.
 
 ## 9. Order State Rules
 
-Order, payment, and delivery statuses are separate.
+Order, payment, and delivery statuses are separate. Explicit commands replace free-form status mutation for ready-stock. See [ADR 0006](adr/0006-separate-order-delivery-and-payment-lifecycles.md).
 
-Do not encode payment state only in `order_status`.
-
-Recommended order statuses:
+Order commercial statuses:
 
 ```text
 pending_confirmation
@@ -185,10 +206,11 @@ delivered
 completed
 cancelled
 returned
+partially_returned
 refunded
 ```
 
-Payment summary statuses:
+Payment summary statuses (projection):
 
 ```text
 unpaid
@@ -202,24 +224,22 @@ cod_payout_pending
 cod_received
 rejected
 refunded
+partially_refunded
 ```
 
-Delivery statuses:
+Delivery record statuses (ready-stock):
 
 ```text
-not_ready
-ready_to_ship
-courier_booked
-picked_up
-in_transit
-out_for_delivery
+ready
+dispatched
 delivered
-delivery_failed
-return_initiated
-returned_to_sender
-lost_or_damaged
-cancelled
+returned
 ```
+
+Completion:
+
+- Automatic only after delivery is `delivered` and payment is financially settled (`paid` or `cod_received`).
+- Returns may be partial; order may become `partially_returned` or `returned` after inspection.
 
 ## 10. Customer Rules
 
@@ -237,6 +257,15 @@ Every operational row should have:
 - assigned staff user where useful
 - next action visible in admin UI
 
+Named admin permissions protect sensitive ready-stock actions (one authorized admin is enough):
+
+| Permission | Protects |
+|---|---|
+| `catalog.manage` | Categories, products, options, images, inventory overview reads as wired |
+| `inventory.adjust` | Inventory adjustments and reconciliation |
+| `orders.manage` | Order CRUD and lifecycle commands (confirm, cancel, dispatch, deliver, returns) |
+| `payments.manage` | Record payment and refund |
+
 Admin must be able to filter by:
 
 - order status
@@ -246,15 +275,14 @@ Admin must be able to filter by:
 - drop
 - source platform
 - customer phone
+- inventory stock filters (out, low, available, shortage)
 
-Sensitive actions should create audit/status history entries:
+Sensitive actions should create lifecycle transitions and outbox events:
 
-- payment verification/rejection
-- refund approval
-- order cancellation
-- delivery failure
-- production batch creation
-- status overrides
+- payment settlement / refund
+- order confirmation, cancellation, dispatch, deliver
+- return request / inspection / exchange link
+- inventory movements
 
 ## 12. Source Attribution Rules
 
@@ -273,16 +301,25 @@ This data is optional but should not be lost when available.
 Do not build these first:
 
 - loyalty system
-- review system
-- full courier API integration
+- full courier API integration / multi-hop courier statuses
 - payment gateway integration
 - marketplace/multi-vendor logic
 - online T-shirt design editor
 - fully automated AI replies
-- advanced warehouse inventory
+- multi-warehouse WMS (single default location is enough; records stay location-aware)
 
-Build the core commerce foundation first:
+Customer product/service reviews are implemented as a separate module and are not a blocker for ready-stock.
+
+Core commerce foundation (ready-stock complete target):
 
 ```text
-products + variants + drops + orders + payments + deliveries + custom/bulk requests + production batches
+hierarchical categories + product options/variants + inventory ledgers
++ drops + authenticated checkout + order/delivery/payment lifecycles
++ returns + admin permissions + transactional outbox
+```
+
+Still deferred after ready-stock:
+
+```text
+custom/bulk request fulfillment, production batches, courier API, outbox worker consumers
 ```

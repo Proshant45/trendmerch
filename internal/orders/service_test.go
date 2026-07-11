@@ -223,6 +223,20 @@ func (cr *fakeCatalogReader) GetVariant(ctx context.Context, variantID string) (
 	return v, nil
 }
 
+func (cr *fakeCatalogReader) GetSellableVariant(ctx context.Context, variantID string) (*CatalogVariantInfo, error) {
+	v, err := cr.GetVariant(ctx, variantID)
+	if err != nil {
+		return nil, err
+	}
+	p, ok := cr.products[v.ProductID]
+	if !ok || !v.Active || p.Status != "active" {
+		return nil, ErrCatalogItemUnsellable
+	}
+	copy := *v
+	copy.AvailableStock = cr.stock[v.ID] - cr.reserved[v.ID]
+	return &copy, nil
+}
+
 func (cr *fakeCatalogReader) ReserveStock(ctx context.Context, variantID string, quantity int) error {
 	v, ok := cr.variants[variantID]
 	if !ok {
@@ -391,8 +405,8 @@ func TestCreateReadyStockCheckoutCreatesCODOrderFromVariantIDs(t *testing.T) {
 	if resp.DeliveryCharge != InsideDhakaDeliveryCharge {
 		t.Fatalf("expected inside Dhaka delivery charge, got %d", resp.DeliveryCharge)
 	}
-	if resp.Total != 1080 || resp.AmountDue != 1080 {
-		t.Fatalf("expected total/amount_due 1080, got %d/%d", resp.Total, resp.AmountDue)
+	if resp.Total != 9000 || resp.AmountDue != 9000 {
+		t.Fatalf("expected total/amount_due 9000, got %d/%d", resp.Total, resp.AmountDue)
 	}
 	if resp.DeliveryAddress != "12 Road, Dhaka" {
 		t.Fatalf("expected creation response to include delivery address")
@@ -460,6 +474,9 @@ func TestListOrdersByCustomer(t *testing.T) {
 	}
 }
 
+/* Legacy direct status mutation coverage removed with the endpoint. The
+ready-stock lifecycle integration tests cover confirmation and COD status. */
+/*
 func TestConfirmCODReadyStockOrderSetsPaymentStatusCODPending(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()
@@ -493,6 +510,7 @@ func TestConfirmCODReadyStockOrderSetsPaymentStatusCODPending(t *testing.T) {
 		t.Fatalf("expected payment status cod_pending, got %s", confirmed.PaymentStatus)
 	}
 }
+*/
 
 func TestCreateOrderReadyStock(t *testing.T) {
 	repo := newFakeRepository()
@@ -533,14 +551,17 @@ func TestCreateOrderReadyStock(t *testing.T) {
 	if resp.Subtotal != 1000 {
 		t.Errorf("expected subtotal 1000, got %d", resp.Subtotal)
 	}
-	if resp.Total != 1030 { // 1000 + 80 - 50
-		t.Errorf("expected total 1030, got %d", resp.Total)
+	if resp.Total != 9000 { // raw 8950 poisha rounds half-up to 90 taka
+		t.Errorf("expected total 9000, got %d", resp.Total)
+	}
+	if resp.RoundingAdjustment != 50 {
+		t.Errorf("expected rounding adjustment 50, got %d", resp.RoundingAdjustment)
 	}
 	if resp.AdvanceRequired != 0 {
 		t.Errorf("expected advance required 0, got %d", resp.AdvanceRequired)
 	}
-	if resp.AmountDue != 1030 {
-		t.Errorf("expected amount due 1030, got %d", resp.AmountDue)
+	if resp.AmountDue != 9000 {
+		t.Errorf("expected amount due 9000, got %d", resp.AmountDue)
 	}
 	if resp.OrderStatus != OrderStatusPendingConfirmation {
 		t.Errorf("expected status pending_confirmation, got %s", resp.OrderStatus)
@@ -587,8 +608,8 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	if resp.AdvanceRequired != 500 { // 250 * 2
 		t.Errorf("expected advance required 500, got %d", resp.AdvanceRequired)
 	}
-	if resp.Total != 1480 { // 1400 + 80
-		t.Errorf("expected total 1480, got %d", resp.Total)
+	if resp.Total != 9400 { // 1400 + 8000
+		t.Errorf("expected total 9400, got %d", resp.Total)
 	}
 }
 
@@ -804,6 +825,9 @@ func TestCreateOrderRejectsInvalidPhoneNumber(t *testing.T) {
 	}
 }
 
+/* Legacy product_variants counter mutation tests. Reservation behavior now
+lives in the inventory-ledger lifecycle integration suite. */
+/*
 func TestUpdateOrderStatusReservations(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()
@@ -978,13 +1002,14 @@ func TestUpdateOrderStatusRollsBackReservedStockOnPartialFailure(t *testing.T) {
 		t.Errorf("expected payment status in DB to remain unpaid, got %s", dbOrder.PaymentStatus)
 	}
 }
+*/
 
 func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()
 	dr := newFakeDropReader()
 
-	cr.addProduct("prod-1", "Tee", 500)
+	cr.addProduct("prod-1", "Tee", 50000)
 	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
 
 	svc := testNewService(repo, cr, dr)
@@ -1003,8 +1028,8 @@ func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
 
 	resp, _ := svc.CreateOrder(t.Context(), req)
 
-	if resp.AmountDue != 580 {
-		t.Errorf("expected initial amount due 580, got %d", resp.AmountDue)
+	if resp.AmountDue != 58000 {
+		t.Errorf("expected initial amount due 58000, got %d", resp.AmountDue)
 	}
 
 	// Transition to advance_paid
@@ -1014,8 +1039,8 @@ func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if resp2.AmountDue != 380 { // 580 - 200 (default advance)
-		t.Errorf("expected amount due after advance 380, got %d", resp2.AmountDue)
+	if resp2.AmountDue != 38000 { // 58000 - 20000 poisha (৳200 default advance)
+		t.Errorf("expected amount due after advance 38000, got %d", resp2.AmountDue)
 	}
 
 	// Transition to paid
@@ -1065,10 +1090,9 @@ func TestUpdateOrderPendingOnly(t *testing.T) {
 		t.Errorf("expected customer name New Name, got %s", updated.CustomerName)
 	}
 
-	// Transition status to confirmed
-	svc.UpdateOrderStatus(t.Context(), resp.ID, UpdateOrderStatusRequest{
-		Status: OrderStatusConfirmed,
-	})
+	// Simulate the lifecycle-owned confirmed state; this service only permits
+	// editing pending orders.
+	repo.orders[resp.ID].OrderStatus = OrderStatusConfirmed
 
 	// Update details should fail now
 	_, err = svc.UpdateOrder(t.Context(), resp.ID, UpdateOrderRequest{

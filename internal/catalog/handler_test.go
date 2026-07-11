@@ -87,8 +87,9 @@ func TestPublicListProductsReturnsActiveProductsWithAvailabilitySummary(t *testi
 	if err != nil {
 		t.Fatalf("unexpected active product error: %v", err)
 	}
-	if _, err := svc.CreateVariant(t.Context(), active.ID, CreateVariantRequest{Size: "L", ColorName: "Black", StockQuantity: 5}); err != nil {
-		t.Fatalf("unexpected variant error: %v", err)
+	repo.variants["default-"+active.ID].StockQuantity = 5
+	if _, err := svc.CreateProductImage(t.Context(), active.ID, CreateProductImageRequest{ObjectKey: "products/" + active.ID + "/primary.webp", URL: "https://example.test/primary.webp", ImageType: ProductImageTypeMockup, IsPrimary: true}); err != nil {
+		t.Fatalf("unexpected image error: %v", err)
 	}
 	paused, err := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: cat.ID, Name: "Paused Tee", BasePrice: intPtr(700)})
 	if err != nil {
@@ -186,6 +187,11 @@ func TestPublicListProductsParsesCategorySlugFeaturedSearchAndPagination(t *test
 	other, err := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: womens.ID, Name: "Dhaka Crop Tee", BasePrice: intPtr(650), IsFeatured: true})
 	if err != nil {
 		t.Fatalf("unexpected other product error: %v", err)
+	}
+	for _, product := range []*ProductResponse{featured, other} {
+		if _, err := svc.CreateProductImage(t.Context(), product.ID, CreateProductImageRequest{ObjectKey: "products/" + product.ID + "/primary.webp", URL: "https://example.test/" + product.ID + ".webp", ImageType: ProductImageTypeMockup, IsPrimary: true}); err != nil {
+			t.Fatalf("unexpected image error: %v", err)
+		}
 	}
 	if _, err := svc.UpdateProduct(t.Context(), featured.ID, UpdateProductRequest{Status: stringPtr(ProductStatusActive)}); err != nil {
 		t.Fatalf("unexpected featured update error: %v", err)

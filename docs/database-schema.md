@@ -2,31 +2,30 @@
 
 PostgreSQL schema plan for the TrendMerch ecommerce MVP.
 
-> [!NOTE]
-> A visual map of the tables and their relations is available in the [Database ER Diagram](file:///home/prosh/projects/trendmerch-api/docs/er-diagram.md) document.
-
+> Visual map: [ER diagram](er-diagram.md). Ready-stock lifecycle rules: [ready-stock-lifecycle.md](specs/ready-stock-lifecycle.md). Domain language: [CONTEXT.md](../CONTEXT.md).
 
 The schema is optimized for:
 
-- ready-stock T-shirts
+- ready-stock products with generic options and inventory ledgers
+- hierarchical catalog categories
 - preorder drops
 - custom requests
 - bulk/group requests
-- manual bKash/Nagad payments
-- COD tracking
-- manual courier delivery
-- production batches
-- staff operations
+- manual bKash/Nagad payments and COD
+- separate order, delivery, and payment lifecycles
+- returns and return-to-stock
+- production batches (later)
+- staff operations with named admin permissions
 
 ## 1. Conventions
 
 - Database: PostgreSQL
-- Primary keys: `uuid`
-- UUID generation: `gen_random_uuid()` from `pgcrypto`
-- Money fields: integer BDT, never float
+- Primary keys: `uuid` (application-generated UUIDv7 in lifecycle code; migrations also use `gen_random_uuid()` where convenient)
+- **Money fields: integer BDT poisha** (1 taka = 100 poisha). Never float. Customer settlement rounds to nearest whole taka (half-up) with an explicit `rounding_adjustment` on orders.
 - Status fields: `text` with application constants first
 - Timestamps: `created_at`, `updated_at`
-- Do not physically delete order/payment/delivery records
+- Do not physically delete order, payment, delivery, return, or inventory movement records
+- Stock- and money-affecting commands use idempotency keys and request hashes
 
 Common columns:
 
@@ -50,6 +49,7 @@ phone text null
 password_hash text not null
 role text not null -- admin, manager
 status text not null default 'active'
+auth_version bigint not null default 1 -- for tracking auth version to invalidate JWTs
 last_login_at timestamptz null
 created_at timestamptz
 updated_at timestamptz
@@ -67,12 +67,13 @@ Allowed roles for MVP: `admin`, `manager`.
 
 ### `categories`
 
-Product categories.
+Hierarchical storefront taxonomy (arbitrary-depth tree). See [ADR 0009](adr/0009-use-hierarchical-categories.md).
 
 ```sql
 id uuid pk
+parent_category_id uuid null references categories(id) on delete restrict
 name text not null
-slug text not null unique
+slug text not null unique  -- globally unique
 description text null
 sort_order int not null default 0
 status text not null default 'active' -- active, inactive
@@ -80,6 +81,18 @@ created_at timestamptz
 updated_at timestamptz
 deleted_at timestamptz null
 ```
+
+Rules:
+
+- cycles forbidden (enforced in application)
+- products attach to one direct category; parent browsing includes descendants
+- an inactive ancestor hides the branch from public navigation without rewriting descendants
+
+Indexes:
+
+- `slug` unique
+- `parent_category_id`
+- `status`
 
 ---
 
@@ -143,12 +156,13 @@ design_id uuid null references product_designs(id) on delete set null
 size_chart_id uuid null references size_charts(id) on delete set null
 name text not null
 slug text not null unique
+product_code text null unique  -- immutable short SKU prefix once set
 description_short text null
 description_long text null
 product_kind text not null default 'standard' -- standard, custom_template, bulk_template
 default_fulfillment_type text not null default 'stock' -- stock, preorder
 status text not null default 'draft' -- draft, active, paused, archived
-base_price int not null check (base_price >= 0)
+base_price int not null check (base_price >= 0)  -- poisha
 compare_at_price int null check (compare_at_price is null or compare_at_price >= 0)
 fabric_type text null
 gsm int null check (gsm is null or gsm > 0)
@@ -160,11 +174,14 @@ updated_at timestamptz
 deleted_at timestamptz null
 ```
 
+Activation (status → `active`) requires an effectively active category, at least one active variant, a primary image, and valid resolved prices. Zero stock is allowed. Archive is terminal. All catalog deletion is logical.
+
 Preorder availability is determined by `drop_products` joined to a live `drops` row, not only by product fields.
 
 Indexes:
 
 - `slug` unique
+- `product_code` unique (partial where not null)
 - `category_id`
 - `design_id`
 - `product_kind`
@@ -206,42 +223,165 @@ The backend must also unset other primary images for the product when a new prim
 
 ---
 
-### `product_variants`
+### `product_options`
 
-Purchasable product variants.
+Ordered configurable axes owned by a product (e.g. Size, Color). See [ADR 0010](adr/0010-generate-variants-from-product-owned-options.md).
 
 ```sql
 id uuid pk
 product_id uuid not null references products(id) on delete restrict
-sku text null unique
-tshirt_type text not null -- regular, oversized, drop_shoulder
-size text not null -- S, M, L, XL, XXL
-color_name text not null
+name text not null
+presentation_type text not null default 'text'  -- text, color, image
+sort_order int not null default 0
+active boolean not null default true
+created_at timestamptz
+updated_at timestamptz
+unique(product_id, name)
+```
+
+### `product_option_values`
+
+Ordered allowed values within an option.
+
+```sql
+id uuid pk
+product_option_id uuid not null references product_options(id) on delete restrict
+label text not null
+swatch_hex text null
+image_url text null
+sort_order int not null default 0
+active boolean not null default true
+created_at timestamptz
+updated_at timestamptz
+unique(product_option_id, label)
+```
+
+### `variant_option_values`
+
+Join table: which option values compose a variant.
+
+```sql
+variant_id uuid not null references product_variants(id) on delete restrict
+option_value_id uuid not null references product_option_values(id) on delete restrict
+primary key (variant_id, option_value_id)
+```
+
+### `product_variants`
+
+Purchasable combinations of a product’s option values. Inventory identity is the variant SKU; stock quantities live in inventory tables, not as the primary counters here.
+
+```sql
+id uuid pk
+product_id uuid not null references products(id) on delete restrict
+sku text null unique                    -- immutable once assigned
+combination_key text null               -- stable identity within product; 'default' for no-option products
+-- Legacy presentation columns (migration compatibility; not identity for new generic variants):
+tshirt_type text not null default ''
+size text not null default ''
+color_name text not null default ''
 color_hex text null
-price_override int null check (price_override is null or price_override >= 0)
-stock_quantity int not null default 0 check (stock_quantity >= 0)
-reserved_quantity int not null default 0 check (reserved_quantity >= 0)
+price_override int null check (price_override is null or price_override >= 0)  -- poisha
+stock_quantity int not null default 0   -- legacy; not source of truth for ready-stock
+reserved_quantity int not null default 0 -- legacy; not source of truth for ready-stock
 active boolean not null default true
 created_at timestamptz
 updated_at timestamptz
 ```
 
-Constraints:
+Constraints / indexes:
 
 ```sql
-unique(product_id, tshirt_type, size, color_name)
-check (reserved_quantity <= stock_quantity)
+unique index on sku where sku is not null
+unique index on (product_id, combination_key) where combination_key is not null
 ```
 
-Available stock:
+A product without options has one default variant. Option configuration reconciles the Cartesian matrix (cap 100). Merchandising (price override, active) is updated without rewriting SKU or combination identity.
+
+Resolved price:
 
 ```text
-stock_quantity - reserved_quantity
+coalesce(price_override, product.base_price)
+```
+
+Available stock (ready-stock):
+
+```text
+max(0, inventory_balances.on_hand_quantity - inventory_balances.reserved_quantity)
 ```
 
 ---
 
-## 3. Drops and Preorders
+## 3. Inventory (ready-stock)
+
+See [ADR 0007](adr/0007-inventory-ledgers-with-cached-variant-totals.md).
+
+### `inventory_locations`
+
+```sql
+id uuid pk
+code text not null unique
+name text not null
+active boolean not null default true
+created_at timestamptz
+updated_at timestamptz
+```
+
+Seeded default: id `00000000-0000-0000-0000-000000000001`, code `main`.
+
+### `inventory_balances`
+
+Cached projection per variant and location. Updated in the same transaction as movements and reservations.
+
+```sql
+variant_id uuid not null references product_variants(id) on delete restrict
+location_id uuid not null references inventory_locations(id) on delete restrict
+on_hand_quantity int not null default 0 check (on_hand_quantity >= 0)
+reserved_quantity int not null default 0 check (reserved_quantity >= 0)
+updated_at timestamptz not null default now()
+primary key (variant_id, location_id)
+```
+
+### `inventory_movements`
+
+Immutable on-hand ledger.
+
+```sql
+id uuid pk
+variant_id uuid not null references product_variants(id) on delete restrict
+location_id uuid not null references inventory_locations(id) on delete restrict
+quantity_delta int not null check (quantity_delta <> 0)
+reason text not null
+  -- initial_stock, restock, correction_increase, correction_decrease,
+  -- dispatch, return_to_stock, damage, loss
+note text null
+source_type text null
+source_id uuid null
+actor_type text not null  -- customer, admin, system, courier
+actor_id uuid null
+idempotency_key text not null unique
+created_at timestamptz
+```
+
+### `stock_reservations`
+
+One reservation per order item while confirmed and undispatched.
+
+```sql
+id uuid pk
+order_item_id uuid not null unique references order_items(id) on delete restrict
+variant_id uuid not null references product_variants(id) on delete restrict
+location_id uuid not null references inventory_locations(id) on delete restrict
+quantity int not null check (quantity > 0)
+state text not null  -- active, released, consumed
+idempotency_key text not null unique
+created_at timestamptz
+released_at timestamptz null
+consumed_at timestamptz null
+```
+
+---
+
+## 4. Drops and Preorders
 
 ### `drops`
 
@@ -305,11 +445,11 @@ unique(drop_id, product_id)
 
 ---
 
-## 4. Customers and Orders
+## 5. Customers and Orders
 
 ### `customers`
 
-Phone-first customer record. Customer login is not required for MVP.
+Phone-first customer record. Customer checkout requires OTP-authenticated customer JWT ([ADR 0005](adr/0005-authenticated-only-customer-checkout.md)).
 
 ```sql
 id uuid pk
@@ -335,6 +475,26 @@ Phone normalization target:
 
 ---
 
+### `customer_otps`
+
+One-time passwords for customer authentication.
+
+```sql
+id uuid pk
+phone_normalized text not null
+otp_code text not null
+expires_at timestamptz not null
+attempts int not null default 0
+verified boolean not null default false
+created_at timestamptz
+```
+
+Indexes:
+- `phone_normalized`
+- `expires_at`
+
+---
+
 ### `orders`
 
 Main order record.
@@ -357,18 +517,19 @@ utm_source text null
 utm_medium text null
 utm_campaign text null
 order_type text not null -- ready_stock, preorder, custom, bulk, manual
-subtotal int not null check (subtotal >= 0)
+subtotal int not null check (subtotal >= 0)                    -- poisha
 delivery_charge int not null default 0 check (delivery_charge >= 0)
 discount int not null default 0 check (discount >= 0)
-total int not null check (total >= 0)
+rounding_adjustment int not null default 0  -- nearest-taka half-up delta applied to total
+total int not null check (total >= 0)                          -- settlement total after rounding
 advance_required int not null default 0 check (advance_required >= 0)
 amount_due int not null default 0 check (amount_due >= 0)
 payment_plan text not null -- cod_only, full_prepaid, advance_then_cod, advance_then_manual, manual_full
 primary_payment_method text null -- cod, bkash_manual, nagad_manual, bank_transfer
 remaining_payment_method text null -- cod, bkash_manual, nagad_manual
-payment_status text not null default 'unpaid'
+payment_status text not null default 'unpaid'   -- cached projection from payments ledger
 order_status text not null default 'pending_confirmation'
-delivery_status text not null default 'not_ready'
+delivery_status text not null default 'not_ready'  -- denormalized; see deliveries table
 notes_customer text null
 notes_admin text null
 confirmed_at timestamptz null
@@ -378,17 +539,24 @@ created_at timestamptz
 updated_at timestamptz
 ```
 
-Order statuses:
+Order commercial statuses (ready-stock commands own transitions for ready-stock):
 
 ```text
-pending_confirmation, confirmed, processing, production_pending, in_production, ready_to_ship, shipped, delivered, completed, cancelled, returned, refunded
+pending_confirmation, confirmed, processing, production_pending, in_production,
+ready_to_ship, shipped, delivered, completed, cancelled, returned, partially_returned, refunded
 ```
 
-Payment summary statuses:
+Ready-stock lifecycle note: dispatch/deliver progress primarily in `deliveries`; order may auto-complete when delivery is `delivered` and payment is settled. See [ADR 0006](adr/0006-separate-order-delivery-and-payment-lifecycles.md).
+
+Payment summary statuses (projection):
 
 ```text
-unpaid, pending_verification, advance_paid, partially_paid, paid, cod_pending, cod_collected, cod_payout_pending, cod_received, rejected, refunded
+unpaid, pending_verification, advance_paid, partially_paid, paid,
+cod_pending, cod_collected, cod_payout_pending, cod_received,
+rejected, refunded, partially_refunded
 ```
+
+Default delivery charges (poisha): `inside_dhaka` = 8000 (৳80), `outside_dhaka` = 13000 (৳130).
 
 Indexes:
 
@@ -401,6 +569,17 @@ Indexes:
 - `order_status`
 - `delivery_status`
 - `created_at`
+
+---
+
+### `order_number_counters`
+
+Monotonically increasing daily counter for generating sequential custom `order_number` prefixes.
+
+```sql
+order_date date pk
+last_value bigint not null check (last_value > 0)
+```
 
 ---
 
@@ -438,96 +617,212 @@ Indexes:
 
 ---
 
-## 5. Payments and Delivery
+## 5b. Reviews
 
-### `payments`
+### `product_reviews`
 
-Manual payment, COD, refund, and future gateway records.
+Public customer reviews for specific products.
 
 ```sql
 id uuid pk
-order_id uuid not null references orders(id) on delete restrict
-method text not null -- cod, bkash_manual, nagad_manual, bank_transfer, gateway
-payment_type text not null -- advance, full, cod_collection, remaining, refund
-status text not null default 'pending_verification'
-amount int not null check (amount >= 0)
-sender_number_raw text null
-sender_number_normalized text null
-transaction_id text null
-screenshot_url text null
-gateway_reference text null
-verified_by_user_id uuid null references users(id) on delete set null
-verified_at timestamptz null
-rejected_reason text null
-notes text null
+product_id uuid not null references products(id) on delete cascade
+customer_id uuid not null references customers(id) on delete cascade
+customer_name text not null
+location text null
+rating int not null check (rating >= 1 and rating <= 5)
+comment text not null
+status text not null default 'pending' -- pending, approved, rejected
 created_at timestamptz
 updated_at timestamptz
 ```
 
-Payment record statuses:
+Indexes:
+- `product_id`
+- `customer_id`
+- `status`
+- `created_at`
 
-```text
-pending_verification, verified, rejected, cancelled, refunded, cod_pending, cod_collected, cod_received
-```
+---
 
-Recommended unique partial index:
+### `service_reviews`
+
+Public customer reviews for overall service.
 
 ```sql
-unique(method, transaction_id) where transaction_id is not null
+id uuid pk
+customer_id uuid not null unique references customers(id) on delete cascade
+customer_name text not null
+location text null
+rating int not null check (rating >= 1 and rating <= 5)
+comment text not null
+status text not null default 'pending' -- pending, approved, rejected
+created_at timestamptz
+updated_at timestamptz
 ```
+
+Indexes:
+- `customer_id`
+- `status`
+- `created_at`
+
+---
+
+## 6. Payments, Delivery, and Returns
+
+Verified payment rows are the financial source of truth; order totals/status are cached projections.
+
+### `payments`
+
+```sql
+id uuid pk
+order_id uuid not null references orders(id) on delete restrict
+parent_payment_id uuid null references payments(id) on delete restrict  -- refunds link to a payment
+kind text not null  -- payment, refund
+amount int not null check (amount > 0)  -- poisha
+currency text not null default 'BDT'
+method text not null  -- cod, bkash_manual, nagad_manual, bank_transfer, manual, ...
+status text not null  -- submitted, verified, rejected, completed, failed
+external_reference text null  -- e.g. bKash trx id, courier payout ref
+reason text null  -- required for refunds / corrections
+actor_type text not null  -- customer, admin, system, courier
+actor_id uuid null
+idempotency_key text not null unique
+request_hash text not null default ''
+created_at timestamptz
+updated_at timestamptz
+```
+
+Notes:
+
+- refunds cannot exceed verified receipts; they may require cancellation, accepted return quantities, or an explained correction
+- delivery charges are non-refundable after dispatch unless an admin refund includes them with policy override
+- schema still allows `submitted` for a future customer-submit → admin-verify path; current admin record-payment command writes `verified` directly
 
 ---
 
 ### `deliveries`
 
-Manual courier shipment tracking.
+Provider-neutral delivery record (1:1 with order for ready-stock). Courier-specific booking states deferred.
 
 ```sql
 id uuid pk
 order_id uuid not null unique references orders(id) on delete restrict
-zone text not null -- dhaka, outside_dhaka, remote, bulk
-courier_partner text null
-courier_order_id text null
-tracking_id text null
-delivery_charge_collected int not null default 0 check (delivery_charge_collected >= 0)
-courier_cost int null check (courier_cost is null or courier_cost >= 0)
-cod_amount int null check (cod_amount is null or cod_amount >= 0)
-cod_status text null -- not_applicable, pending_collection, collected_by_courier, payout_pending, payout_received, disputed
-cod_collected_at timestamptz null
-cod_payout_received_at timestamptz null
-courier_fee int null check (courier_fee is null or courier_fee >= 0)
-cod_fee int null check (cod_fee is null or cod_fee >= 0)
-net_payout int null check (net_payout is null or net_payout >= 0)
-status text not null default 'not_ready'
-failed_reason text null
-redelivery_count int not null default 0 check (redelivery_count >= 0)
-pickup_at timestamptz null
-shipped_at timestamptz null
+status text not null  -- ready, dispatched, delivered, returned
+courier_provider text null
+courier_reference text null
+dispatched_at timestamptz null
 delivered_at timestamptz null
 returned_at timestamptz null
-notes text null
 created_at timestamptz
 updated_at timestamptz
 ```
 
-Delivery statuses:
-
-```text
-not_ready, ready_to_ship, courier_booked, picked_up, in_transit, out_for_delivery, delivered, delivery_failed, return_initiated, returned_to_sender, lost_or_damaged, cancelled
-```
-
-Indexes:
-
-- `order_id` unique
-- `tracking_id`
-- `courier_partner`
-- `status`
-- `zone`
-- `cod_status`
+Created at order confirmation (`status = ready`). Dispatch and deliver commands advance status. Extended courier COD fee fields from earlier plans are deferred.
 
 ---
 
-## 6. Request / Quote Workflows
+### `returns` / `return_items`
+
+Post-dispatch goods handling. Exchanges link a return to a replacement order.
+
+```sql
+-- returns
+id uuid pk
+order_id uuid not null references orders(id) on delete restrict
+status text not null  -- requested, received, inspected, rejected
+actor_type text not null
+actor_id uuid null
+reason text null
+replacement_order_id uuid null unique references orders(id) on delete restrict
+idempotency_key text not null unique
+request_hash text not null default ''
+created_at timestamptz
+updated_at timestamptz
+
+-- return_items
+id uuid pk
+return_id uuid not null references returns(id) on delete restrict
+order_item_id uuid not null references order_items(id) on delete restrict
+quantity int not null check (quantity > 0)
+disposition text null  -- sellable, damaged, rejected (set on inspect)
+refund_amount int not null default 0 check (refund_amount >= 0)
+unique(return_id, order_item_id)
+```
+
+Only `sellable` accepted units create `return_to_stock` inventory movements.
+
+---
+
+Courier booking, COD fee, and multi-hop tracking fields remain product backlog. Provider-neutral statuses above are the ready-stock source of truth.
+
+---
+
+## 6b. Lifecycle operations tables
+
+### `idempotency_records`
+
+```sql
+key text primary key
+operation text not null
+request_hash text not null
+resource_type text null
+resource_id uuid null
+response_status int null
+response_body jsonb null
+created_at timestamptz
+```
+
+### `lifecycle_transitions`
+
+Audit trail of explicit lifecycle commands.
+
+```sql
+id uuid pk
+aggregate_type text not null
+aggregate_id uuid not null
+from_state text null
+to_state text not null
+reason text null
+actor_type text not null
+actor_id uuid null
+idempotency_key text null
+request_hash text not null default ''
+created_at timestamptz
+```
+
+Unique partial index on `idempotency_key` where not null.
+
+### `outbox_events`
+
+Transactional outbox for lifecycle facts. See [ADR 0008](adr/0008-use-a-transactional-outbox-for-lifecycle-events.md).
+
+```sql
+id uuid pk
+event_type text not null
+aggregate_type text not null
+aggregate_id uuid not null
+payload jsonb not null
+occurred_at timestamptz not null default now()
+processed_at timestamptz null
+```
+
+### `admin_permissions`
+
+Named capabilities on staff users.
+
+```sql
+user_id uuid not null references users(id) on delete cascade
+permission text not null
+  -- catalog.manage, inventory.adjust, orders.manage, payments.manage
+created_at timestamptz
+primary key (user_id, permission)
+```
+
+Role seed defaults: `admin` gets all four; `manager` gets `catalog.manage` and `orders.manage`.
+
+---
+
+## 7. Request / Quote Workflows
 
 ### `custom_requests`
 
@@ -596,7 +891,7 @@ updated_at timestamptz
 
 ---
 
-## 7. Production
+## 8. Production
 
 Production tables are needed before fulfilling the first serious preorder drop.
 
@@ -675,7 +970,7 @@ alter table order_items
 
 ---
 
-## 8. Audit and Status History
+## 9. Audit and Status History
 
 ### `status_history`
 
@@ -710,7 +1005,7 @@ created_at timestamptz
 
 ---
 
-## 9. P1 / Later Tables
+## 10. P1 / Later Tables
 
 ### `social_leads`
 
@@ -758,43 +1053,27 @@ updated_at timestamptz
 
 ---
 
-### `inventory_movements`
+## 11. MVP Build Cut
 
-Stock audit trail, useful once ready-stock grows.
+**Implemented foundation (migrations through ready-stock lifecycle):**
 
-```sql
-id uuid pk
-variant_id uuid not null references product_variants(id) on delete restrict
-movement_type text not null -- stock_in, stock_reserved, stock_released, stock_sold, returned, adjustment, damaged
-quantity_delta int not null
-reference_type text null
-reference_id uuid null
-notes text null
-created_by_user_id uuid null references users(id) on delete set null
-created_at timestamptz
-```
+- users + `admin_permissions`
+- hierarchical categories, products (`product_code`), product images (unique primary)
+- product options / option values / variant option values
+- product variants with SKU + `combination_key` (legacy size/color/type columns retained)
+- inventory locations, balances, movements, stock reservations
+- drops + drop products
+- customers (OTP auth, `customer_otps`)
+- orders / order items (+ `rounding_adjustment`, `delivery_zone`, `order_number_counters`)
+- product and service reviews (`product_reviews`, `service_reviews`)
+- payments ledger, deliveries (provider-neutral), returns / return_items
+- idempotency_records, lifecycle_transitions, outbox_events
 
+**Still later:**
 
-## 10. MVP Build Cut
-
-First migration/build cut should include:
-
-- users
-- catalog/products/variants
-- drops
-- customers
-- orders/order items
-- payments
-- deliveries
-- custom requests
-- bulk requests
-
-Before the first serious preorder fulfillment, add:
-
-- vendors
-- production batches
-- production batch items
-- status history
-- audit logs
-
-Social lead and inventory movement tables can come after core commerce works.
+- vendors, production batches / items
+- custom/bulk request tables as first-class DB (if not already migrated)
+- rich courier COD fee tracking on deliveries
+- social leads, reply templates
+- outbox worker that sets `processed_at`
+- drop legacy `product_variants.stock_quantity` / `reserved_quantity` once no readers remain

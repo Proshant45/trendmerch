@@ -41,7 +41,7 @@ test:
 # Integrations Tests for the application
 itest:
 	@echo "Running integration tests..."
-	@RUN_INTEGRATION=1 go test ./internal/database ./internal/orders -count=1 -v
+	@RUN_INTEGRATION=1 go test ./internal/database ./internal/orders ./internal/server -count=1 -v
 
 # Clean the binary
 clean:

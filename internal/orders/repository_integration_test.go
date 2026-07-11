@@ -3,12 +3,10 @@ package orders
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -19,8 +17,261 @@ import (
 	"gorm.io/gorm"
 
 	"trendmerch-api/internal/catalog"
+	"trendmerch-api/internal/inventory"
 )
 
+func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
+	if os.Getenv("RUN_INTEGRATION") != "1" {
+		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")
+	}
+	db := startMigratedOrdersDatabase(t)
+	ctx := t.Context()
+	categoryID := "01980b53-aeaa-7000-8000-000000000011"
+	productID := "01980b53-aeaa-7000-8000-000000000012"
+	variantID := "01980b53-aeaa-7000-8000-000000000013"
+	adminID := "01980b53-aeaa-7000-8000-000000000014"
+	if err := db.Exec("INSERT INTO categories (id,name,slug) VALUES (?, 'Apparel', 'apparel-ledger')", categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status) VALUES (?,?,'Ledger Shirt','ledger-shirt',55000,'active')", productID, categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO product_variants (id,product_id,size,color_name,stock_quantity) VALUES (?,?,'M','Black',0)", variantID, productID).Error; err != nil {
+		t.Fatal(err)
+	}
+	stock := inventory.NewService(inventory.NewSQLStore(db))
+	if _, err := stock.ApplyMovement(ctx, inventory.MovementCommand{VariantID: variantID, LocationID: inventory.DefaultLocationID, QuantityDelta: 2, Reason: inventory.MovementInitialStock, IdempotencyKey: "initial-ledger-stock", Actor: inventory.Actor{Type: "admin", ID: adminID}}); err != nil {
+		t.Fatalf("initial stock: %v", err)
+	}
+	if _, err := stock.ApplyMovement(ctx, inventory.MovementCommand{VariantID: variantID, LocationID: inventory.DefaultLocationID, QuantityDelta: 1, Reason: inventory.MovementInitialStock, IdempotencyKey: "duplicate-initial-stock", Actor: inventory.Actor{Type: "admin", ID: adminID}}); !errors.Is(err, inventory.ErrInitialStockAlreadySet) {
+		t.Fatalf("expected duplicate initial stock rejection, got %v", err)
+	}
+	reader := NewCatalogProductReader(catalog.NewRepository(db))
+	availableVariant, err := reader.GetSellableVariant(ctx, variantID)
+	if err != nil || availableVariant.AvailableStock != 2 {
+		t.Fatalf("expected checkout catalog read to use inventory balance, available=%v err=%v", availableVariant, err)
+	}
+	repo := NewRepository(db)
+	variant := variantID
+	order := &Order{OrderNumber: "TM-LEDGER-0001", CustomerName: "Customer", CustomerPhoneRaw: "01712345678", CustomerPhoneNormalized: "+8801712345678", DeliveryAddress: "Dhaka", DeliveryZone: DeliveryZoneInsideDhaka, OrderType: OrderTypeReadyStock, Subtotal: 55000, Total: 55000, AmountDue: 55000, PaymentPlan: PaymentPlanCODOnly, Items: []OrderItem{{ProductID: &productID, VariantID: &variant, ProductNameSnapshot: "Ledger Shirt", UnitPrice: 55000, Quantity: 1, LineTotal: 55000, FulfillmentType: "stock"}}}
+	if err := repo.CreateOrder(ctx, order); err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+	lifecycle := NewReadyStockLifecycle(db)
+	actor := LifecycleActor{Type: "admin", ID: adminID}
+	if err := db.Model(&catalog.Category{}).Where("id = ?", categoryID).Update("status", catalog.CategoryStatusInactive).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lifecycle.Confirm(ctx, order.ID, "confirm-unsellable-order", actor); !errors.Is(err, ErrCatalogItemUnsellable) {
+		t.Fatalf("expected unsellable catalog rejection, got %v", err)
+	}
+	if err := db.Model(&catalog.Category{}).Where("id = ?", categoryID).Update("status", catalog.CategoryStatusActive).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lifecycle.Confirm(ctx, order.ID, "confirm-ledger-order", actor); err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	var reservation inventory.Reservation
+	if err := db.Where("order_item_id = ? AND state = ?", order.Items[0].ID, inventory.ReservationActive).First(&reservation).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Delete(&reservation).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lifecycle.Dispatch(ctx, order.ID, "dispatch-missing-reservation", actor); !errors.Is(err, ErrReservationCoverage) {
+		t.Fatalf("expected incomplete reservation coverage rejection, got %v", err)
+	}
+	if err := db.Create(&reservation).Error; err != nil {
+		t.Fatalf("restore reservation: %v", err)
+	}
+	if _, err := lifecycle.Dispatch(ctx, order.ID, "dispatch-ledger-order", actor); err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	if _, err := lifecycle.Deliver(ctx, order.ID, "deliver-ledger-order", actor); err != nil {
+		t.Fatalf("deliver: %v", err)
+	}
+	returns := NewReadyStockReturns(db)
+	if _, err := returns.Request(ctx, order.ID, "return-duplicate-items", RequestReturnCommand{Reason: "invalid", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}, {OrderItemID: order.Items[0].ID, Quantity: 1}}}, actor); !errors.Is(err, ErrInvalidReturnQuantity) {
+		t.Fatalf("expected duplicate return item rejection, got %v", err)
+	}
+	requestedReturn, err := returns.Request(ctx, order.ID, "return-ledger-order", RequestReturnCommand{Reason: "customer_requested", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}}}, actor)
+	if err != nil {
+		t.Fatalf("request return: %v", err)
+	}
+	if _, err := returns.Request(ctx, order.ID, "return-ledger-order", RequestReturnCommand{Reason: "changed_reason", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}}}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
+		t.Fatalf("expected changed return replay conflict, got %v", err)
+	}
+	replacementVariant := variantID
+	replacement := &Order{OrderNumber: "TM-LEDGER-EXCHANGE", CustomerName: order.CustomerName, CustomerPhoneRaw: order.CustomerPhoneRaw, CustomerPhoneNormalized: order.CustomerPhoneNormalized, DeliveryAddress: order.DeliveryAddress, DeliveryZone: DeliveryZoneInsideDhaka, OrderType: OrderTypeReadyStock, Subtotal: 55000, Total: 55000, AmountDue: 55000, PaymentPlan: PaymentPlanCODOnly, Items: []OrderItem{{ProductID: &productID, VariantID: &replacementVariant, ProductNameSnapshot: "Ledger Shirt", UnitPrice: 55000, Quantity: 1, LineTotal: 55000, FulfillmentType: "stock"}}}
+	if err := repo.CreateOrder(ctx, replacement); err != nil {
+		t.Fatalf("create replacement order: %v", err)
+	}
+	linked, err := returns.LinkExchange(ctx, requestedReturn.ID, "link-exchange-order", LinkExchangeCommand{ReplacementOrderID: replacement.ID}, actor)
+	if err != nil || linked.ReplacementOrderID == nil || *linked.ReplacementOrderID != replacement.ID {
+		t.Fatalf("link exchange: result=%#v err=%v", linked, err)
+	}
+	if _, err := returns.LinkExchange(ctx, requestedReturn.ID, "link-exchange-order", LinkExchangeCommand{ReplacementOrderID: order.ID}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
+		t.Fatalf("expected changed exchange replay conflict, got %v", err)
+	}
+	if _, err := lifecycle.Cancel(ctx, replacement.ID, "exchange cancelled", "cancel-exchange-order", actor); err != nil {
+		t.Fatalf("cancel replacement: %v", err)
+	}
+	if _, err := lifecycle.Cancel(ctx, replacement.ID, "changed reason", "cancel-exchange-order", actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
+		t.Fatalf("expected changed cancellation replay conflict, got %v", err)
+	}
+	if _, err := returns.Inspect(ctx, requestedReturn.ID, "inspect-ledger-return", InspectReturnCommand{Items: []ReturnDispositionCommand{{ReturnItemID: requestedReturn.Items[0].ID, Disposition: "sellable"}}}, actor); err != nil {
+		t.Fatalf("inspect return: %v", err)
+	}
+	if _, err := returns.Inspect(ctx, requestedReturn.ID, "inspect-ledger-return", InspectReturnCommand{Items: []ReturnDispositionCommand{{ReturnItemID: requestedReturn.Items[0].ID, Disposition: "damaged"}}}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
+		t.Fatalf("expected changed inspection replay conflict, got %v", err)
+	}
+	financial := NewReadyStockFinancial(db)
+	settled, err := financial.RecordPayment(ctx, order.ID, "payment-ledger-order", PaymentCommand{Amount: 55000, Method: "cod", ExternalReference: "courier-payout-1"}, actor)
+	if err != nil {
+		t.Fatalf("record payment: %v", err)
+	}
+	if settled.OrderStatus != OrderStatusReturned || settled.AmountDue != 0 {
+		t.Fatalf("expected returned settled order, got %s due=%d", settled.OrderStatus, settled.AmountDue)
+	}
+	if _, err := financial.RecordPayment(ctx, order.ID, "payment-ledger-order", PaymentCommand{Amount: 54000, Method: "cod", ExternalReference: "courier-payout-1"}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
+		t.Fatalf("expected changed payment replay conflict, got %v", err)
+	}
+	if _, err := financial.RecordPayment(ctx, order.ID, "payment-over-order-due", PaymentCommand{Amount: 100, Method: "cod"}, actor); !errors.Is(err, ErrPaymentExceedsAmountDue) {
+		t.Fatalf("expected overpayment rejection, got %v", err)
+	}
+	if _, err := financial.RecordRefund(ctx, order.ID, "refund-invalid-parent", RefundCommand{Amount: 1000, ParentPaymentID: "01980b53-aeaa-7000-8000-000000000099", Reason: "approved return"}, actor); !errors.Is(err, ErrInvalidParentPayment) {
+		t.Fatalf("expected foreign parent payment rejection, got %v", err)
+	}
+	var parentPayment PaymentRecord
+	if err := db.Where("order_id = ? AND kind = 'payment'", order.ID).First(&parentPayment).Error; err != nil {
+		t.Fatal(err)
+	}
+	partiallyRefunded, err := financial.RecordRefund(ctx, order.ID, "refund-return-partial", RefundCommand{Amount: 10000, ParentPaymentID: parentPayment.ID, Reason: "partial accepted return", Policy: "return"}, actor)
+	if err != nil || partiallyRefunded.PaymentStatus != PaymentStatusPartiallyRefunded || partiallyRefunded.AmountDue != 0 {
+		t.Fatalf("expected partial refund projection, order=%#v err=%v", partiallyRefunded, err)
+	}
+	fullyRefunded, err := financial.RecordRefund(ctx, order.ID, "refund-return-final", RefundCommand{Amount: 45000, ParentPaymentID: parentPayment.ID, Reason: "remaining accepted return", Policy: "return"}, actor)
+	if err != nil || fullyRefunded.PaymentStatus != PaymentStatusRefunded || fullyRefunded.AmountDue != 0 {
+		t.Fatalf("expected full refund projection, order=%#v err=%v", fullyRefunded, err)
+	}
+	if _, err := financial.RecordRefund(ctx, order.ID, "refund-over-parent", RefundCommand{Amount: 1, ParentPaymentID: parentPayment.ID, Reason: "too much", Policy: "correction"}, actor); !errors.Is(err, ErrRefundExceedsPayment) {
+		t.Fatalf("expected parent allocation bound, got %v", err)
+	}
+	reconciliation, err := stock.Reconcile(ctx, variantID, inventory.DefaultLocationID)
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if !reconciliation.Matches() || reconciliation.CachedOnHand != 2 || reconciliation.CachedReserved != 0 {
+		t.Fatalf("unexpected reconciliation: %#v", reconciliation)
+	}
+}
+
+func TestCatalogOptionConfigurationPersistsParentsBeforeValues(t *testing.T) {
+	if os.Getenv("RUN_INTEGRATION") != "1" {
+		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")
+	}
+	db := startMigratedOrdersDatabase(t)
+	ctx := t.Context()
+	categoryID := "01980b53-aeaa-7000-8000-000000000021"
+	productID := "01980b53-aeaa-7000-8000-000000000022"
+	optionID := "01980b53-aeaa-7000-8000-000000000023"
+	blueID := "01980b53-aeaa-7000-8000-000000000024"
+	redID := "01980b53-aeaa-7000-8000-000000000025"
+	if err := db.Exec("INSERT INTO categories (id,name,slug) VALUES (?, 'Options', 'options-integration')", categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	repo := catalog.NewRepository(db)
+	product := &catalog.Product{ID: productID, CategoryID: categoryID, ProductCode: "OPTION9A", Name: "Option Product", Slug: "option-product", BasePrice: 55000, Status: catalog.ProductStatusDraft}
+	if err := repo.CreateProduct(ctx, product); err != nil {
+		t.Fatalf("create product with default variant: %v", err)
+	}
+	if len(product.Variants) != 1 || product.Variants[0].CombinationKey != "default" {
+		t.Fatalf("expected atomic default variant creation, got %#v", product.Variants)
+	}
+	option := catalog.ProductOption{
+		ID: optionID, ProductID: productID, Name: "Color",
+		PresentationType: catalog.OptionPresentationColor, Active: true,
+		Values: []catalog.ProductOptionValue{
+			{ID: blueID, ProductOptionID: optionID, Label: "Blue", SwatchHex: "#0000FF", Active: true},
+			{ID: redID, ProductOptionID: optionID, Label: "Red", SwatchHex: "#FF0000", SortOrder: 1, Active: true},
+		},
+	}
+	combinations, err := catalog.BuildVariantCombinations([]catalog.ProductOption{option}, catalog.MaxGeneratedVariants)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, variants, err := repo.ConfigureProductOptions(ctx, productID, []catalog.ProductOption{option}, combinations, true)
+	if err != nil {
+		t.Fatalf("configure new option and values: %v", err)
+	}
+	activeVariantCount := 0
+	for _, variant := range variants {
+		if variant.Active {
+			activeVariantCount++
+		}
+	}
+	if len(stored) != 1 || len(stored[0].Values) != 2 || activeVariantCount != 2 {
+		t.Fatalf("unexpected configured catalog: options=%d values=%d active_variants=%d", len(stored), len(stored[0].Values), activeVariantCount)
+	}
+	createdAt := stored[0].CreatedAt
+	option.Name = "Colour"
+	if _, _, err := repo.ConfigureProductOptions(ctx, productID, []catalog.ProductOption{option}, combinations, true); err != nil {
+		t.Fatalf("reconfigure existing option: %v", err)
+	}
+	var persisted catalog.ProductOption
+	if err := db.First(&persisted, "id = ?", optionID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if persisted.CreatedAt.IsZero() || !persisted.CreatedAt.Equal(createdAt) {
+		t.Fatalf("created_at changed during upsert: before=%v after=%v", createdAt, persisted.CreatedAt)
+	}
+}
+
+func TestPublicCatalogHonorsHierarchyVisibilityAndDescendantFilters(t *testing.T) {
+	if os.Getenv("RUN_INTEGRATION") != "1" {
+		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")
+	}
+	db := startMigratedOrdersDatabase(t)
+	ctx := t.Context()
+	rootID := "01980b53-aeaa-7000-8000-000000000031"
+	childID := "01980b53-aeaa-7000-8000-000000000032"
+	productID := "01980b53-aeaa-7000-8000-000000000033"
+	if err := db.Exec("INSERT INTO categories(id,name,slug,status) VALUES (?,'Root','root-visible','active')", rootID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO categories(id,parent_category_id,name,slug,status) VALUES (?,?,'Child','child-visible','active')", childID, rootID).Error; err != nil {
+		t.Fatal(err)
+	}
+	repo := catalog.NewRepository(db)
+	product := &catalog.Product{ID: productID, CategoryID: childID, ProductCode: "VISIBLE1", Name: "Visible Product", Slug: "visible-product", BasePrice: 50000, Status: catalog.ProductStatusActive}
+	if err := repo.CreateProduct(ctx, product); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateProductImage(ctx, &catalog.ProductImage{ProductID: productID, ObjectKey: "products/" + productID + "/primary.webp", URL: "https://example.test/primary.webp", ImageType: catalog.ProductImageTypeMockup, IsPrimary: true}); err != nil {
+		t.Fatal(err)
+	}
+	total, products, err := repo.ListPublicProducts(ctx, catalog.PublicProductFilter{CategorySlug: "root-visible", Page: 1, Limit: 20})
+	if err != nil || total != 1 || len(products) != 1 {
+		t.Fatalf("expected parent filter to include descendant product, total=%d products=%d err=%v", total, len(products), err)
+	}
+	if _, err := repo.FindPublicProductBySlug(ctx, product.Slug); err != nil {
+		t.Fatalf("expected visible product detail: %v", err)
+	}
+	if err := db.Model(&catalog.Category{}).Where("id = ?", rootID).Update("status", catalog.CategoryStatusInactive).Error; err != nil {
+		t.Fatal(err)
+	}
+	total, _, err = repo.ListPublicProducts(ctx, catalog.PublicProductFilter{Page: 1, Limit: 20})
+	if err != nil || total != 0 {
+		t.Fatalf("expected inactive ancestor to hide product, total=%d err=%v", total, err)
+	}
+	if _, err := repo.FindPublicProductBySlug(ctx, product.Slug); !errors.Is(err, catalog.ErrProductNotFound) {
+		t.Fatalf("expected hidden product detail to be not found, got %v", err)
+	}
+}
+
+/* Legacy direct order-status transition integration coverage removed. The
+ledger lifecycle test above exercises atomic reserve/dispatch/cancel behavior. */
+/*
 func TestOrderInventoryAndNumberingIntegration(t *testing.T) {
 	if os.Getenv("RUN_INTEGRATION") != "1" {
 		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")
@@ -167,6 +418,7 @@ func TestOrderInventoryAndNumberingIntegration(t *testing.T) {
 		}
 	}
 }
+*/
 
 func startMigratedOrdersDatabase(t *testing.T) *gorm.DB {
 	t.Helper()

@@ -80,31 +80,31 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.DELETE("/customers/:id", s.customerHandler.DeleteCustomer)
 
 	// Catalog Categories
-	adminRoutes.POST("/categories", s.catalogHandler.CreateCategory)
-	adminRoutes.GET("/categories", s.catalogHandler.ListCategories)
-	adminRoutes.GET("/categories/:id", s.catalogHandler.GetCategory)
-	adminRoutes.PUT("/categories/:id", s.catalogHandler.UpdateCategory)
-	adminRoutes.DELETE("/categories/:id", s.catalogHandler.DeleteCategory)
+	catalogAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionCatalogManage))
+	catalogAdmin.POST("/categories", s.catalogHandler.CreateCategory)
+	catalogAdmin.GET("/categories", s.catalogHandler.ListCategories)
+	catalogAdmin.GET("/categories/:id", s.catalogHandler.GetCategory)
+	catalogAdmin.PUT("/categories/:id", s.catalogHandler.UpdateCategory)
+	catalogAdmin.DELETE("/categories/:id", s.catalogHandler.DeleteCategory)
 
 	// Catalog Products
-	adminRoutes.POST("/products", s.catalogHandler.CreateProduct)
-	adminRoutes.GET("/products", s.catalogHandler.ListProducts)
-	adminRoutes.GET("/products/:id", s.catalogHandler.GetProduct)
-	adminRoutes.PUT("/products/:id", s.catalogHandler.UpdateProduct)
-	adminRoutes.DELETE("/products/:id", s.catalogHandler.DeleteProduct)
+	catalogAdmin.POST("/products", s.catalogHandler.CreateProduct)
+	catalogAdmin.GET("/products", s.catalogHandler.ListProducts)
+	catalogAdmin.GET("/products/:id", s.catalogHandler.GetProduct)
+	catalogAdmin.PUT("/products/:id", s.catalogHandler.UpdateProduct)
+	catalogAdmin.DELETE("/products/:id", s.catalogHandler.DeleteProduct)
 
 	// Catalog Variants
-	adminRoutes.POST("/products/:id/variants", s.catalogHandler.CreateVariant)
-	adminRoutes.GET("/products/:id/variants", s.catalogHandler.ListVariants)
-	adminRoutes.PUT("/variants/:id", s.catalogHandler.UpdateVariant)
-	adminRoutes.DELETE("/variants/:id", s.catalogHandler.DeleteVariant)
+	catalogAdmin.PUT("/products/:id/options", s.catalogHandler.ConfigureProductOptions)
+	catalogAdmin.PUT("/variants/:id/merchandising", s.catalogHandler.UpdateVariantMerchandising)
 
 	// Catalog Product Images
-	adminRoutes.POST("/products/:id/images/upload-url", s.catalogHandler.CreateImageUploadURL)
-	adminRoutes.POST("/products/:id/images", s.catalogHandler.CreateProductImage)
-	adminRoutes.GET("/products/:id/images", s.catalogHandler.ListProductImages)
-	adminRoutes.PUT("/images/:id", s.catalogHandler.UpdateProductImage)
-	adminRoutes.DELETE("/images/:id", s.catalogHandler.DeleteProductImage)
+	catalogAdmin.POST("/products/:id/images/upload-url", s.catalogHandler.CreateImageUploadURL)
+	catalogAdmin.POST("/products/:id/images", s.catalogHandler.CreateProductImage)
+	catalogAdmin.GET("/products/:id/images", s.catalogHandler.ListProductImages)
+	catalogAdmin.PUT("/images/:id", s.catalogHandler.UpdateProductImage)
+	catalogAdmin.DELETE("/images/:id", s.catalogHandler.DeleteProductImage)
+	catalogAdmin.GET("/inventory/variants", s.inventoryVariants)
 
 	// Drops
 	adminRoutes.POST("/drops", s.dropsHandler.CreateDrop)
@@ -118,12 +118,24 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.DELETE("/drop-products/:id", s.dropsHandler.RemoveDropProduct)
 
 	// Orders
-	adminRoutes.POST("/orders", s.ordersHandler.CreateOrder)
-	adminRoutes.GET("/orders", s.ordersHandler.ListOrders)
-	adminRoutes.GET("/orders/:id", s.ordersHandler.GetOrder)
-	adminRoutes.PUT("/orders/:id", s.ordersHandler.UpdateOrder)
-	adminRoutes.PUT("/orders/:id/status", s.ordersHandler.UpdateOrderStatus)
-	adminRoutes.PUT("/orders/:id/payment-status", s.ordersHandler.UpdateOrderPaymentStatus)
+	orderAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionOrdersManage))
+	orderAdmin.POST("/orders", s.ordersHandler.CreateOrder)
+	orderAdmin.GET("/orders", s.ordersHandler.ListOrders)
+	orderAdmin.GET("/orders/:id", s.ordersHandler.GetOrder)
+	orderAdmin.PUT("/orders/:id", s.ordersHandler.UpdateOrder)
+	orderAdmin.POST("/orders/:id/confirm", s.ordersHandler.ConfirmReadyStock)
+	orderAdmin.POST("/orders/:id/cancel", s.ordersHandler.CancelReadyStock)
+	orderAdmin.POST("/orders/:id/dispatch", s.ordersHandler.DispatchReadyStock)
+	orderAdmin.POST("/orders/:id/deliver", s.ordersHandler.DeliverReadyStock)
+	orderAdmin.POST("/orders/:id/returns", s.ordersHandler.RequestReturn)
+	orderAdmin.POST("/returns/:id/inspect", s.ordersHandler.InspectReturn)
+	orderAdmin.POST("/returns/:id/exchange", s.ordersHandler.LinkExchange)
+	paymentAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionPaymentsManage))
+	paymentAdmin.POST("/orders/:id/payments", s.ordersHandler.RecordPayment)
+	paymentAdmin.POST("/orders/:id/refunds", s.ordersHandler.RecordRefund)
+	inventoryAdmin := adminRoutes.Group("/inventory", s.requirePermission(admin.PermissionInventoryAdjust))
+	inventoryAdmin.POST("/adjustments", s.adjustInventory)
+	inventoryAdmin.GET("/reconciliation", s.inventoryReconciliation)
 
 	// Customer Reviews Moderation
 	adminRoutes.GET("/product-reviews", s.reviewsHandler.ListAdminProductReviews)

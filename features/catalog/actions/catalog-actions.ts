@@ -22,6 +22,8 @@ import {
   type CreateProductImageInput,
   type ImageUploadURLResponse,
   type UpdateProductImageInput,
+  configureProductOptions,
+  type ProductOptionInput,
 } from "@/lib/api/catalog"
 import { requireAdminToken } from "@/lib/auth/session"
 import {
@@ -32,6 +34,7 @@ import {
   type ProductImage,
 } from "@/lib/domain/catalog"
 import type { CatalogFormState } from "@/features/catalog/catalog-form-state"
+import { takaToPoisha } from "@/lib/format/money"
 
 const baseProductSchema = z.object({
   category_id: z.string().uuid("Please select a valid category."),
@@ -150,7 +153,7 @@ export async function createProductAction(
   let productId: string
 
   try {
-    const product = await createProduct(token, parsed.data)
+    const product = await createProduct(token, { ...parsed.data, base_price: takaToPoisha(parsed.data.base_price) })
     productId = product.id
   } catch (error) {
     return {
@@ -186,7 +189,7 @@ export async function updateProductAction(
   const token = await requireAdminToken()
 
   try {
-    await updateProduct(token, productId, parsed.data)
+    await updateProduct(token, productId, { ...parsed.data, base_price: parsed.data.base_price === undefined ? undefined : takaToPoisha(parsed.data.base_price) })
   } catch (error) {
     return {
       message: apiMessage(error, "Could not update product."),
@@ -518,4 +521,38 @@ export async function deleteCategoryAction(categoryId: string) {
   await deleteCategory(token, categoryId)
   revalidatePath("/admin/categories")
   revalidatePath("/admin/products")
+}
+
+const productOptionsSchema = z.array(z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().min(1),
+  presentation_type: z.enum(["text", "color", "image"]),
+  sort_order: z.number().int().min(0),
+  values: z.array(z.object({
+    id: z.string().uuid().optional(),
+    label: z.string().trim().min(1),
+    swatch_hex: z.string().trim().optional(),
+    image_url: z.string().trim().optional(),
+    sort_order: z.number().int().min(0),
+  })).min(1),
+})).max(8)
+
+export async function configureProductOptionsAction(
+  productId: string,
+  input: ProductOptionInput[],
+): Promise<{ ok: boolean; message: string }> {
+  const parsed = productOptionsSchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, message: "Every option needs a name and at least one value." }
+  }
+
+  try {
+    const token = await requireAdminToken()
+    await configureProductOptions(token, productId, parsed.data)
+    revalidatePath(`/admin/products/${productId}`)
+    revalidatePath("/admin/variants")
+    return { ok: true, message: "Options saved and variants generated." }
+  } catch (error) {
+    return { ok: false, message: apiMessage(error, "Could not generate variants.") }
+  }
 }

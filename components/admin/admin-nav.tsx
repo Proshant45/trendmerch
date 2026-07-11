@@ -10,6 +10,7 @@ import {
   LayoutDashboardIcon,
   MessageSquareIcon,
   PackageIcon,
+  WarehouseIcon,
   PackagePlusIcon,
   ShirtIcon,
   TagsIcon,
@@ -38,6 +39,7 @@ export type AdminNavItem = {
     | "users"
     | "variants"
     | "reviews"
+    | "inventory"
   disabled?: boolean
 }
 
@@ -60,6 +62,7 @@ const iconMap: Record<AdminNavItem["iconName"], LucideIcon> = {
   users: UsersIcon,
   variants: PackageIcon,
   reviews: MessageSquareIcon,
+  inventory: WarehouseIcon,
 }
 
 export function AdminNav({

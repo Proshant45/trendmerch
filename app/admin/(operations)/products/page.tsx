@@ -23,6 +23,7 @@ import {
   type ProductStatus,
 } from "@/lib/domain/catalog"
 import { formatDateTime } from "@/lib/format/date"
+import { formatBDT } from "@/lib/format/money"
 
 type ProductsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>
@@ -125,7 +126,7 @@ export default async function AdminProductsPage({
                   <TableCell className="text-sm font-medium">
                     {getCategoryPath(product.category_id, categories) || "Unknown"}
                   </TableCell>
-                  <TableCell className="font-medium">৳{product.base_price}</TableCell>
+                  <TableCell className="font-medium">{formatBDT(product.base_price)}</TableCell>
                   <TableCell>
                     <ProductStatusBadge status={product.status} />
                   </TableCell>

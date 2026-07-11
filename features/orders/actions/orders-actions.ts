@@ -10,6 +10,15 @@ import {
   updateOrder,
   updateOrderStatus,
   updateOrderPaymentStatus,
+  confirmReadyStockOrder,
+  cancelReadyStockOrder,
+  dispatchReadyStockOrder,
+  deliverReadyStockOrder,
+  recordOrderPayment,
+  recordOrderRefund,
+  requestOrderReturn,
+  inspectOrderReturn,
+  type ReturnDisposition,
 } from "@/lib/api/orders"
 import type { OrdersFormState } from "../orders-form-state"
 import {
@@ -20,6 +29,7 @@ import {
   type OrderStatus,
   type PaymentStatus,
 } from "@/lib/domain/orders"
+import { takaToPoisha } from "@/lib/format/money"
 
 function apiMessage(error: unknown, fallback: string) {
   if (error instanceof ApiError) {
@@ -247,5 +257,79 @@ export async function updateOrderPaymentStatusAction(
     return { ok: true, message: "Payment status transitioned successfully." }
   } catch (error) {
     return { ok: false, message: apiMessage(error, "Could not update payment status.") }
+  }
+}
+
+export type OrderCommand = "confirm" | "cancel" | "dispatch" | "deliver"
+
+export async function runOrderCommandAction(orderId: string, command: OrderCommand, reason?: string) {
+  try {
+    const token = await requireAdminToken()
+    if (command === "confirm") await confirmReadyStockOrder(token, orderId)
+    if (command === "cancel") await cancelReadyStockOrder(token, orderId, reason?.trim() || "customer_request")
+    if (command === "dispatch") await dispatchReadyStockOrder(token, orderId)
+    if (command === "deliver") await deliverReadyStockOrder(token, orderId)
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: `Order ${command} command completed.` }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, `Could not ${command} order.`) }
+  }
+}
+
+export async function recordPaymentAction(orderId: string, input: unknown) {
+  const parsed = z.object({ amount: z.coerce.number().int().positive(), method: z.string().trim().min(1), external_reference: z.string().trim().optional() }).safeParse(input)
+  if (!parsed.success) return { ok: false as const, message: "Enter a valid payment." }
+  try {
+    const token = await requireAdminToken()
+    await recordOrderPayment(token, orderId, { ...parsed.data, amount: takaToPoisha(parsed.data.amount) })
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: "Payment recorded." }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not record payment.") }
+  }
+}
+
+export async function recordRefundAction(orderId: string, input: unknown) {
+  const parsed = z.object({ amount: z.coerce.number().int().positive(), parent_payment_id: z.string().trim().optional(), reason: z.string().trim().min(1) }).safeParse(input)
+  if (!parsed.success) return { ok: false as const, message: "Enter a valid refund and reason." }
+  try {
+    const token = await requireAdminToken()
+    await recordOrderRefund(token, orderId, { ...parsed.data, amount: takaToPoisha(parsed.data.amount) })
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: "Refund recorded." }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not record refund.") }
+  }
+}
+
+export async function requestReturnAction(orderId: string, input: unknown) {
+  const parsed = z.object({ reason: z.string().trim().min(1), items: z.array(z.object({ order_item_id: z.string().uuid(), quantity: z.coerce.number().int().positive() })).min(1) }).safeParse(input)
+  if (!parsed.success) return { ok: false as const, message: "Select at least one return quantity and add a reason." }
+  try {
+    const token = await requireAdminToken()
+    const result = await requestOrderReturn(token, orderId, parsed.data)
+    revalidatePath(`/admin/orders/${orderId}`)
+    return { ok: true as const, message: "Return requested.", result }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not request return.") }
+  }
+}
+
+export async function inspectReturnAction(returnId: string, input: unknown) {
+  const parsed = z.object({ items: z.array(z.object({
+    return_item_id: z.string().uuid(),
+    disposition: z.enum(["sellable", "damaged", "rejected"]),
+  })).min(1) }).safeParse(input)
+  if (!parsed.success) return { ok: false as const, message: "Choose a disposition for every returned item." }
+  try {
+    const token = await requireAdminToken()
+    const result = await inspectOrderReturn(token, returnId, { items: parsed.data.items as Array<{ return_item_id: string; disposition: ReturnDisposition }> })
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: "Return inspected and inventory updated.", result }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not inspect return.") }
   }
 }

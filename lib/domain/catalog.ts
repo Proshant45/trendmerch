@@ -131,6 +131,7 @@ export function getCategoryPath(catId: string, categories: Category[]): string {
 
 export type Product = {
   id: string
+  product_code: string
   category_id: string
   name: string
   slug: string
@@ -141,6 +142,29 @@ export type Product = {
   updated_at: string
   variants?: ProductVariant[]
   images?: ProductImage[]
+  options?: ProductOption[]
+}
+
+export type OptionPresentation = "text" | "color" | "image"
+
+export type ProductOptionValue = {
+  id: string
+  product_option_id: string
+  label: string
+  swatch_hex?: string
+  image_url?: string
+  sort_order: number
+  active: boolean
+}
+
+export type ProductOption = {
+  id: string
+  product_id: string
+  name: string
+  presentation_type: OptionPresentation
+  sort_order: number
+  active: boolean
+  values: ProductOptionValue[]
 }
 
 export type ProductImage = {
@@ -159,6 +183,8 @@ export type ProductImage = {
 export type ProductVariant = {
   id: string
   product_id: string
+  sku: string
+  combination_key: string
   size: string
   color_name: string
   color_hex?: string
@@ -168,6 +194,7 @@ export type ProductVariant = {
   stock_quantity: number
   available_stock: number
   active: boolean
+  option_values?: ProductOptionValue[]
   created_at: string
   updated_at: string
 }

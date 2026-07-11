@@ -27,6 +27,7 @@ import {
   type OrderType,
 } from "@/lib/domain/orders"
 import { formatDateTime } from "@/lib/format/date"
+import { formatBDT } from "@/lib/format/money"
 
 type OrdersPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>
@@ -158,7 +159,7 @@ export default async function AdminOrdersPage({ searchParams }: OrdersPageProps)
                       <PaymentStatusBadge status={order.payment_status} />
                     </TableCell>
                     <TableCell className="text-right font-bold text-emerald-700">
-                      ৳{order.total}
+                      {formatBDT(order.total)}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {formatDateTime(order.created_at)}

@@ -19,6 +19,7 @@ import {
   type Category,
   type Product,
 } from "@/lib/domain/catalog"
+import { poishaToTaka } from "@/lib/format/money"
 import {
   initialCatalogFormState,
   type CatalogFormState,
@@ -139,7 +140,7 @@ export function ProductForm({
               type="number"
               min="0"
               step="1"
-              defaultValue={product?.base_price}
+              defaultValue={product ? poishaToTaka(product.base_price) : undefined}
               disabled={isPending}
               placeholder="e.g. 750"
               required

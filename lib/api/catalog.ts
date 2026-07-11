@@ -7,6 +7,7 @@ import type {
   ProductImageType,
   ProductStatus,
   ProductVariant,
+  ProductOption,
 } from "@/lib/domain/catalog"
 
 // --- Categories API ---
@@ -273,4 +274,38 @@ export async function deleteVariant(token: string, id: string) {
     method: "DELETE",
     token,
   })
+}
+
+export type ProductOptionInput = {
+  id?: string
+  name: string
+  presentation_type: "text" | "color" | "image"
+  sort_order: number
+  values: Array<{
+    id?: string
+    label: string
+    swatch_hex?: string
+    image_url?: string
+    sort_order: number
+  }>
+}
+
+export type ConfigureProductOptionsResponse = {
+  options: ProductOption[]
+  variants: ProductVariant[]
+}
+
+export async function configureProductOptions(
+  token: string,
+  productId: string,
+  options: ProductOptionInput[],
+) {
+  return apiFetch<ConfigureProductOptionsResponse>(
+    `/admin/products/${productId}/options`,
+    {
+      method: "PUT",
+      token,
+      body: JSON.stringify({ options }),
+    },
+  )
 }

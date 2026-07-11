@@ -1,0 +1,6 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import type { ProductVariant } from "@/lib/domain/catalog"
+
+export function GeneratedVariantsTable({ variants }: { variants: ProductVariant[] }) {
+  return <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead>SKU</TableHead><TableHead>Combination</TableHead><TableHead>On hand</TableHead><TableHead>Available</TableHead><TableHead>Status</TableHead></TableRow></TableHeader><TableBody>{variants.map((variant) => <TableRow key={variant.id}><TableCell className="font-mono text-xs">{variant.sku || "—"}</TableCell><TableCell>{variant.option_values?.map((value) => <span key={value.id} className="mr-1 inline-flex rounded-full border bg-muted/40 px-2 py-0.5 text-xs">{value.label}</span>) ?? "Default"}</TableCell><TableCell>{variant.stock_quantity}</TableCell><TableCell>{variant.available_stock}</TableCell><TableCell><span className={variant.active ? "text-emerald-700" : "text-muted-foreground"}>{variant.active ? "Active" : "Inactive"}</span></TableCell></TableRow>)}{variants.length === 0 && <TableRow><TableCell colSpan={5} className="h-20 text-center text-muted-foreground">Save options to generate variants.</TableCell></TableRow>}</TableBody></Table></div>
+}

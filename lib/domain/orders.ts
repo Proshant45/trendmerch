@@ -122,6 +122,16 @@ export type Order = {
   items?: OrderItem[]
 }
 
+export function readyStockCapabilities(order: Order) {
+  return {
+    canConfirm: order.order_type === "ready_stock" && order.order_status === "pending_confirmation",
+    canCancel: order.order_status === "pending_confirmation" || order.order_status === "confirmed",
+    canDispatch: order.order_status === "confirmed" && order.delivery_status === "ready_for_shipment",
+    canDeliver: order.delivery_status === "shipped",
+    canReturn: order.delivery_status === "shipped" || order.delivery_status === "delivered",
+  }
+}
+
 // Display Labels
 
 export const orderTypeLabels: Record<OrderType, string> = {

@@ -61,6 +61,11 @@ const navSections: AdminNavSection[] = [
         iconName: "variants",
       },
       {
+        href: "/admin/inventory",
+        label: "Inventory",
+        iconName: "inventory",
+      },
+      {
         href: "/admin/drops",
         label: "Drops",
         iconName: "drops",

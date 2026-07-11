@@ -16,15 +16,13 @@ import {
 import { getOrder } from "@/lib/api/orders"
 import { requireAdminToken } from "@/lib/auth/session"
 import { formatDateTime } from "@/lib/format/date"
+import { formatBDT } from "@/lib/format/money"
 import {
   orderTypeLabels,
   paymentPlanLabels,
   deliveryStatusLabels,
 } from "@/lib/domain/orders"
-import {
-  OrderStatusCard,
-  OrderPaymentStatusCard,
-} from "@/features/orders/components/order-status-managers"
+import { ReadyStockOperations } from "@/features/orders/components/ready-stock-operations"
 
 type OrderDetailPageProps = {
   params: Promise<{ id: string }>
@@ -57,19 +55,11 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
         {/* Left Column (2/3): Lifecycle Management & Line Items */}
         <div className="lg:col-span-2 space-y-6">
           
-          {/* Status Transitions Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <OrderStatusCard
-              key={order.order_status}
-              orderId={order.id}
-              currentStatus={order.order_status}
-            />
-            <OrderPaymentStatusCard
-              key={order.payment_status}
-              orderId={order.id}
-              currentStatus={order.payment_status}
-            />
-          </div>
+          {order.order_type === "ready_stock" ? (
+            <ReadyStockOperations order={order} />
+          ) : (
+            <Card><CardHeader><CardTitle>Lifecycle controls</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">This order uses the {orderTypeLabels[order.order_type]} workflow. Ready-stock reservation and dispatch commands are intentionally unavailable.</CardContent></Card>
+          )}
 
           {/* Line Items Snapshot list */}
           <Card>
@@ -115,10 +105,10 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
                         {item.quantity}
                       </TableCell>
                       <TableCell className="text-right font-medium">
-                        ৳{item.unit_price}
+                        {formatBDT(item.unit_price)}
                       </TableCell>
                       <TableCell className="text-right pr-6 font-semibold text-emerald-600">
-                        ৳{item.line_total}
+                        {formatBDT(item.line_total)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -249,20 +239,20 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Items Subtotal:</span>
-                  <span className="font-medium">৳{order.subtotal}</span>
+                  <span className="font-medium">{formatBDT(order.subtotal)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Delivery Charge:</span>
-                  <span className="font-medium">+ ৳{order.delivery_charge}</span>
+                  <span className="font-medium">+ {formatBDT(order.delivery_charge)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Discount Applied:</span>
-                  <span className="font-medium text-rose-600">- ৳{order.discount}</span>
+                  <span className="font-medium text-rose-600">- {formatBDT(order.discount)}</span>
                 </div>
                 <hr className="border-muted" />
                 <div className="flex justify-between text-base font-bold">
                   <span>Grand Total:</span>
-                  <span className="text-emerald-700">৳{order.total}</span>
+                  <span className="text-emerald-700">{formatBDT(order.total)}</span>
                 </div>
               </div>
 
@@ -289,14 +279,14 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
                 <span className="font-semibold text-amber-800 uppercase tracking-wider text-2xs">
                   Advance Required
                 </span>
-                <span className="font-bold text-amber-800 text-sm">৳{order.advance_required}</span>
+                <span className="font-bold text-amber-800 text-sm">{formatBDT(order.advance_required)}</span>
               </div>
 
               <div className="bg-zinc-50 border border-zinc-200 rounded p-2.5 text-xs flex justify-between items-center">
                 <span className="font-semibold text-zinc-700 uppercase tracking-wider text-2xs">
                   Amount Outstanding
                 </span>
-                <span className="font-bold text-zinc-800 text-sm">৳{order.amount_due}</span>
+                <span className="font-bold text-zinc-800 text-sm">{formatBDT(order.amount_due)}</span>
               </div>
             </CardContent>
           </Card>

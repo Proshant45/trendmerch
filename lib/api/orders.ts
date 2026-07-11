@@ -132,3 +132,70 @@ export async function updateOrderPaymentStatus(token: string, id: string, status
     body: JSON.stringify({ status }),
   })
 }
+
+function command<T>(token: string, path: string, body?: unknown) {
+  return apiFetch<T>(path, {
+    method: "POST",
+    token,
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
+export const confirmReadyStockOrder = (token: string, id: string) =>
+  command<Order>(token, `/admin/orders/${id}/confirm`)
+
+export const cancelReadyStockOrder = (token: string, id: string, reason: string) =>
+  command<Order>(token, `/admin/orders/${id}/cancel`, { reason })
+
+export const dispatchReadyStockOrder = (token: string, id: string) =>
+  command<Order>(token, `/admin/orders/${id}/dispatch`)
+
+export const deliverReadyStockOrder = (token: string, id: string) =>
+  command<Order>(token, `/admin/orders/${id}/deliver`)
+
+export const recordOrderPayment = (
+  token: string,
+  id: string,
+  input: { amount: number; method: string; external_reference?: string },
+) => command<Order>(token, `/admin/orders/${id}/payments`, input)
+
+export const recordOrderRefund = (
+  token: string,
+  id: string,
+  input: { amount: number; parent_payment_id?: string; reason: string },
+) => command<Order>(token, `/admin/orders/${id}/refunds`, input)
+
+export type ReturnDisposition = "sellable" | "damaged" | "rejected"
+
+export type ReturnRecord = {
+  id: string
+  status: string
+  items: Array<{ id: string; order_item_id: string; quantity: number; disposition?: ReturnDisposition }>
+}
+
+type ReturnRecordWire = {
+  id: string
+  Status: string
+  items?: Array<{ id: string; OrderItemID: string; Quantity: number; Disposition?: ReturnDisposition }>
+}
+
+function normalizeReturn(record: ReturnRecordWire): ReturnRecord {
+  return {
+    id: record.id,
+    status: record.Status,
+    items: (record.items ?? []).map((item) => ({ id: item.id, order_item_id: item.OrderItemID, quantity: item.Quantity, disposition: item.Disposition })),
+  }
+}
+
+export const requestOrderReturn = (
+  token: string,
+  id: string,
+  input: { reason: string; items: Array<{ order_item_id: string; quantity: number }> },
+) => command<ReturnRecordWire>(token, `/admin/orders/${id}/returns`, input).then(normalizeReturn)
+
+export const inspectOrderReturn = (
+  token: string,
+  returnId: string,
+  input: { items: Array<{ return_item_id: string; disposition: ReturnDisposition }> },
+) => command<ReturnRecordWire>(token, `/admin/returns/${returnId}/inspect`, input).then(normalizeReturn)

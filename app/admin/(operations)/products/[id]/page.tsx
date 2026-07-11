@@ -9,7 +9,8 @@ import { updateProductAction } from "@/features/catalog/actions/catalog-actions"
 import { DeleteProductButton } from "@/features/catalog/components/delete-product-button";
 import { ProductForm } from "@/features/catalog/components/product-form";
 import { ProductImageManager } from "@/features/catalog/components/product-image-manager";
-import { VariantManager } from "@/features/catalog/components/variant-manager";
+import { ProductOptionsManager } from "@/features/catalog/components/product-options-manager";
+import { GeneratedVariantsTable } from "@/features/catalog/components/generated-variants-table";
 import { getProduct, listCategories } from "@/lib/api/catalog";
 import { requireAdminToken } from "@/lib/auth/session";
 
@@ -72,15 +73,14 @@ export default async function ProductDetailPage({
           <Card className="rounded-md">
             <CardHeader className="border-b pb-4">
               <CardTitle className="text-base font-semibold">
-                Variants
+                Options & auto-generated variants
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-6">
-              <VariantManager
-                productId={product.id}
-                variants={product.variants ?? []}
-                basePrice={product.base_price}
-              />
+              <div className="space-y-6">
+                <ProductOptionsManager productId={product.id} options={product.options ?? []} />
+                <GeneratedVariantsTable variants={product.variants ?? []} />
+              </div>
             </CardContent>
           </Card>
         </div>

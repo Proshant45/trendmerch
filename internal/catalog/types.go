@@ -497,11 +497,29 @@ func ToPublicProductResponse(p *Product) PublicProductResponse {
 		IsFeatured:   p.IsFeatured,
 		Availability: availabilitySummary(p.Variants),
 	}
+	optionNamesByValueID := make(map[string]string)
+	for _, opt := range p.Options {
+		for _, val := range opt.Values {
+			optionNamesByValueID[val.ID] = opt.Name
+		}
+	}
 	for i := range p.Variants {
 		if !p.Variants[i].Active {
 			continue
 		}
-		resp.Variants = append(resp.Variants, ToPublicVariantResponse(&p.Variants[i], p.BasePrice))
+		variant := &p.Variants[i]
+		if variant.Size == "" || variant.ColorName == "" {
+			for _, val := range variant.OptionValues {
+				optName := optionNamesByValueID[val.ID]
+				if strings.EqualFold(optName, "size") {
+					variant.Size = val.Label
+				} else if strings.EqualFold(optName, "color") {
+					variant.ColorName = val.Label
+					variant.ColorHex = val.SwatchHex
+				}
+			}
+		}
+		resp.Variants = append(resp.Variants, ToPublicVariantResponse(variant, p.BasePrice))
 	}
 	for i := range p.Images {
 		resp.Images = append(resp.Images, ToPublicProductImageResponse(&p.Images[i]))

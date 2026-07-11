@@ -121,16 +121,19 @@ function ProductDetails({ id }: { id: string }) {
   );
 
   const variants = useMemo(
-    () => publicProduct?.variants ?? [],
-    [publicProduct]
+    () => product?.variants ?? [],
+    [product]
   );
   const hasVariants = variants.length > 0;
 
   // Unique sizes derived from real variants (fallback keeps the UI usable if a
   // product has no variants yet).
   const sizeOptions = useMemo(() => {
-    const unique = Array.from(new Set(variants.map((v) => v.size)));
-    return unique.length > 0 ? unique : ["M", "L", "XL", "XXL"];
+    const unique = Array.from(new Set(variants.map((v) => v.size).filter((s) => s !== "")));
+    if (unique.length === 0 && variants.length === 0) {
+      return ["M", "L", "XL", "XXL"];
+    }
+    return unique;
   }, [variants]);
 
   // Colors available for the currently selected size, de-duplicated by name.
@@ -138,14 +141,15 @@ function ProductDetails({ id }: { id: string }) {
     const seen = new Map<string, { name: string; hex?: string; inStock: boolean }>();
     for (const v of variants) {
       if (v.size !== selectedSize) continue;
-      const existing = seen.get(v.color_name);
+      if (v.colorName === "") continue;
+      const existing = seen.get(v.colorName);
       if (existing) {
-        existing.inStock = existing.inStock || v.available_stock > 0;
+        existing.inStock = existing.inStock || v.availableStock > 0;
       } else {
-        seen.set(v.color_name, {
-          name: v.color_name,
-          hex: v.color_hex,
-          inStock: v.available_stock > 0,
+        seen.set(v.colorName, {
+          name: v.colorName,
+          hex: v.colorHex,
+          inStock: v.availableStock > 0,
         });
       }
     }
@@ -156,10 +160,14 @@ function ProductDetails({ id }: { id: string }) {
   const selectedVariant = useMemo(
     () =>
       variants.find(
-        (v) => v.size === selectedSize && v.color_name === selectedColor
+        (v) => v.size === selectedSize && v.colorName === selectedColor
       ) ?? null,
     [variants, selectedSize, selectedColor]
   );
+
+  const hasSelectableOptions = useMemo(() => {
+    return sizeOptions.length > 0 || colorOptions.length > 0;
+  }, [sizeOptions, colorOptions]);
 
   // Picking a size may invalidate the chosen color; snap to the first color
   // (preferring an in-stock one) available for that size.
@@ -168,8 +176,8 @@ function ProductDetails({ id }: { id: string }) {
     if (!hasVariants) return;
     const colorsForSize = variants.filter((v) => v.size === size);
     const nextColor =
-      colorsForSize.find((v) => v.available_stock > 0) ?? colorsForSize[0];
-    if (nextColor) setSelectedColor(nextColor.color_name);
+      colorsForSize.find((v) => v.availableStock > 0) ?? colorsForSize[0];
+    if (nextColor) setSelectedColor(nextColor.colorName);
   };
 
   if (isLoading) {
@@ -200,10 +208,10 @@ function ProductDetails({ id }: { id: string }) {
   const images = galleryUrls.length > 0 ? galleryUrls : [product.image];
 
   // Price reflects the resolved variant; fall back to the product's min price.
-  const displayPrice = selectedVariant?.resolved_price ?? product.price;
-  const selectedStock = selectedVariant?.available_stock ?? 0;
+  const displayPrice = selectedVariant?.price ?? product.price;
+  const selectedStock = selectedVariant?.availableStock ?? 0;
   // Only block purchase when we actually have variants to reason about.
-  const canPurchase = !hasVariants || (!!selectedVariant && selectedStock > 0);
+  const canPurchase = variants.length === 0 || (!!selectedVariant && selectedStock > 0);
 
   const handleQuantityChange = (val: number) => {
     if (val < 1) return;
@@ -216,7 +224,7 @@ function ProductDetails({ id }: { id: string }) {
     name: product.name,
     price: displayPrice,
     size: selectedSize,
-    color: selectedVariant?.color_name ?? (selectedColor || undefined),
+    color: selectedVariant?.colorName ?? (selectedColor || undefined),
     image: product.image,
     type: product.type,
   });
@@ -328,18 +336,17 @@ function ProductDetails({ id }: { id: string }) {
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
                 </span>
                 <span className="font-bold uppercase tracking-wider text-[10px]">
-                  ✕ Sold Out{hasVariants ? ` in ${selectedSize}${selectedColor ? ` / ${selectedColor}` : ""}` : ""}. Try another size or color.
+                  ✕ Sold Out{hasSelectableOptions ? ` in ${selectedSize}${selectedColor ? ` / ${selectedColor}` : ""}` : ""}. Try another size or color.
                 </span>
               </div>
-            ) : hasVariants && selectedStock <= 5 ? (
+            ) : variants.length > 0 && selectedStock <= 5 ? (
               <div className="flex items-center space-x-2.5 text-amber-400">
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                 </span>
                 <span className="font-bold uppercase tracking-wider text-[10px]">
-                  ⚠️ Low Stock Alert: Only {selectedStock} left in {selectedSize}
-                  {selectedColor ? ` / ${selectedColor}` : ""}!
+                  ⚠️ Low Stock Alert: Only {selectedStock} left{hasSelectableOptions ? ` in ${selectedSize}${selectedColor ? ` / ${selectedColor}` : ""}` : ""}!
                 </span>
               </div>
             ) : (
@@ -356,33 +363,35 @@ function ProductDetails({ id }: { id: string }) {
           </div>
 
           {/* Size Selector */}
-          <div className="space-y-2">
-            <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider">
-              <span className="text-muted-foreground">Select Size</span>
-              <button
-                onClick={() => setIsSizeGuideOpen(true)}
-                type="button"
-                className="text-brand-green-text font-black hover:underline transition-all"
-              >
-                Size Guide
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {sizeOptions.map((size) => (
+          {sizeOptions.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider">
+                <span className="text-muted-foreground">Select Size</span>
                 <button
-                  key={size}
-                  onClick={() => handleSelectSize(size)}
-                  className={`h-9 min-w-9 px-2 text-xs font-black rounded flex items-center justify-center transition-all ${
-                    selectedSize === size
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground hover:bg-muted/80 border border-border"
-                  }`}
+                  onClick={() => setIsSizeGuideOpen(true)}
+                  type="button"
+                  className="text-brand-green-text font-black hover:underline transition-all"
                 >
-                  {size}
+                  Size Guide
                 </button>
-              ))}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {sizeOptions.map((size) => (
+                  <button
+                    key={size}
+                    onClick={() => handleSelectSize(size)}
+                    className={`h-9 min-w-9 px-2 text-xs font-black rounded flex items-center justify-center transition-all ${
+                      selectedSize === size
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80 border border-border"
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Color Selector (from variants) */}
           {hasVariants && colorOptions.length > 0 && (

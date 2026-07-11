@@ -38,8 +38,9 @@ export default function ProductCard({
   // Size options come from real variants when available.
   const sizes =
     variants && variants.length > 0
-      ? Array.from(new Set(variants.map((v) => v.size)))
+      ? Array.from(new Set(variants.map((v) => v.size).filter((s) => s !== "")))
       : DEFAULT_SIZES;
+
 
   const [selectedSize, setSelectedSize] = useState<string>(
     () => sizes[0] ?? "L"
@@ -122,32 +123,35 @@ export default function ProductCard({
         {/* Quick Add Overlay (Desktop Only - retains dark styling over image for readability) */}
         <div className="hidden md:flex absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-4 translate-y-full group-hover:translate-y-0 focus-within:translate-y-0 transition-transform duration-300 ease-out flex-col justify-end">
           {/* Size Selector */}
-          <div className="mb-3">
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block mb-1.5">
-              Select Size
-            </span>
-            <div className="flex space-x-1.5">
-              {sizes.map((size) => (
-                <button
-                  key={size}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setSelectedSize(size);
-                  }}
-                  className={`h-7 w-7 text-xs font-black rounded flex items-center justify-center transition-all ${
-                    selectedSize === size
-                      ? type === "preorder"
-                        ? "bg-[#8aff00] text-black"
-                        : "bg-white text-black"
-                      : "bg-white/10 text-zinc-300 hover:bg-white/20 hover:text-white"
-                  }`}
-                >
-                  {size}
-                </button>
-              ))}
+          {sizes.length > 0 && (
+            <div className="mb-3">
+              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block mb-1.5">
+                Select Size
+              </span>
+              <div className="flex space-x-1.5">
+                {sizes.map((size) => (
+                  <button
+                    key={size}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setSelectedSize(size);
+                    }}
+                    className={`h-7 w-7 text-xs font-black rounded flex items-center justify-center transition-all ${
+                      selectedSize === size
+                        ? type === "preorder"
+                          ? "bg-[#8aff00] text-black"
+                          : "bg-white text-black"
+                        : "bg-white/10 text-zinc-300 hover:bg-white/20 hover:text-white"
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
+
 
           {/* Action Button */}
           <button
@@ -185,32 +189,35 @@ export default function ProductCard({
       {/* Mobile Actions (Visible on Mobile Only) */}
       <div className="md:hidden px-4 pb-4 pt-0 flex flex-col space-y-3 mt-1">
         <div className="h-px bg-border w-full mb-2" />
-        <div>
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1.5">
-            Select Size
-          </span>
-          <div className="flex space-x-1.5">
-            {sizes.map((size) => (
-              <button
-                key={size}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setSelectedSize(size);
-                }}
-                className={`h-7.5 w-7.5 text-xs font-black rounded flex items-center justify-center transition-all ${
-                  selectedSize === size
-                    ? type === "preorder"
-                      ? "bg-[#8aff00] text-black"
-                      : "bg-primary text-primary-foreground"
-                    : "bg-muted text-muted-foreground hover:bg-zinc-200 active:scale-95"
-                }`}
-              >
-                {size}
-              </button>
-            ))}
+        {sizes.length > 0 && (
+          <div>
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1.5">
+              Select Size
+            </span>
+            <div className="flex space-x-1.5">
+              {sizes.map((size) => (
+                <button
+                  key={size}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSelectedSize(size);
+                  }}
+                  className={`h-7.5 w-7.5 text-xs font-black rounded flex items-center justify-center transition-all ${
+                    selectedSize === size
+                      ? type === "preorder"
+                        ? "bg-[#8aff00] text-black"
+                        : "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:bg-zinc-200 active:scale-95"
+                  }`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
+
 
         <button
           onClick={handleAddToCart}

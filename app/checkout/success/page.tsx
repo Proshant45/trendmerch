@@ -218,7 +218,7 @@ function SuccessContent() {
                     {item.name}
                   </span>
                   <span className="text-[10px] font-mono text-muted-foreground block uppercase mt-0.5">
-                    Size: {item.size} × {item.quantity}
+                    {item.size ? `Size: ${item.size} ` : ""}× {item.quantity}
                   </span>
                   <span className="text-[9px] font-black uppercase rounded bg-muted text-muted-foreground px-1.5 py-0.5 mt-1 inline-block">
                     {item.type === "preorder" ? "Preorder Campaign" : "Ready Stock"}

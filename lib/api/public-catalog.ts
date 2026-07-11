@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api/client"
 import type { Product } from "@/lib/mock-data"
+import { poishaToTaka } from "@/lib/format/money"
 
 // --- Public catalog contracts (mirror backend PublicProduct* responses) ---
 
@@ -123,7 +124,7 @@ function toStorefrontVariant(variant: PublicVariant): StorefrontVariant {
     colorName: variant.color_name,
     colorHex: variant.color_hex,
     tshirtType: variant.tshirt_type,
-    price: variant.resolved_price,
+    price: poishaToTaka(variant.resolved_price),
     availableStock: variant.available_stock,
   }
 }
@@ -172,7 +173,7 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
   return {
     id: product.slug,
     name: product.name,
-    price: minVariantPrice ?? product.base_price,
+    price: minVariantPrice ?? poishaToTaka(product.base_price),
     image: images[0] ?? PLACEHOLDER_IMAGE,
     hoverImage: images[1],
     type: "ready_stock",

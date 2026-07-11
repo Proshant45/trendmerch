@@ -17,6 +17,7 @@ import { updateCustomerProfile, getMyOrders } from "@/lib/api/customer"
 import type { CustomerUser } from "@/lib/auth/customer-session"
 import type { Order } from "@/lib/domain/orders"
 import { orderStatusLabels, paymentStatusLabels, deliveryStatusLabels } from "@/lib/domain/orders"
+import { poishaToTaka } from "@/lib/format/money"
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -290,7 +291,7 @@ function AccountDashboard() {
                         <span className="font-bold text-foreground font-mono">{order.order_number}</span>
                       </div>
                       <span className="font-mono text-brand-green-text font-black text-sm">
-                        {order.total.toLocaleString()} BDT
+                        {poishaToTaka(order.total).toLocaleString()} BDT
                       </span>
                     </div>
 

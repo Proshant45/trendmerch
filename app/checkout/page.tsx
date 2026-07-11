@@ -13,7 +13,8 @@ import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
-import { checkoutReadyStock } from "@/lib/api/customer";
+import { checkoutReadyStock, updateCustomerProfile } from "@/lib/api/customer";
+import { poishaToTaka } from "@/lib/format/money";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -220,12 +221,22 @@ function CheckoutForm() {
       delivery_address: shippingInfo.address,
       district: shippingInfo.district,
       delivery_zone: shippingInfo.zone,
-      notes_customer: shippingInfo.name + " (" + shippingInfo.email + ") - " + shippingInfo.phone + " | Notes: " + (paymentMethod === "bkash" ? "Paid via bKash. Sender: " + paymentInfo.senderNumber + ", TxID: " + paymentInfo.txId : "Cash on Delivery") + (appliedCoupon ? ` | Coupon: ${appliedCoupon.code} (-${discountAmount} BDT)` : ""),
+      notes_customer: shippingInfo.name + (shippingInfo.email ? " (" + shippingInfo.email + ")" : "") + " - " + shippingInfo.phone + " | Notes: " + (paymentMethod === "bkash" ? "Paid via bKash. Sender: " + paymentInfo.senderNumber + ", TxID: " + paymentInfo.txId : "Cash on Delivery") + (appliedCoupon ? ` | Coupon: ${appliedCoupon.code} (-${discountAmount} BDT)` : ""),
       items: cart.map((item) => ({
         variant_id: item.variantId ?? item.id, // real variant UUID for API products
         quantity: item.quantity,
       })),
     };
+
+    // Sync typed details back to customer profile so it auto-loads next time.
+    updateCustomerProfile(token!, {
+      name: shippingInfo.name,
+      email: shippingInfo.email,
+      default_address: shippingInfo.address,
+      default_district: shippingInfo.district,
+    }).catch((err) => {
+      console.error("Failed to update customer profile during checkout:", err);
+    });
 
     checkoutReadyStock(token!, checkoutInput)
       .then((res) => {
@@ -247,7 +258,7 @@ function CheckoutForm() {
           items: cart,
           summary: {
             subtotal: cartTotal,
-            shipping: res.delivery_charge || shippingFee,
+            shipping: res.delivery_charge ? poishaToTaka(res.delivery_charge) : shippingFee,
             discount: discountAmount,
             total: grandTotal,
           },
@@ -348,13 +359,12 @@ function CheckoutForm() {
 
               <div className="flex flex-col space-y-1.5">
                 <label htmlFor="email" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
-                  Email Address
+                  Email Address (Optional)
                 </label>
                 <input
                   type="email"
                   id="email"
                   name="email"
-                  required
                   value={shippingInfo.email}
                   onChange={handleInputChange}
                   placeholder="YOUR EMAIL ADDRESS"
@@ -603,8 +613,9 @@ function CheckoutForm() {
                         {item.name}
                       </span>
                       <span className="text-[10px] font-mono text-muted-foreground block uppercase mt-0.5">
-                        Size: {item.size}
-                        {item.color ? ` / ${item.color}` : ""} × {item.quantity}
+                        {item.size ? `Size: ${item.size}` : ""}
+                        {item.color ? ` / ${item.color}` : ""}
+                        {(item.size || item.color) ? " " : ""}× {item.quantity}
                       </span>
                     </div>
                   </div>

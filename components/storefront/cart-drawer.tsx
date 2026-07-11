@@ -140,8 +140,9 @@ export default function CartDrawer() {
                           {item.name}
                         </h4>
                         <p className="text-[10px] text-muted-foreground font-bold mt-0.5">
-                          Size: {item.size}
-                          {item.color ? ` / ${item.color}` : ""} |{" "}
+                          {item.size ? `Size: ${item.size}` : ""}
+                          {item.color ? ` / ${item.color}` : ""}
+                          {(item.size || item.color) ? " | " : ""}
                           {item.type === "preorder" ? (
                             <span className="text-brand-green-text font-black uppercase">
                               Preorder

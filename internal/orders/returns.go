@@ -140,6 +140,19 @@ func (s *readyStockReturns) Inspect(ctx context.Context, returnID, key string, c
 	if key == "" {
 		return nil, ErrIdempotencyKeyRequired
 	}
+	if len(cmd.Items) == 0 {
+		return nil, ErrInvalidReturnDisposition
+	}
+	seen := make(map[string]struct{}, len(cmd.Items))
+	for _, item := range cmd.Items {
+		if item.ReturnItemID == "" {
+			return nil, ErrInvalidReturnDisposition
+		}
+		if _, exists := seen[item.ReturnItemID]; exists {
+			return nil, ErrInvalidReturnDisposition
+		}
+		seen[item.ReturnItemID] = struct{}{}
+	}
 	requestHash := inspectReturnRequestHash(cmd)
 	var result ReturnRecord
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -206,15 +219,22 @@ func (s *readyStockReturns) Inspect(ctx context.Context, returnID, key string, c
 		}
 		if acceptedQuantity > 0 {
 			orderStatus := OrderStatusPartiallyReturned
-			if orderedQuantity > 0 && acceptedQuantity >= orderedQuantity {
+			fullyReturned := orderedQuantity > 0 && acceptedQuantity >= orderedQuantity
+			if fullyReturned {
 				orderStatus = OrderStatusReturned
 			}
 			now := time.Now().UTC()
-			if err := tx.Model(&Order{}).Where("id = ?", result.OrderID).Updates(map[string]any{"order_status": orderStatus, "delivery_status": DeliveryStatusReturned, "updated_at": now}).Error; err != nil {
+			orderUpdates := map[string]any{"order_status": orderStatus, "updated_at": now}
+			if fullyReturned {
+				orderUpdates["delivery_status"] = DeliveryStatusReturned
+			}
+			if err := tx.Model(&Order{}).Where("id = ?", result.OrderID).Updates(orderUpdates).Error; err != nil {
 				return err
 			}
-			if err := tx.Model(&deliveryRecord{}).Where("order_id = ?", result.OrderID).Updates(map[string]any{"status": "returned", "returned_at": now, "updated_at": now}).Error; err != nil {
-				return err
+			if fullyReturned {
+				if err := tx.Model(&deliveryRecord{}).Where("order_id = ?", result.OrderID).Updates(map[string]any{"status": "returned", "returned_at": now, "updated_at": now}).Error; err != nil {
+					return err
+				}
 			}
 		}
 		from, keyCopy, actorID := "requested", key, actor.ID

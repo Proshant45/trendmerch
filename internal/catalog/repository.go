@@ -54,7 +54,6 @@ type Repository interface {
 	UpdateProductImage(ctx context.Context, image *ProductImage) error
 	UpdateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error
 	DeleteProductImage(ctx context.Context, id string) error
-	UnsetPrimaryProductImages(ctx context.Context, productID string, exceptImageID string) error
 }
 
 type SQLRepository struct {
@@ -131,7 +130,31 @@ func (r *SQLRepository) ListPublicCategories(ctx context.Context) ([]Category, e
 }
 
 func (r *SQLRepository) UpdateCategory(ctx context.Context, cat *Category) error {
-	if err := r.db.WithContext(ctx).Save(cat).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Category moves share one small tree-wide lock. Rechecking after acquiring it
+		// prevents two concurrent, individually valid moves from creating a cycle.
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('catalog-category-tree'))").Error; err != nil {
+			return err
+		}
+		if cat.ParentCategoryID != nil {
+			var createsCycle bool
+			const cycleQuery = `WITH RECURSIVE ancestors AS (
+				SELECT id,parent_category_id FROM categories WHERE id=? AND deleted_at IS NULL
+				UNION ALL
+				SELECT parent.id,parent.parent_category_id FROM categories parent
+				JOIN ancestors child ON parent.id=child.parent_category_id
+				WHERE parent.deleted_at IS NULL
+			) SELECT EXISTS(SELECT 1 FROM ancestors WHERE id=?)`
+			if err := tx.Raw(cycleQuery, *cat.ParentCategoryID, cat.ID).Scan(&createsCycle).Error; err != nil {
+				return err
+			}
+			if createsCycle {
+				return ErrCategoryCycle
+			}
+		}
+		return tx.Save(cat).Error
+	})
+	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicateSlug
 		}
@@ -250,7 +273,7 @@ func (r *SQLRepository) FindPublicProductBySlug(ctx context.Context, slug string
 		UNION ALL SELECT child.id FROM categories child JOIN visible parent ON parent.id=child.parent_category_id
 		WHERE child.status='active' AND child.deleted_at IS NULL
 	) SELECT id FROM visible`
-	if err := preloadProductRelations(r.db.WithContext(ctx)).Where("slug = ? AND status = ? AND category_id IN ("+visibleCategories+") AND EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id=products.id AND pi.is_primary=true) AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id=products.id AND pv.active=true)", strings.ToLower(strings.TrimSpace(slug)), ProductStatusActive).First(&p).Error; err != nil {
+	if err := preloadProductRelations(r.db.WithContext(ctx)).Where("slug = ? AND status = ? AND category_id IN ("+visibleCategories+") AND EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id=products.id AND pi.is_primary=true AND pi.deleted_at IS NULL) AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id=products.id AND pv.active=true)", strings.ToLower(strings.TrimSpace(slug)), ProductStatusActive).First(&p).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProductNotFound
 		}
@@ -273,7 +296,7 @@ func (r *SQLRepository) ListPublicProducts(ctx context.Context, filter PublicPro
 		UNION ALL SELECT child.id,child.parent_category_id,child.slug FROM categories child JOIN visible parent ON parent.id=child.parent_category_id
 		WHERE child.status='active' AND child.deleted_at IS NULL
 	) SELECT id FROM visible`
-	query := r.db.WithContext(ctx).Model(&Product{}).Where("products.status = ? AND products.category_id IN ("+visibleCategories+") AND EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id=products.id AND pi.is_primary=true) AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id=products.id AND pv.active=true)", ProductStatusActive)
+	query := r.db.WithContext(ctx).Model(&Product{}).Where("products.status = ? AND products.category_id IN ("+visibleCategories+") AND EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id=products.id AND pi.is_primary=true AND pi.deleted_at IS NULL) AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id=products.id AND pv.active=true)", ProductStatusActive)
 
 	if filter.CategorySlug != "" {
 		descendants := `WITH RECURSIVE visible AS (
@@ -349,7 +372,36 @@ func hydrateInventoryBalances(db *gorm.DB, products []Product) error {
 }
 
 func (r *SQLRepository) UpdateProduct(ctx context.Context, p *Product) error {
-	if err := r.db.WithContext(ctx).Save(p).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if p.Status == ProductStatusActive {
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('catalog-category-tree'))").Error; err != nil {
+				return err
+			}
+		}
+		var current Product
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, "id = ?", p.ID).Error; err != nil {
+			return err
+		}
+		if p.Status == ProductStatusActive {
+			var activatable bool
+			const query = `SELECT
+				EXISTS(WITH RECURSIVE ancestors AS (
+					SELECT id,parent_category_id,status,deleted_at FROM categories WHERE id=?
+					UNION ALL SELECT parent.id,parent.parent_category_id,parent.status,parent.deleted_at
+					FROM categories parent JOIN ancestors child ON parent.id=child.parent_category_id
+				) SELECT 1 FROM ancestors HAVING bool_and(status='active' AND deleted_at IS NULL))
+				AND EXISTS(SELECT 1 FROM product_images WHERE product_id=? AND is_primary=true AND deleted_at IS NULL)
+				AND EXISTS(SELECT 1 FROM product_variants WHERE product_id=? AND active=true)`
+			if err := tx.Raw(query, p.CategoryID, p.ID, p.ID).Scan(&activatable).Error; err != nil {
+				return err
+			}
+			if !activatable {
+				return ErrProductNotActivatable
+			}
+		}
+		return tx.Save(p).Error
+	})
+	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicateSlug
 		}
@@ -410,7 +462,27 @@ func (r *SQLRepository) ListVariantsByProduct(ctx context.Context, productID str
 }
 
 func (r *SQLRepository) UpdateVariant(ctx context.Context, v *ProductVariant) error {
-	if err := r.db.WithContext(ctx).Save(v).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var product Product
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "id = ?", v.ProductID).Error; err != nil {
+			return err
+		}
+		var current ProductVariant
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, "id = ? AND product_id = ?", v.ID, v.ProductID).Error; err != nil {
+			return err
+		}
+		if product.Status == ProductStatusActive && current.Active && !v.Active {
+			var activeOthers int64
+			if err := tx.Model(&ProductVariant{}).Where("product_id = ? AND id <> ? AND active = true", v.ProductID, v.ID).Count(&activeOthers).Error; err != nil {
+				return err
+			}
+			if activeOthers == 0 {
+				return ErrLastActiveVariant
+			}
+		}
+		return tx.Save(v).Error
+	})
+	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicateVariant
 		}
@@ -423,6 +495,10 @@ func (r *SQLRepository) ConfigureProductOptions(ctx context.Context, productID s
 	var storedOptions []ProductOption
 	var storedVariants []ProductVariant
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var product Product
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "id = ?", productID).Error; err != nil {
+			return err
+		}
 		var lockedVariants []ProductVariant
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("product_id = ?", productID).Find(&lockedVariants).Error; err != nil {
 			return err
@@ -435,10 +511,6 @@ func (r *SQLRepository) ConfigureProductOptions(ctx context.Context, productID s
 			if used {
 				return ErrProductOptionMigrationRequired
 			}
-		}
-		var product Product
-		if err := tx.First(&product, "id = ?", productID).Error; err != nil {
-			return err
 		}
 		if product.ProductCode == "" {
 			product.ProductCode = productCode(product.Name)
@@ -493,6 +565,15 @@ func (r *SQLRepository) ConfigureProductOptions(ctx context.Context, productID s
 		byKey := make(map[string]*ProductVariant, len(existing))
 		for i := range existing {
 			byKey[existing[i].CombinationKey] = &existing[i]
+		}
+		if product.Status == ProductStatusActive {
+			var activeCount int64
+			if err := tx.Model(&ProductVariant{}).Where("product_id = ? AND active = true", productID).Count(&activeCount).Error; err != nil {
+				return err
+			}
+			if activeCount == 0 {
+				return ErrLastActiveVariant
+			}
 		}
 		activeKeys := map[string]bool{}
 		for index, combination := range combinations {
@@ -566,6 +647,9 @@ func (r *SQLRepository) CreateProductImage(ctx context.Context, image *ProductIm
 
 func (r *SQLRepository) CreateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockProduct(tx, image.ProductID); err != nil {
+			return err
+		}
 		if err := tx.Model(&ProductImage{}).Where("product_id = ? AND is_primary = true", image.ProductID).Update("is_primary", false).Error; err != nil {
 			return err
 		}
@@ -597,7 +681,26 @@ func (r *SQLRepository) ListProductImagesByProduct(ctx context.Context, productI
 }
 
 func (r *SQLRepository) UpdateProductImage(ctx context.Context, image *ProductImage) error {
-	if err := r.db.WithContext(ctx).Save(image).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockProduct(tx, image.ProductID); err != nil {
+			return err
+		}
+		var current ProductImage
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, "id = ? AND product_id = ?", image.ID, image.ProductID).Error; err != nil {
+			return err
+		}
+		if current.IsPrimary && !image.IsPrimary {
+			var product Product
+			if err := tx.First(&product, "id = ?", image.ProductID).Error; err != nil {
+				return err
+			}
+			if product.Status == ProductStatusActive {
+				return ErrProductNotActivatable
+			}
+		}
+		return tx.Save(image).Error
+	})
+	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicateImageObject
 		}
@@ -608,6 +711,9 @@ func (r *SQLRepository) UpdateProductImage(ctx context.Context, image *ProductIm
 
 func (r *SQLRepository) UpdateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockProduct(tx, image.ProductID); err != nil {
+			return err
+		}
 		if err := tx.Model(&ProductImage{}).Where("product_id = ? AND id <> ? AND is_primary = true", image.ProductID, image.ID).Update("is_primary", false).Error; err != nil {
 			return err
 		}
@@ -620,25 +726,36 @@ func (r *SQLRepository) UpdateProductImageReplacingPrimary(ctx context.Context, 
 }
 
 func (r *SQLRepository) DeleteProductImage(ctx context.Context, id string) error {
-	result := r.db.WithContext(ctx).Delete(&ProductImage{}, "id = ?", id)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return ErrProductImageNotFound
-	}
-	return nil
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var candidate ProductImage
+		if err := tx.First(&candidate, "id = ?", id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrProductImageNotFound
+			}
+			return err
+		}
+		if err := lockProduct(tx, candidate.ProductID); err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&candidate, "id = ?", id).Error; err != nil {
+			return err
+		}
+		if candidate.IsPrimary {
+			var product Product
+			if err := tx.First(&product, "id = ?", candidate.ProductID).Error; err != nil {
+				return err
+			}
+			if product.Status == ProductStatusActive {
+				return ErrProductNotActivatable
+			}
+		}
+		return tx.Delete(&candidate).Error
+	})
 }
 
-func (r *SQLRepository) UnsetPrimaryProductImages(ctx context.Context, productID string, exceptImageID string) error {
-	query := r.db.WithContext(ctx).Model(&ProductImage{}).Where("product_id = ? AND is_primary = true", productID)
-	if exceptImageID != "" {
-		query = query.Where("id != ?", exceptImageID)
-	}
-	return query.Updates(map[string]any{
-		"is_primary": false,
-		"updated_at": gorm.Expr("now()"),
-	}).Error
+func lockProduct(tx *gorm.DB, productID string) error {
+	var product Product
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").First(&product, "id = ?", productID).Error
 }
 
 func publicProductSortOrder(sort string) string {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -100,6 +101,9 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	}
 	if _, err := returns.Request(ctx, order.ID, "return-ledger-order", RequestReturnCommand{Reason: "changed_reason", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}}}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
 		t.Fatalf("expected changed return replay conflict, got %v", err)
+	}
+	if _, err := returns.Inspect(ctx, requestedReturn.ID, "inspect-duplicate-disposition", InspectReturnCommand{Items: []ReturnDispositionCommand{{ReturnItemID: requestedReturn.Items[0].ID, Disposition: "sellable"}, {ReturnItemID: requestedReturn.Items[0].ID, Disposition: "sellable"}}}, actor); !errors.Is(err, ErrInvalidReturnDisposition) {
+		t.Fatalf("expected duplicate inspection item rejection, got %v", err)
 	}
 	replacementVariant := variantID
 	replacement := &Order{OrderNumber: "TM-LEDGER-EXCHANGE", CustomerName: order.CustomerName, CustomerPhoneRaw: order.CustomerPhoneRaw, CustomerPhoneNormalized: order.CustomerPhoneNormalized, DeliveryAddress: order.DeliveryAddress, DeliveryZone: DeliveryZoneInsideDhaka, OrderType: OrderTypeReadyStock, Subtotal: 55000, Total: 55000, AmountDue: 55000, PaymentPlan: PaymentPlanCODOnly, Items: []OrderItem{{ProductID: &productID, VariantID: &replacementVariant, ProductNameSnapshot: "Ledger Shirt", UnitPrice: 55000, Quantity: 1, LineTotal: 55000, FulfillmentType: "stock"}}}
@@ -213,6 +217,10 @@ func TestCatalogOptionConfigurationPersistsParentsBeforeValues(t *testing.T) {
 	if len(stored) != 1 || len(stored[0].Values) != 2 || activeVariantCount != 2 {
 		t.Fatalf("unexpected configured catalog: options=%d values=%d active_variants=%d", len(stored), len(stored[0].Values), activeVariantCount)
 	}
+	product.Status = catalog.ProductStatusActive
+	if err := repo.UpdateProduct(ctx, product); !errors.Is(err, catalog.ErrProductNotActivatable) {
+		t.Fatalf("expected atomic activation readiness rejection without primary image, got %v", err)
+	}
 	createdAt := stored[0].CreatedAt
 	option.Name = "Colour"
 	if _, _, err := repo.ConfigureProductOptions(ctx, productID, []catalog.ProductOption{option}, combinations, true); err != nil {
@@ -224,6 +232,74 @@ func TestCatalogOptionConfigurationPersistsParentsBeforeValues(t *testing.T) {
 	}
 	if persisted.CreatedAt.IsZero() || !persisted.CreatedAt.Equal(createdAt) {
 		t.Fatalf("created_at changed during upsert: before=%v after=%v", createdAt, persisted.CreatedAt)
+	}
+}
+
+func TestCatalogConcurrentUpdatesCannotDeactivateEveryVariantOfActiveProduct(t *testing.T) {
+	if os.Getenv("RUN_INTEGRATION") != "1" {
+		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")
+	}
+	db := startMigratedOrdersDatabase(t)
+	ctx := t.Context()
+	categoryID := "01980b53-aeaa-7000-8000-000000000026"
+	productID := "01980b53-aeaa-7000-8000-000000000027"
+	if err := db.Exec("INSERT INTO categories (id,name,slug) VALUES (?, 'Concurrency', 'variant-concurrency')", categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status) VALUES (?,?,'Concurrent Product','concurrent-product',55000,'active')", productID, categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	variantIDs := []string{"01980b53-aeaa-7000-8000-000000000028", "01980b53-aeaa-7000-8000-000000000029"}
+	for index, variantID := range variantIDs {
+		if err := db.Exec("INSERT INTO product_variants (id,product_id,sku,combination_key,size,color_name,tshirt_type,active) VALUES (?,?,?,?, '','','',true)", variantID, productID, "CONCURRENT-000"+string(rune('1'+index)), "combination-"+string(rune('1'+index))).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	primaryImage := &catalog.ProductImage{ID: "01980b53-aeaa-7000-8000-000000000030", ProductID: productID, ObjectKey: "products/primary.webp", URL: "https://example.test/primary.webp", ImageType: catalog.ProductImageTypeFlatlay, IsPrimary: true}
+	if err := catalog.NewRepository(db).CreateProductImageReplacingPrimary(ctx, primaryImage); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.NewRepository(db).DeleteProductImage(ctx, primaryImage.ID); !errors.Is(err, catalog.ErrProductNotActivatable) {
+		t.Fatalf("expected active-product primary deletion rejection, got %v", err)
+	}
+
+	start := make(chan struct{})
+	errorsByUpdate := make(chan error, len(variantIDs))
+	var wg sync.WaitGroup
+	for _, variantID := range variantIDs {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			variant, err := catalog.NewRepository(db).FindVariantByID(ctx, id)
+			if err == nil {
+				variant.Active = false
+				<-start
+				err = catalog.NewRepository(db).UpdateVariant(ctx, variant)
+			}
+			errorsByUpdate <- err
+		}(variantID)
+	}
+	close(start)
+	wg.Wait()
+	close(errorsByUpdate)
+
+	lastActiveRejections := 0
+	for err := range errorsByUpdate {
+		if errors.Is(err, catalog.ErrLastActiveVariant) {
+			lastActiveRejections++
+		} else if err != nil {
+			t.Fatalf("unexpected concurrent update error: %v", err)
+		}
+	}
+	if lastActiveRejections != 1 {
+		t.Fatalf("expected exactly one last-active rejection, got %d", lastActiveRejections)
+	}
+	var activeCount int64
+	if err := db.Model(&catalog.ProductVariant{}).Where("product_id = ? AND active = true", productID).Count(&activeCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if activeCount != 1 {
+		t.Fatalf("expected one active variant, got %d", activeCount)
 	}
 }
 

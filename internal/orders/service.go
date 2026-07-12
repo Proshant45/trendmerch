@@ -68,6 +68,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 
 	orderItems := make([]OrderItem, 0, len(req.Items))
 	totalQty := 0
+	readyStockRequested := make(map[string]int)
 
 	// Track fulfillment type and drop ID consistency
 	firstFulfillmentType := ""
@@ -91,6 +92,12 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		}
 		if varInfo.ProductID != itemReq.ProductID {
 			return nil, ErrProductNotFound
+		}
+		if itemReq.DropID == "" {
+			readyStockRequested[itemReq.VariantID] += itemReq.Quantity
+			if readyStockRequested[itemReq.VariantID] > varInfo.AvailableStock {
+				return nil, ErrInsufficientStock
+			}
 		}
 		prodInfo, err := s.catalogReader.GetProduct(ctx, itemReq.ProductID)
 		if err != nil {

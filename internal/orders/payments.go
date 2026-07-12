@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -44,11 +45,12 @@ type PaymentCommand struct {
 	ExternalReference string `json:"external_reference"`
 }
 type RefundCommand struct {
-	Amount                int    `json:"amount"`
-	ParentPaymentID       string `json:"parent_payment_id"`
-	Reason                string `json:"reason"`
-	Policy                string `json:"policy,omitempty"`
-	IncludeDeliveryCharge bool   `json:"include_delivery_charge,omitempty"`
+	Amount                       int    `json:"amount"`
+	ParentPaymentID              string `json:"parent_payment_id"`
+	Reason                       string `json:"reason"`
+	Policy                       string `json:"policy,omitempty"`
+	IncludeDeliveryCharge        bool   `json:"include_delivery_charge,omitempty"`
+	DeliveryChargeOverrideReason string `json:"delivery_charge_override_reason,omitempty"`
 }
 
 type ReadyStockFinancial interface {
@@ -91,6 +93,9 @@ func (s *readyStockFinancial) RecordRefund(ctx context.Context, orderID, key str
 	if cmd.Policy != "" && cmd.Policy != "return" && cmd.Policy != "cancellation" && cmd.Policy != "correction" {
 		return nil, ErrInvalidPaymentAmount
 	}
+	if cmd.IncludeDeliveryCharge && strings.TrimSpace(cmd.DeliveryChargeOverrideReason) == "" {
+		return nil, ErrInvalidPaymentAmount
+	}
 	requestHash := operationRequestHash("refund", cmd)
 	return s.record(ctx, orderID, key, "refund", requestHash, actor, func(tx *gorm.DB, order *Order) error {
 		paid, refunded, err := paymentTotals(tx, order.ID)
@@ -130,7 +135,11 @@ func (s *readyStockFinancial) RecordRefund(ctx context.Context, orderID, key str
 		if cmd.Amount > eligible-refunded {
 			return ErrRefundExceedsPayment
 		}
-		refund := PaymentRecord{ID: newLifecycleID(), OrderID: order.ID, Kind: "refund", Amount: cmd.Amount, Currency: "BDT", Method: "manual", Status: "completed", Reason: cmd.Reason, ActorType: actor.Type, IdempotencyKey: key, RequestHash: requestHash}
+		reason := cmd.Reason
+		if cmd.IncludeDeliveryCharge {
+			reason += " | delivery charge override: " + strings.TrimSpace(cmd.DeliveryChargeOverrideReason)
+		}
+		refund := PaymentRecord{ID: newLifecycleID(), OrderID: order.ID, Kind: "refund", Amount: cmd.Amount, Currency: "BDT", Method: "manual", Status: "completed", Reason: reason, ActorType: actor.Type, IdempotencyKey: key, RequestHash: requestHash}
 		refund.ActorID = &actor.ID
 		if cmd.ParentPaymentID != "" {
 			var parent PaymentRecord

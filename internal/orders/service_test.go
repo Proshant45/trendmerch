@@ -377,6 +377,32 @@ func TestCreateOrderRejectsInvalidDeliveryZone(t *testing.T) {
 	}
 }
 
+func TestCreateOrderRejectsReadyStockQuantityAboveAvailabilityAcrossDuplicateLines(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+
+	cr.addProduct("prod-1", "Ready Stock Product", 50000)
+	cr.addVariant("var-1", "prod-1", "", "", nil, 3)
+
+	svc := testNewService(repo, cr, dr)
+	_, err := svc.CreateOrder(t.Context(), CreateOrderRequest{
+		CustomerName:     "Proshanta",
+		CustomerPhoneRaw: "01712345678",
+		DeliveryAddress:  "Dhaka, Bangladesh",
+		DeliveryZone:     DeliveryZoneInsideDhaka,
+		OrderType:        OrderTypeReadyStock,
+		PaymentPlan:      PaymentPlanCODOnly,
+		Items: []CreateOrderItemRequest{
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 2},
+			{ProductID: "prod-1", VariantID: "var-1", Quantity: 2},
+		},
+	})
+	if !errors.Is(err, ErrInsufficientStock) {
+		t.Fatalf("expected ErrInsufficientStock, got %v", err)
+	}
+}
+
 func TestCreateReadyStockCheckoutCreatesCODOrderFromVariantIDs(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()

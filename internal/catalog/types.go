@@ -156,16 +156,17 @@ func (v *ProductVariant) AvailableStock() int {
 }
 
 type ProductImage struct {
-	ID        string    `gorm:"type:uuid;primaryKey" json:"id"`
-	ProductID string    `gorm:"type:uuid;not null" json:"product_id"`
-	ObjectKey string    `gorm:"type:text;uniqueIndex;not null" json:"object_key"`
-	URL       string    `gorm:"type:text;not null" json:"url"`
-	AltText   string    `gorm:"type:text" json:"alt_text,omitempty"`
-	ImageType string    `gorm:"type:text;not null" json:"image_type"`
-	SortOrder int       `gorm:"not null;default:0" json:"sort_order"`
-	IsPrimary bool      `gorm:"not null;default:false" json:"is_primary"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID        string         `gorm:"type:uuid;primaryKey" json:"id"`
+	ProductID string         `gorm:"type:uuid;not null" json:"product_id"`
+	ObjectKey string         `gorm:"type:text;uniqueIndex;not null" json:"object_key"`
+	URL       string         `gorm:"type:text;not null" json:"url"`
+	AltText   string         `gorm:"type:text" json:"alt_text,omitempty"`
+	ImageType string         `gorm:"type:text;not null" json:"image_type"`
+	SortOrder int            `gorm:"not null;default:0" json:"sort_order"`
+	IsPrimary bool           `gorm:"not null;default:false" json:"is_primary"`
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (ProductImage) TableName() string { return "product_images" }

@@ -28,6 +28,7 @@ export type CreateOrderInput = {
   customer_phone_raw: string
   customer_email?: string
   delivery_address: string
+  delivery_zone: string
   district?: string
   area?: string
   source_platform?: string
@@ -133,11 +134,11 @@ export async function updateOrderPaymentStatus(token: string, id: string, status
   })
 }
 
-function command<T>(token: string, path: string, body?: unknown) {
+function command<T>(token: string, path: string, body?: unknown, idempotencyKey = crypto.randomUUID()) {
   return apiFetch<T>(path, {
     method: "POST",
     token,
-    headers: { "Idempotency-Key": crypto.randomUUID() },
+    headers: { "Idempotency-Key": idempotencyKey },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
@@ -154,6 +155,12 @@ export const dispatchReadyStockOrder = (token: string, id: string) =>
 export const deliverReadyStockOrder = (token: string, id: string) =>
   command<Order>(token, `/admin/orders/${id}/deliver`)
 
+export const failDelivery = (token: string, id: string, reason: string) =>
+  command<Order>(token, `/admin/orders/${id}/delivery-failed`, { reason })
+
+export const retryDelivery = (token: string, id: string) =>
+  command<Order>(token, `/admin/orders/${id}/retry-delivery`)
+
 export const recordOrderPayment = (
   token: string,
   id: string,
@@ -163,7 +170,7 @@ export const recordOrderPayment = (
 export const recordOrderRefund = (
   token: string,
   id: string,
-  input: { amount: number; parent_payment_id?: string; reason: string; policy?: "return" | "cancellation" | "correction"; include_delivery_charge?: boolean },
+  input: { amount: number; parent_payment_id?: string; reason: string; policy?: "return" | "cancellation" | "correction"; include_delivery_charge?: boolean; delivery_charge_override_reason?: string },
 ) => command<Order>(token, `/admin/orders/${id}/refunds`, input)
 
 export type ReturnDisposition = "sellable" | "damaged" | "rejected"
@@ -189,3 +196,52 @@ export const inspectOrderReturn = (
   returnId: string,
   input: { items: Array<{ return_item_id: string; disposition: ReturnDisposition }> },
 ) => command<ReturnRecord>(token, `/admin/returns/${returnId}/inspect`, input)
+
+export type PaymentAttempt = {
+  id: string
+  order_id: string
+  method: string
+  amount: number
+  sender_phone?: string
+  status: string
+  external_reference?: string
+  rejection_reason?: string
+}
+
+export async function listPendingPaymentAttempts(token: string) {
+  const response = await apiFetch<{ data: PaymentAttempt[] }>("/admin/payment-attempts", { token })
+  return response.data
+}
+
+export const verifyPaymentAttempt = (token: string, id: string, idempotencyKey?: string) =>
+  command<PaymentAttempt>(token, `/admin/payment-attempts/${id}/verify`, undefined, idempotencyKey)
+
+export const rejectPaymentAttempt = (token: string, id: string, reason: string, idempotencyKey?: string) =>
+  command<PaymentAttempt>(token, `/admin/payment-attempts/${id}/reject`, { reason }, idempotencyKey)
+
+export type Coupon = {
+  id: string
+  code: string
+  discount_type: "percentage" | "fixed" | "free_shipping"
+  value: number
+  max_discount?: number | null
+  minimum_subtotal: number
+  starts_at?: string | null
+  ends_at?: string | null
+  usage_limit?: number | null
+  per_customer_limit?: number | null
+  active: boolean
+}
+
+export async function listCoupons(token: string, includeInactive = true) {
+  const response = await apiFetch<{ data: Coupon[] }>("/admin/coupons", { token, query: { include_inactive: String(includeInactive) } })
+  return response.data
+}
+
+export async function createCoupon(token: string, input: Omit<Coupon, "id">) {
+  return apiFetch<Coupon>("/admin/coupons", { method: "POST", token, body: JSON.stringify(input) })
+}
+
+export async function updateCoupon(token: string, id: string, input: Omit<Coupon, "id">) {
+  return apiFetch<Coupon>(`/admin/coupons/${id}`, { method: "PUT", token, body: JSON.stringify(input) })
+}

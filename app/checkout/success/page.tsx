@@ -28,6 +28,7 @@ interface CartItem {
 
 interface OrderData {
   orderId: string;
+  orderNumber?: string;
   shipping: {
     name: string;
     email: string;
@@ -37,7 +38,7 @@ interface OrderData {
     zone: string;
   };
   payment: {
-    method: "bkash" | "cod";
+    method: "bkash_manual" | "nagad_manual" | "cod";
     sender: string | null;
     txId: string | null;
   };
@@ -100,7 +101,7 @@ function SuccessContent() {
     );
   }
 
-  const isManualPayment = order.payment.method === "bkash";
+  const isManualPayment = order.payment.method === "bkash_manual" || order.payment.method === "nagad_manual";
 
   return (
     <div className="mx-auto max-w-3xl px-4 sm:px-6 py-12 flex-1 space-y-8">
@@ -117,7 +118,7 @@ function SuccessContent() {
             ORDER SECURED
           </h1>
           <p className="mt-2 text-muted-foreground text-xs font-bold tracking-widest font-mono uppercase">
-            Order ID: <span className="text-foreground">{order.orderId}</span>
+            Order ID: <span className="text-foreground">{order.orderNumber ?? order.orderId}</span>
           </p>
         </div>
       </div>

@@ -32,7 +32,11 @@ const navSections: AdminNavSection[] = [
         href: "/admin/payments",
         label: "Payments",
         iconName: "payments",
-        disabled: true,
+      },
+      {
+        href: "/admin/coupons",
+        label: "Coupons",
+        iconName: "coupons",
       },
       {
         href: "/admin/deliveries",

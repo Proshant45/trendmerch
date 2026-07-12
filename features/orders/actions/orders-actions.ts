@@ -14,11 +14,18 @@ import {
   cancelReadyStockOrder,
   dispatchReadyStockOrder,
   deliverReadyStockOrder,
+  failDelivery,
+  retryDelivery,
   recordOrderPayment,
   recordOrderRefund,
   requestOrderReturn,
   inspectOrderReturn,
   linkExchangeOrder,
+  verifyPaymentAttempt,
+  rejectPaymentAttempt,
+  createCoupon,
+  updateCoupon,
+  type Coupon,
   type ReturnDisposition,
 } from "@/lib/api/orders"
 import type { OrdersFormState } from "../orders-form-state"
@@ -53,6 +60,7 @@ const createOrderSchema = z.object({
   delivery_address: z.string().trim().min(1, "Delivery address is required."),
   district: z.string().trim().min(1, "District is required."),
   area: z.string().trim().min(1, "Area/Thana is required."),
+  delivery_zone: z.enum(["inside_dhaka", "outside_dhaka"], { message: "Select a valid delivery zone." }),
   order_type: z.enum(ORDER_TYPES as unknown as [string, ...string[]], { message: "Invalid order type." }),
   delivery_charge: z.preprocess(
     (val) => (val === "" || val === null || val === undefined ? 0 : Number(val)),
@@ -102,6 +110,7 @@ export async function createOrderAction(
     delivery_address: formData.get("delivery_address"),
     district: formData.get("district"),
     area: formData.get("area"),
+    delivery_zone: formData.get("delivery_zone"),
     order_type: formData.get("order_type"),
     delivery_charge: formData.get("delivery_charge"),
     discount: formData.get("discount"),
@@ -155,6 +164,7 @@ export async function createOrderAction(
       customer_phone_raw: parsed.data.customer_phone_raw,
       customer_email: parsed.data.customer_email || undefined,
       delivery_address: parsed.data.delivery_address,
+      delivery_zone: parsed.data.delivery_zone,
       district: parsed.data.district,
       area: parsed.data.area,
       order_type: parsed.data.order_type as OrderType,
@@ -263,7 +273,7 @@ export async function updateOrderPaymentStatusAction(
   }
 }
 
-export type OrderCommand = "confirm" | "cancel" | "dispatch" | "deliver"
+export type OrderCommand = "confirm" | "cancel" | "dispatch" | "deliver" | "delivery_failed" | "delivery_retry"
 
 export async function runOrderCommandAction(orderId: string, command: OrderCommand, reason?: string) {
   try {
@@ -272,6 +282,8 @@ export async function runOrderCommandAction(orderId: string, command: OrderComma
     if (command === "cancel") await cancelReadyStockOrder(token, orderId, reason?.trim() || "customer_request")
     if (command === "dispatch") await dispatchReadyStockOrder(token, orderId)
     if (command === "deliver") await deliverReadyStockOrder(token, orderId)
+    if (command === "delivery_failed") await failDelivery(token, orderId, reason?.trim() || "delivery_failed")
+    if (command === "delivery_retry") await retryDelivery(token, orderId)
     revalidatePath(`/admin/orders/${orderId}`)
     revalidatePath("/admin/orders")
     return { ok: true as const, message: `Order ${command} command completed.` }
@@ -295,7 +307,7 @@ export async function recordPaymentAction(orderId: string, input: unknown) {
 }
 
 export async function recordRefundAction(orderId: string, input: unknown) {
-  const parsed = z.object({ amount: z.coerce.number().int().positive(), parent_payment_id: z.string().trim().optional(), reason: z.string().trim().min(1), policy: z.enum(["return", "cancellation", "correction"]).optional(), include_delivery_charge: z.boolean().optional() }).safeParse(input)
+  const parsed = z.object({ amount: z.coerce.number().int().positive(), parent_payment_id: z.string().trim().optional(), reason: z.string().trim().min(1), policy: z.enum(["return", "cancellation", "correction"]).optional(), include_delivery_charge: z.boolean().optional(), delivery_charge_override_reason: z.string().trim().optional() }).safeParse(input)
   if (!parsed.success) return { ok: false as const, message: "Enter a valid refund and reason." }
   try {
     const token = await requireAdminToken()
@@ -347,5 +359,52 @@ export async function inspectReturnAction(returnId: string, input: unknown) {
     return { ok: true as const, message: "Return inspected and inventory updated.", result }
   } catch (error) {
     return { ok: false as const, message: apiMessage(error, "Could not inspect return.") }
+  }
+}
+
+export async function verifyPaymentAttemptAction(attemptId: string) {
+  try {
+    const token = await requireAdminToken()
+    const result = await verifyPaymentAttempt(token, attemptId, `payment-attempt:verify:${attemptId}`)
+    revalidatePath("/admin/payments")
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: "Payment verified.", result }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not verify payment.") }
+  }
+}
+
+export async function rejectPaymentAttemptAction(attemptId: string, reason: string) {
+  if (!reason.trim()) return { ok: false as const, message: "A rejection reason is required." }
+  try {
+    const token = await requireAdminToken()
+    const result = await rejectPaymentAttempt(token, attemptId, reason, `payment-attempt:reject:${attemptId}:${reason.trim()}`)
+    revalidatePath("/admin/payments")
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: "Payment rejected.", result }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not reject payment.") }
+  }
+}
+
+export async function createCouponAction(input: Omit<Coupon, "id">) {
+  try {
+    const token = await requireAdminToken()
+    const result = await createCoupon(token, input)
+    revalidatePath("/admin/coupons")
+    return { ok: true as const, message: "Coupon created.", result }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not create coupon.") }
+  }
+}
+
+export async function updateCouponAction(id: string, input: Omit<Coupon, "id">) {
+  try {
+    const token = await requireAdminToken()
+    const result = await updateCoupon(token, id, input)
+    revalidatePath("/admin/coupons")
+    return { ok: true as const, message: "Coupon updated.", result }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not update coupon.") }
   }
 }

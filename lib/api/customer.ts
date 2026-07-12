@@ -55,6 +55,9 @@ export async function getMyOrders(token: string, page = 1, limit = 20) {
 }
 
 export type CustomerCheckoutInput = {
+  customer_name: string
+  customer_phone_raw: string
+  customer_email?: string
   delivery_address: string
   district: string
   area?: string
@@ -65,10 +68,18 @@ export type CustomerCheckoutInput = {
   utm_medium?: string
   utm_campaign?: string
   notes_customer?: string
+  coupon_code?: string
+  payment?: {
+    method: "bkash_manual" | "nagad_manual"
+    amount: number
+    sender_phone: string
+    external_reference: string
+  }
   items: { variant_id: string; quantity: number }[]
 }
 
 export type CustomerCheckoutResponse = {
+  order_id: string
   order_number: string
   order_status: string
   payment_status: string
@@ -81,6 +92,12 @@ export type CustomerCheckoutResponse = {
   area?: string
   delivery_zone: string
   delivery_charge: number
+  subtotal: number
+  discount: number
+  coupon_code?: string
+  coupon_type?: string
+  coupon_discount: number
+  coupon_shipping_discount: number
   items: {
     product_name: string
     variant_label?: string
@@ -94,10 +111,71 @@ export type CustomerCheckoutResponse = {
   message: string
 }
 
-export async function checkoutReadyStock(token: string, input: CustomerCheckoutInput) {
+export async function checkoutReadyStock(token: string, input: CustomerCheckoutInput, idempotencyKey?: string) {
   return apiFetch<CustomerCheckoutResponse>("/checkout/ready-stock", {
     method: "POST",
     token,
+    headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
     body: JSON.stringify(input),
+  })
+}
+
+export type ReadyStockQuoteInput = {
+  delivery_zone: string
+  coupon_code?: string
+  items: { variant_id: string; quantity: number }[]
+}
+
+export type ReadyStockQuoteResponse = {
+  items: Array<{
+    variant_id: string
+    product_id: string
+    product_name: string
+    variant_label?: string
+    unit_price: number
+    quantity: number
+    line_total: number
+    available_stock: number
+  }>
+  subtotal: number
+  delivery_charge: number
+  discount: number
+  coupon_code?: string
+  coupon_type?: string
+  coupon_discount: number
+  coupon_shipping_discount: number
+  rounding_adjustment: number
+  total: number
+  amount_due: number
+  expires_at: string
+}
+
+export async function quoteReadyStock(token: string, input: ReadyStockQuoteInput) {
+  return apiFetch<ReadyStockQuoteResponse>("/checkout/ready-stock/quote", {
+    method: "POST",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export async function getMyOrder(token: string, id: string) {
+  return apiFetch<Order>(`/customer/me/orders/${id}`, { token })
+}
+
+export async function submitPaymentAttempt(token: string, orderId: string, input: CustomerCheckoutInput["payment"], idempotencyKey: string) {
+  return apiFetch<{ id: string; order_id: string; method: string; amount: number; status: string; external_reference?: string; rejection_reason?: string }>(`/customer/me/orders/${orderId}/payment-attempts`, {
+    method: "POST",
+    token,
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(input),
+  })
+}
+
+export async function cancelMyOrder(token: string, orderId: string, reason: string, idempotencyKey: string) {
+  return apiFetch<Order>(`/customer/me/orders/${orderId}/cancel`, {
+    method: "POST",
+    token,
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify({ reason }),
   })
 }

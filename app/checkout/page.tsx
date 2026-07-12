@@ -13,7 +13,7 @@ import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
-import { checkoutReadyStock, updateCustomerProfile } from "@/lib/api/customer";
+import { checkoutReadyStock, quoteReadyStock, updateCustomerProfile } from "@/lib/api/customer";
 import { poishaToTaka } from "@/lib/format/money";
 
 const spaceGrotesk = Space_Grotesk({
@@ -44,13 +44,15 @@ function CheckoutForm() {
     zone: "inside_dhaka", // inside_dhaka or outside_dhaka
   });
 
-  const [paymentMethod, setPaymentMethod] = useState<"bkash" | "cod">("bkash");
+  const [paymentMethod, setPaymentMethod] = useState<"manual" | "cod">("cod");
+  const [manualPaymentMethod, setManualPaymentMethod] = useState<"bkash_manual" | "nagad_manual">("bkash_manual");
   const [paymentInfo, setPaymentInfo] = useState({
     senderNumber: "",
     txId: "",
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [quote, setQuote] = useState<Awaited<ReturnType<typeof quoteReadyStock>> | null>(null);
 
   // Verify auth on mount
   useEffect(() => {
@@ -91,14 +93,34 @@ function CheckoutForm() {
   useEffect(() => {
     if (hasPreorders && paymentMethod === "cod") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPaymentMethod("bkash");
+      setPaymentMethod("manual");
     }
   }, [hasPreorders, paymentMethod]);
+
+  useEffect(() => {
+    if (!token || cart.length === 0 || hasPreorders) return;
+    const timer = window.setTimeout(() => {
+      quoteReadyStock(token, {
+        delivery_zone: shippingInfo.zone,
+        coupon_code: appliedCoupon?.code,
+        items: cart.map((item) => ({ variant_id: item.variantId ?? item.id, quantity: item.quantity })),
+      }).then(setQuote).catch((error: unknown) => {
+        setQuote(null);
+        if (appliedCoupon?.code) {
+          setAppliedCoupon(null);
+          toast.error("Coupon could not be applied", {
+            description: error instanceof Error ? error.message : "The code is invalid or not eligible for this order.",
+          });
+        }
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [token, cart, shippingInfo.zone, appliedCoupon?.code, hasPreorders]);
 
   // Calculate dynamic shipping cost
   const shippingFee = useMemo(() => {
     if (cart.length === 0) return 0;
-    return shippingInfo.zone === "inside_dhaka" ? 80 : 150;
+    return shippingInfo.zone === "inside_dhaka" ? 80 : 130;
   }, [shippingInfo.zone, cart.length]);
 
   const discountAmount = useMemo(() => {
@@ -119,31 +141,21 @@ function CheckoutForm() {
     return Math.max(0, cartTotal + shippingFee - discountAmount);
   }, [cartTotal, shippingFee, discountAmount]);
 
+  const displayedSubtotal = quote ? poishaToTaka(quote.subtotal) : cartTotal;
+  const displayedShippingFee = quote
+    ? poishaToTaka(quote.delivery_charge - quote.coupon_shipping_discount)
+    : shippingFee;
+  const displayedDiscountAmount = quote ? poishaToTaka(quote.discount) : discountAmount;
+  const displayedGrandTotal = quote ? poishaToTaka(quote.total) : grandTotal;
+
   const handleApplyCoupon = (e: React.MouseEvent) => {
     e.preventDefault();
     const code = couponInput.trim().toUpperCase();
     if (!code) return;
 
-    if (code === "TREND20") {
-      setAppliedCoupon({ code, type: "percent", value: 20 });
-      toast.success("Coupon Applied!", {
-        description: "20% discount applied to your subtotal.",
-      });
-    } else if (code === "WELCOME100") {
-      setAppliedCoupon({ code, type: "flat", value: 100 });
-      toast.success("Coupon Applied!", {
-        description: "100 BDT flat discount applied.",
-      });
-    } else if (code === "FREESHIP") {
-      setAppliedCoupon({ code, type: "freeship", value: 0 });
-      toast.success("Coupon Applied!", {
-        description: "Shipping fee waived.",
-      });
-    } else {
-      toast.error("Invalid Coupon Code", {
-        description: "Please check the spelling or validity of the promo code.",
-      });
-    }
+    setAppliedCoupon({ code, type: "percent", value: 0 });
+    setQuote(null);
+    toast.info("Checking coupon…");
     setCouponInput("");
   };
 
@@ -177,6 +189,10 @@ function CheckoutForm() {
     e.preventDefault();
 
     // Standard fields verification
+    if (hasPreorders) {
+      toast.error("Preorder checkout is not available yet.");
+      return;
+    }
     if (!shippingInfo.name || !shippingInfo.phone || !shippingInfo.address) {
       toast.error("Missing Required Fields", {
         description: "Please fill in all shipping details.",
@@ -194,7 +210,11 @@ function CheckoutForm() {
     }
 
     // Payment validation
-    if (paymentMethod === "bkash") {
+    if (paymentMethod === "manual") {
+      if (!quote) {
+        toast.error("Pricing quote is still loading. Please try again.");
+        return;
+      }
       if (!paymentInfo.senderNumber || !paymentInfo.txId) {
         toast.error("Payment Verification Required", {
           description: "Please enter bKash/Nagad sender wallet number and Transaction ID.",
@@ -218,10 +238,20 @@ function CheckoutForm() {
     setIsSubmitting(true);
 
     const checkoutInput = {
+      customer_name: shippingInfo.name,
+      customer_phone_raw: shippingInfo.phone,
+      customer_email: shippingInfo.email || undefined,
       delivery_address: shippingInfo.address,
       district: shippingInfo.district,
       delivery_zone: shippingInfo.zone,
-      notes_customer: shippingInfo.name + (shippingInfo.email ? " (" + shippingInfo.email + ")" : "") + " - " + shippingInfo.phone + " | Notes: " + (paymentMethod === "bkash" ? "Paid via bKash. Sender: " + paymentInfo.senderNumber + ", TxID: " + paymentInfo.txId : "Cash on Delivery") + (appliedCoupon ? ` | Coupon: ${appliedCoupon.code} (-${discountAmount} BDT)` : ""),
+      coupon_code: appliedCoupon?.code,
+      payment: paymentMethod === "manual" ? {
+        method: manualPaymentMethod,
+        amount: quote?.total ?? 0,
+        sender_phone: paymentInfo.senderNumber,
+        external_reference: paymentInfo.txId,
+      } : undefined,
+      notes_customer: shippingInfo.name + (shippingInfo.email ? " (" + shippingInfo.email + ")" : "") + " - " + shippingInfo.phone,
       items: cart.map((item) => ({
         variant_id: item.variantId ?? item.id, // real variant UUID for API products
         quantity: item.quantity,
@@ -238,10 +268,13 @@ function CheckoutForm() {
       console.error("Failed to update customer profile during checkout:", err);
     });
 
-    checkoutReadyStock(token!, checkoutInput)
+    const idempotencyKey = sessionStorage.getItem("trendmerch_checkout_idempotency") ?? crypto.randomUUID();
+    sessionStorage.setItem("trendmerch_checkout_idempotency", idempotencyKey);
+    checkoutReadyStock(token!, checkoutInput, idempotencyKey)
       .then((res) => {
         const finalOrderData = {
-          orderId: res.order_number,
+          orderId: res.order_id,
+          orderNumber: res.order_number,
           shipping: {
             name: shippingInfo.name,
             email: shippingInfo.email,
@@ -251,22 +284,23 @@ function CheckoutForm() {
             zone: res.delivery_zone,
           },
           payment: {
-            method: paymentMethod,
-            sender: paymentMethod === "bkash" ? paymentInfo.senderNumber : null,
-            txId: paymentMethod === "bkash" ? paymentInfo.txId.toUpperCase() : null,
+            method: paymentMethod === "manual" ? manualPaymentMethod : "cod",
+            sender: paymentMethod === "manual" ? paymentInfo.senderNumber : null,
+            txId: paymentMethod === "manual" ? paymentInfo.txId.toUpperCase() : null,
           },
           items: cart,
           summary: {
-            subtotal: cartTotal,
-            shipping: res.delivery_charge ? poishaToTaka(res.delivery_charge) : shippingFee,
-            discount: discountAmount,
-            total: grandTotal,
+            subtotal: poishaToTaka(res.subtotal),
+            shipping: poishaToTaka(res.delivery_charge - res.coupon_shipping_discount),
+            discount: poishaToTaka(res.discount),
+            total: poishaToTaka(res.total),
           },
           createdAt: new Date().toISOString(),
         };
 
         // Save order context in sessionStorage to present on Success page
         sessionStorage.setItem("trendmerch_last_order", JSON.stringify(finalOrderData));
+        sessionStorage.removeItem("trendmerch_checkout_idempotency");
 
         // Reset cart state
         clearCart();
@@ -492,7 +526,7 @@ function CheckoutForm() {
               {/* bKash/Mobile option */}
               <label
                 className={`p-4 rounded-lg border cursor-pointer flex items-start space-x-3 transition-all ${
-                  paymentMethod === "bkash"
+                  paymentMethod === "manual"
                     ? "border-brand-green-text bg-brand-green-text/5 text-foreground"
                     : "border-border bg-muted text-muted-foreground hover:border-brand-green-text/30"
                 }`}
@@ -500,11 +534,11 @@ function CheckoutForm() {
                 <input
                   type="radio"
                   name="paymentMethod"
-                  checked={paymentMethod === "bkash"}
-                  onChange={() => setPaymentMethod("bkash")}
+                  checked={paymentMethod === "manual"}
+                  onChange={() => setPaymentMethod("manual")}
                   className="hidden"
                 />
-                <Landmark className={`h-5 w-5 flex-shrink-0 ${paymentMethod === "bkash" ? "text-brand-green-text" : "text-muted-foreground"}`} />
+                <Landmark className={`h-5 w-5 flex-shrink-0 ${paymentMethod === "manual" ? "text-brand-green-text" : "text-muted-foreground"}`} />
                 <div>
                   <span className="text-xs font-black uppercase tracking-wider block">bKash / Nagad</span>
                   <span className="text-[10px] text-muted-foreground block mt-0.5 leading-normal">
@@ -542,15 +576,23 @@ function CheckoutForm() {
             </div>
 
             {/* bKash Payment Instructions and input fields */}
-            {paymentMethod === "bkash" && (
+            {paymentMethod === "manual" && (
               <div className="border-t border-border pt-5 space-y-4">
+                <select
+                  value={manualPaymentMethod}
+                  onChange={(event) => setManualPaymentMethod(event.target.value as "bkash_manual" | "nagad_manual")}
+                  className="w-full rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground"
+                >
+                  <option value="bkash_manual">bKash manual payment</option>
+                  <option value="nagad_manual">Nagad manual payment</option>
+                </select>
                 <div className="p-4 rounded-xl border border-border bg-muted space-y-2">
                   <span className="text-[10px] font-mono font-black text-brand-green-text uppercase tracking-wider block">
                     ● Send Money Instructions
                   </span>
                   <p className="text-[11px] text-muted-foreground leading-normal font-medium">
                     Please use the bKash or Nagad app to send the total amount of{" "}
-                    <strong className="text-foreground font-black font-mono">{grandTotal.toLocaleString()} BDT</strong> to our official wallet number:{" "}
+                    <strong className="text-foreground font-black font-mono">{displayedGrandTotal.toLocaleString()} BDT</strong> to our official wallet number:{" "}
                     <strong className="text-brand-green-text font-black font-mono">01700-000000</strong>. Enter your Order name as a reference, then fill in the transaction logs below:
                   </p>
                 </div>
@@ -564,7 +606,7 @@ function CheckoutForm() {
                       type="tel"
                       id="senderNumber"
                       name="senderNumber"
-                      required={paymentMethod === "bkash"}
+                      required={paymentMethod === "manual"}
                       value={paymentInfo.senderNumber}
                       onChange={handlePaymentChange}
                       placeholder="E.G. 017XXXXXXXX"
@@ -580,7 +622,7 @@ function CheckoutForm() {
                       type="text"
                       id="txId"
                       name="txId"
-                      required={paymentMethod === "bkash"}
+                      required={paymentMethod === "manual"}
                       value={paymentInfo.txId}
                       onChange={handlePaymentChange}
                       placeholder="E.G. BKASH12345"
@@ -672,18 +714,18 @@ function CheckoutForm() {
             <div className="space-y-2 border-b border-border pb-4 text-xs font-bold">
               <div className="flex justify-between">
                 <span className="text-muted-foreground uppercase">Subtotal</span>
-                <span className="font-mono text-foreground">{cartTotal.toLocaleString()} BDT</span>
+                <span className="font-mono text-foreground">{displayedSubtotal.toLocaleString()} BDT</span>
               </div>
-              {discountAmount > 0 && (
+              {displayedDiscountAmount > 0 && (
                 <div className="flex justify-between text-brand-green-text">
                   <span className="uppercase">Discount ({appliedCoupon?.code})</span>
-                  <span className="font-mono">-{discountAmount.toLocaleString()} BDT</span>
+                  <span className="font-mono">-{displayedDiscountAmount.toLocaleString()} BDT</span>
                 </div>
               )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground uppercase">Shipping Fee</span>
                 <span className="font-mono text-foreground">
-                  {shippingFee === 0 ? "Calculated in checkout" : `${shippingFee} BDT`}
+                  {displayedShippingFee === 0 ? "Free" : `${displayedShippingFee} BDT`}
                 </span>
               </div>
             </div>
@@ -692,7 +734,7 @@ function CheckoutForm() {
             <div className="flex justify-between items-baseline font-[family-name:var(--font-space-grotesk)]">
               <span className="text-sm font-black uppercase text-foreground">Grand Total</span>
               <span className="font-mono text-xl font-black text-brand-green-text">
-                {grandTotal.toLocaleString()} BDT
+                {displayedGrandTotal.toLocaleString()} BDT
               </span>
             </div>
 

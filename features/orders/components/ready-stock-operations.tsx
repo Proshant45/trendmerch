@@ -26,6 +26,7 @@ export function ReadyStockOperations({ order }: { order: Order }) {
   const payment = useOperation()
   const [returnPending, startReturnTransition] = useTransition()
   const [cancelReason, setCancelReason] = useState("")
+  const [deliveryFailureReason, setDeliveryFailureReason] = useState("")
   const [amount, setAmount] = useState(order.amount_due ? String(poishaToTaka(order.amount_due)) : "")
   const [method, setMethod] = useState(order.payment_plan === "cod_only" ? "cod" : "bkash_manual")
   const [reference, setReference] = useState("")
@@ -33,6 +34,7 @@ export function ReadyStockOperations({ order }: { order: Order }) {
   const [refundReason, setRefundReason] = useState("")
   const [refundPolicy, setRefundPolicy] = useState<"return" | "cancellation" | "correction">(order.order_status === "cancelled" ? "cancellation" : "return")
   const [includeDeliveryCharge, setIncludeDeliveryCharge] = useState(false)
+  const [deliveryChargeOverrideReason, setDeliveryChargeOverrideReason] = useState("")
   const [returnReason, setReturnReason] = useState("")
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
   const [requestedReturn, setRequestedReturn] = useState<ReturnRecord | null>(null)
@@ -41,6 +43,8 @@ export function ReadyStockOperations({ order }: { order: Order }) {
 
   const command = (name: OrderCommand) => lifecycle.run(() => runOrderCommandAction(order.id, name, cancelReason))
   const { canConfirm, canCancel, canDispatch, canDeliver, canReturn } = readyStockCapabilities(order)
+  const canFailDelivery = order.delivery_status === "shipped"
+  const canRetryDelivery = order.delivery_status === "delivery_failed"
   const submitReturn = () => startReturnTransition(async () => {
     const result = await requestReturnAction(order.id, { reason: returnReason, items: Object.entries(returnQuantities).filter(([, quantity]) => quantity > 0).map(([order_item_id, quantity]) => ({ order_item_id, quantity })) })
     if (!result.ok) {
@@ -71,6 +75,7 @@ export function ReadyStockOperations({ order }: { order: Order }) {
     <Card><CardHeader><CardTitle className="text-base">Order & delivery lifecycle</CardTitle></CardHeader><CardContent className="space-y-4">
       <div className="flex flex-wrap items-center gap-2"><OrderStatusBadge status={order.order_status} /><span className="text-sm text-muted-foreground">Delivery: {order.delivery_status.replaceAll("_", " ")}</span></div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2"><Button disabled={!canConfirm || lifecycle.isPending} onClick={() => command("confirm")}>Confirm & reserve</Button><Button variant="outline" disabled={!canDispatch || lifecycle.isPending} onClick={() => command("dispatch")}>Dispatch all</Button><Button variant="outline" disabled={!canDeliver || lifecycle.isPending} onClick={() => command("deliver")}>Mark delivered</Button></div>
+      {(canFailDelivery || canRetryDelivery) && <div className="grid gap-2 border-t pt-3 sm:grid-cols-[1fr_auto]"><Input value={deliveryFailureReason} onChange={(event) => setDeliveryFailureReason(event.target.value)} placeholder={canFailDelivery ? "Why did delivery fail?" : "Optional retry note"} /><Button variant="outline" disabled={lifecycle.isPending || (canFailDelivery && !deliveryFailureReason.trim())} onClick={() => lifecycle.run(() => runOrderCommandAction(order.id, canFailDelivery ? "delivery_failed" : "delivery_retry", deliveryFailureReason), () => setDeliveryFailureReason(""))}>{canFailDelivery ? "Record failed delivery" : "Retry delivery"}</Button></div>}
       {canCancel && <div className="space-y-2 border-t pt-3"><Input value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Cancellation reason" /><Button variant="destructive" size="sm" disabled={!cancelReason.trim() || lifecycle.isPending} onClick={() => command("cancel")}>Cancel order</Button></div>}
       <p className="text-xs text-muted-foreground">Confirmation reserves all lines atomically. Dispatch consumes every reservation as one command.</p>
     </CardContent></Card>
@@ -90,7 +95,8 @@ export function ReadyStockOperations({ order }: { order: Order }) {
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={includeDeliveryCharge} onChange={(event) => setIncludeDeliveryCharge(event.target.checked)} /> Include delivery charge override
         </label>
-        <Button className="sm:col-span-2" variant="outline" size="sm" disabled={!refundAmount || !refundReason || payment.isPending} onClick={() => payment.run(() => recordRefundAction(order.id, { amount: refundAmount, reason: refundReason, policy: refundPolicy, include_delivery_charge: includeDeliveryCharge }), () => { setRefundAmount(""); setRefundReason(""); setIncludeDeliveryCharge(false) })}>Record refund</Button>
+        {includeDeliveryCharge && <Input className="sm:col-span-2" value={deliveryChargeOverrideReason} onChange={(event) => setDeliveryChargeOverrideReason(event.target.value)} placeholder="Delivery-charge override reason" />}
+        <Button className="sm:col-span-2" variant="outline" size="sm" disabled={!refundAmount || !refundReason || payment.isPending || (includeDeliveryCharge && !deliveryChargeOverrideReason.trim())} onClick={() => payment.run(() => recordRefundAction(order.id, { amount: refundAmount, reason: refundReason, policy: refundPolicy, include_delivery_charge: includeDeliveryCharge, delivery_charge_override_reason: deliveryChargeOverrideReason }), () => { setRefundAmount(""); setRefundReason(""); setIncludeDeliveryCharge(false); setDeliveryChargeOverrideReason("") })}>Record refund</Button>
       </div>
     </CardContent></Card>
 

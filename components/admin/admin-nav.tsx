@@ -29,6 +29,7 @@ export type AdminNavItem = {
     | "bulkRequests"
     | "categories"
     | "customRequests"
+    | "coupons"
     | "dashboard"
     | "deliveries"
     | "drops"
@@ -52,6 +53,7 @@ const iconMap: Record<AdminNavItem["iconName"], LucideIcon> = {
   bulkRequests: BoxesIcon,
   categories: TagsIcon,
   customRequests: PackagePlusIcon,
+  coupons: TagsIcon,
   dashboard: LayoutDashboardIcon,
   deliveries: TruckIcon,
   drops: Layers3Icon,

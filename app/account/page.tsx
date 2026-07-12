@@ -13,7 +13,7 @@ import CartDrawer from "@/components/storefront/cart-drawer"
 import { CartProvider } from "@/components/storefront/cart-context"
 import { Button } from "@/components/ui/button"
 import { checkCustomerAuth, logoutCustomerAction } from "@/features/auth/actions/customer-session"
-import { updateCustomerProfile, getMyOrders } from "@/lib/api/customer"
+import { updateCustomerProfile, getMyOrders, submitPaymentAttempt, cancelMyOrder } from "@/lib/api/customer"
 import type { CustomerUser } from "@/lib/auth/customer-session"
 import type { Order } from "@/lib/domain/orders"
 import { orderStatusLabels, paymentStatusLabels, deliveryStatusLabels } from "@/lib/domain/orders"
@@ -23,6 +23,68 @@ const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-space-grotesk",
 })
+
+function CustomerOrderActions({ order, token }: { order: Order; token: string }) {
+  const router = useRouter()
+  const [method, setMethod] = useState<"bkash_manual" | "nagad_manual">("bkash_manual")
+  const [senderPhone, setSenderPhone] = useState("")
+  const [reference, setReference] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  const canCancel = order.order_status === "pending_confirmation" && ["unpaid", "pending_verification", "rejected"].includes(order.payment_status)
+  const canResubmit = order.order_status === "pending_confirmation" && order.payment_status === "rejected"
+
+  if (!canCancel && !canResubmit) return null
+
+  async function resubmitPayment() {
+    if (!senderPhone.trim() || !reference.trim()) {
+      toast.error("Enter sender number and transaction ID.")
+      return
+    }
+    setBusy(true)
+    try {
+      await submitPaymentAttempt(token, order.id, { method, amount: order.amount_due, sender_phone: senderPhone, external_reference: reference }, crypto.randomUUID())
+      toast.success("Payment submitted for verification.")
+      setSenderPhone("")
+      setReference("")
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not submit payment.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancelOrder() {
+    setBusy(true)
+    try {
+      await cancelMyOrder(token, order.id, "customer_request", crypto.randomUUID())
+      toast.success("Order cancelled.")
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not cancel order.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="border-t border-border pt-3 space-y-2">
+      {canResubmit && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <select value={method} onChange={(event) => setMethod(event.target.value as typeof method)} className="rounded border border-border bg-background px-2 py-2 text-[10px] font-bold uppercase">
+            <option value="bkash_manual">bKash</option>
+            <option value="nagad_manual">Nagad</option>
+          </select>
+          <input value={senderPhone} onChange={(event) => setSenderPhone(event.target.value)} placeholder="Sender number" className="rounded border border-border bg-background px-2 py-2 text-[10px]" />
+          <input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Transaction ID" className="rounded border border-border bg-background px-2 py-2 text-[10px]" />
+          <Button type="button" size="sm" disabled={busy} onClick={resubmitPayment} className="sm:col-span-3">Resubmit payment</Button>
+        </div>
+      )}
+      {canCancel && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={cancelOrder}>Cancel pending order</Button>}
+    </div>
+  )
+}
 
 function AccountDashboard() {
   const router = useRouter()
@@ -322,6 +384,7 @@ function AccountDashboard() {
                         Type: {order.order_type === "ready_stock" ? "Ready Stock" : "Preorder"}
                       </span>
                     </div>
+                    {token && <CustomerOrderActions order={order} token={token} />}
                   </div>
                 ))}
               </div>

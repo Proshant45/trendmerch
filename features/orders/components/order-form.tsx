@@ -564,6 +564,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                   <FieldLabel htmlFor="delivery_zone">Delivery Zone</FieldLabel>
                   <select
                     id="delivery_zone"
+                    name="delivery_zone"
                     value={deliveryZone}
                     onChange={(e) => {
                       const zone = e.target.value
@@ -580,7 +581,6 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                   >
                     <option value="inside_dhaka">Inside Dhaka (৳80)</option>
                     <option value="outside_dhaka">Outside Dhaka (৳130)</option>
-                    <option value="custom">Custom Zone</option>
                   </select>
                 </Field>
 
@@ -593,11 +593,9 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                     min={0}
                     value={deliveryCharge}
                     onChange={(e) => setDeliveryCharge(parseInt(e.target.value) || 0)}
-                    disabled={isPending || deliveryZone !== "custom"}
+                    disabled
                   />
-                  {deliveryZone !== "custom" && (
-                    <input type="hidden" name="delivery_charge" value={deliveryCharge} />
-                  )}
+                  <input type="hidden" name="delivery_charge" value={deliveryCharge} />
                   <FieldError errors={state.fieldErrors?.delivery_charge?.map(m => ({ message: m }))} />
                 </Field>
               </div>

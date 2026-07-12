@@ -68,18 +68,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addToCart = (item: Omit<CartItem, "quantity">, quantity: number = 1) => {
     const key = cartKey(item);
     const label = item.color ? `${item.size} / ${item.color}` : item.size;
+    const alreadyInCart = cart.some((i) => cartKey(i) === key);
+    toast.success(
+      alreadyInCart
+        ? `Increased ${item.name} (${label}) quantity in cart`
+        : `Added ${item.name} (${label}) to cart`
+    );
     setCart((prevCart) => {
       const existingItemIndex = prevCart.findIndex((i) => cartKey(i) === key);
 
       if (existingItemIndex > -1) {
         const newCart = [...prevCart];
         newCart[existingItemIndex].quantity += quantity;
-        toast.success(`Increased ${item.name} (${label}) quantity in cart`);
         return newCart;
-      } else {
-        toast.success(`Added ${item.name} (${label}) to cart`);
-        return [...prevCart, { ...item, quantity }];
       }
+      return [...prevCart, { ...item, quantity }];
     });
     setIsCartOpen(true);
   };

@@ -84,7 +84,7 @@ export function CustomerLoginForm() {
         <button
           type="button"
           onClick={() => setStep("phone")}
-          className="inline-flex items-center text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:text-[#8aff00] transition-colors self-start cursor-pointer mb-2"
+          className="inline-flex items-center text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:text-brand-accent-ink transition-colors self-start cursor-pointer mb-2"
         >
           <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
           Change Phone Number
@@ -124,9 +124,9 @@ export function CustomerLoginForm() {
           type="submit"
           size="lg"
           disabled={isPending || otpCode.length !== 6}
-          className="bg-[#8aff00] text-black hover:bg-[#a3ff33] font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
+          className="bg-brand-accent text-white hover:bg-brand-accent-hover font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
         >
-          {isPending && <Loader2Icon className="animate-spin text-black" />}
+          {isPending && <Loader2Icon className="animate-spin text-white" />}
           VERIFY AND LOG IN
         </Button>
       </form>
@@ -161,9 +161,9 @@ export function CustomerLoginForm() {
         type="submit"
         size="lg"
         disabled={isPending || !phone}
-        className="bg-[#8aff00] text-black hover:bg-[#a3ff33] font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
+        className="bg-brand-accent text-white hover:bg-brand-accent-hover font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
       >
-        {isPending && <Loader2Icon className="animate-spin text-black" />}
+        {isPending && <Loader2Icon className="animate-spin text-white" />}
         SEND VERIFICATION CODE
       </Button>
     </form>

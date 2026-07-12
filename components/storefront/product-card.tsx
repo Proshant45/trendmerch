@@ -172,18 +172,18 @@ export default function ProductCard({
 
       {/* Info */}
       <Link href={`/products/${id}`} className="flex flex-col p-4 flex-grow">
-        <h3 className="font-mono text-sm font-bold text-foreground line-clamp-1 group-hover:text-brand-accent-ink transition-colors">
+        <h3 className="text-sm font-semibold text-foreground line-clamp-1 group-hover:text-brand-accent-ink transition-colors">
           {name}
         </h3>
         {description && (
-          <p className="mt-1 text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>
+          <p className="mt-1 text-xs text-muted-foreground line-clamp-2 leading-relaxed text-pretty">{description}</p>
         )}
         <div className="mt-auto pt-3 flex items-center justify-between">
-          <span className="font-mono text-sm font-black text-foreground">
+          <span className="font-mono text-sm font-bold tabular-nums text-foreground">
             {price.toLocaleString()} BDT
           </span>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            {type === "preorder" ? "Est. Dispatch: 14 days" : "Instant Ship"}
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            {type === "preorder" ? "Est. dispatch 14 days" : "Instant ship"}
           </span>
         </div>
       </Link>

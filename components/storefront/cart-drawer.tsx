@@ -69,9 +69,9 @@ export default function CartDrawer() {
           {/* Header */}
           <div className="px-6 py-5 border-b border-border flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
-              <ShoppingBag className="h-5 w-5 text-brand-accent-ink" />
-              <h2 id="cart-drawer-title" className="font-mono text-base font-black uppercase tracking-wider">
-                Your Bag
+              <ShoppingBag className="h-5 w-5 text-brand-accent-ink" aria-hidden />
+              <h2 id="cart-drawer-title" className="text-base font-semibold tracking-tight text-foreground">
+                Your bag
               </h2>
             </div>
             <button
@@ -89,22 +89,22 @@ export default function CartDrawer() {
             {cart.length === 0 ? (
               <div className="h-full flex flex-col justify-between py-6">
                 <div className="flex flex-col items-center justify-center text-center py-12">
-                  <ShoppingBag className="h-16 w-16 text-muted-foreground/30 stroke-[1] mb-4" />
-                  <p className="font-mono text-sm font-bold text-muted-foreground">
+                  <ShoppingBag className="h-16 w-16 text-muted-foreground/30 stroke-[1] mb-4" aria-hidden />
+                  <p className="text-sm font-medium text-muted-foreground">
                     Your bag is empty.
                   </p>
                   <button
                     onClick={() => setIsCartOpen(false)}
-                    className="mt-4 text-xs font-black text-brand-accent-ink uppercase tracking-widest hover:underline cursor-pointer"
+                    className="mt-4 text-xs font-semibold text-brand-accent-ink uppercase tracking-[0.14em] hover:underline cursor-pointer"
                   >
-                    Start Shopping
+                    Start shopping
                   </button>
                 </div>
 
-                {/* Trending Picks suggestions block */}
+                {/* Trending picks suggestions */}
                 <div className="border-t border-border pt-6 mt-auto">
-                  <span className="text-[10px] font-black text-muted-foreground uppercase tracking-widest block mb-4">
-                    {"// Trending Picks"}
+                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em] block mb-4">
+                    Popular now
                   </span>
                   <div className="space-y-3">
                     {readyStock.slice(0, 2).map((item) => (
@@ -117,10 +117,10 @@ export default function CartDrawer() {
                             <Image src={item.image} alt={item.name} fill className="object-cover" />
                           </div>
                           <div className="min-w-0">
-                            <span className="block text-[11px] font-bold text-foreground uppercase tracking-wide truncate max-w-[140px]">
+                            <span className="block text-[11px] font-semibold text-foreground truncate max-w-[140px]">
                               {item.name}
                             </span>
-                            <span className="text-[10px] font-mono text-brand-accent-ink block mt-0.5">
+                            <span className="text-[10px] font-mono tabular-nums text-brand-accent-ink block mt-0.5">
                               {item.price.toLocaleString()} BDT
                             </span>
                           </div>
@@ -136,7 +136,7 @@ export default function CartDrawer() {
                               type: item.type,
                             });
                           }}
-                          className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-[9px] font-black uppercase tracking-wider rounded transition-all cursor-pointer active:scale-95"
+                          className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-[10px] font-semibold uppercase tracking-[0.12em] rounded transition-all cursor-pointer active:scale-95"
                         >
                           Add to bag
                         </button>
@@ -165,25 +165,25 @@ export default function CartDrawer() {
                   <div className="ml-4 flex-1">
                     <div className="flex justify-between">
                       <div>
-                        <h4 className="font-mono text-xs font-black text-foreground uppercase">
+                        <h4 className="text-xs font-semibold text-foreground">
                           {item.name}
                         </h4>
-                        <p className="text-[10px] text-muted-foreground font-bold mt-0.5">
+                        <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
                           {item.size ? `Size: ${item.size}` : ""}
                           {item.color ? ` / ${item.color}` : ""}
-                          {(item.size || item.color) ? " | " : ""}
+                          {(item.size || item.color) ? " · " : ""}
                           {item.type === "preorder" ? (
-                            <span className="text-brand-accent-ink font-black uppercase">
+                            <span className="text-brand-accent-ink font-semibold uppercase tracking-[0.12em]">
                               Preorder
                             </span>
                           ) : (
-                            <span className="text-muted-foreground font-bold uppercase">
-                              Ready Stock
+                            <span className="text-muted-foreground font-medium uppercase tracking-[0.12em]">
+                              Ready stock
                             </span>
                           )}
                         </p>
                       </div>
-                      <span className="font-mono text-xs font-black text-foreground">
+                      <span className="font-mono text-xs font-bold tabular-nums text-foreground">
                         {(item.price * item.quantity).toLocaleString()} BDT
                       </span>
                     </div>
@@ -200,7 +200,7 @@ export default function CartDrawer() {
                         >
                           <Minus className="h-3 w-3" />
                         </button>
-                        <span className="px-2.5 font-mono text-xs font-black text-foreground">
+                        <span className="px-2.5 font-mono text-xs font-bold tabular-nums text-foreground">
                           {item.quantity}
                         </span>
                         <button
@@ -216,7 +216,7 @@ export default function CartDrawer() {
 
                       <button
                         onClick={() => removeFromCart(cartKey(item))}
-                        className="text-muted-foreground hover:text-red-500 transition-colors p-1"
+                        className="text-muted-foreground hover:text-destructive transition-colors p-1"
                         aria-label={`Remove ${item.name} from shopping bag`}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -233,23 +233,23 @@ export default function CartDrawer() {
             <div className="border-t border-border bg-secondary/50 p-6 space-y-4">
               {/* Preorders Alert */}
               {hasPreorders && (
-                <div className="rounded-lg bg-yellow-500/5 border border-yellow-500/20 p-3 flex items-start space-x-2.5">
-                  <AlertTriangle className="h-4 w-4 text-yellow-500 flex-shrink-0 mt-0.5" />
-                  <p className="text-[10px] text-muted-foreground font-bold leading-normal">
-                    <span className="text-yellow-500 uppercase font-black block mb-0.5">
-                      Preorder Policy
+                <div className="rounded-lg bg-muted border border-border p-3 flex items-start space-x-2.5">
+                  <AlertTriangle className="h-4 w-4 text-foreground flex-shrink-0 mt-0.5" aria-hidden />
+                  <p className="text-[11px] text-muted-foreground font-medium leading-relaxed text-pretty">
+                    <span className="text-foreground font-semibold block mb-0.5">
+                      Preorder policy
                     </span>
-                    This order includes preorders. Production begins after the drop closes. Preorders require a manual bKash/Nagad advance payment verification.
+                    This order includes preorders. Production begins after the drop closes. Preorders require manual bKash/Nagad advance payment verification before production.
                   </p>
                 </div>
               )}
 
               {/* Pricing */}
               <div className="flex justify-between items-center">
-                <span className="font-mono text-xs font-bold text-muted-foreground uppercase tracking-widest">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   Total
                 </span>
-                <span className="font-mono text-lg font-black text-brand-accent-ink">
+                <span className="font-mono text-lg font-bold tabular-nums text-brand-accent-ink">
                   {cartTotal.toLocaleString()} BDT
                 </span>
               </div>
@@ -257,13 +257,13 @@ export default function CartDrawer() {
               {/* Checkout Button */}
               <button
                 onClick={handleCheckout}
-                className="w-full py-3.5 bg-brand-accent text-white font-black text-xs uppercase tracking-widest rounded-lg hover:bg-brand-accent-hover active:scale-[0.98] transition-all flex items-center justify-center space-x-2"
+                className="w-full py-3.5 bg-brand-accent text-white font-semibold text-xs uppercase tracking-[0.14em] rounded-lg hover:bg-brand-accent-hover active:scale-[0.98] transition-all flex items-center justify-center space-x-2"
               >
-                <span>Proceed to Checkout</span>
+                <span>Proceed to checkout</span>
               </button>
 
-              <p className="text-[9px] text-center text-muted-foreground font-bold">
-                Tax and delivery calculated at checkout • COD available for Ready Stock.
+              <p className="text-[10px] text-center text-muted-foreground font-medium text-pretty">
+                Tax and delivery calculated at checkout · Cash on delivery available for ready stock.
               </p>
             </div>
           )}

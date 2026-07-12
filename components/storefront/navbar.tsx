@@ -18,9 +18,9 @@ export default function Navbar() {
   const [announcementIndex, setAnnouncementIndex] = useState(0);
 
   const announcements = React.useMemo(() => [
-    "⚡ DHAKA STREETWEAR DROP ACTIVE // COP BEFORE THE CAMPAIGN CLOSES ⚡",
-    "🔥 USE CODE \"TREND20\" FOR 20% OFF YOUR FIRST ORDER 🔥",
-    "🚚 FREE DELIVERY ACROSS BANGLADESH FOR ORDERS ABOVE 2,000 BDT 🚚"
+    "Preorder Drop 01 is live — closing in 4 days",
+    "Free delivery across Bangladesh on orders above 2,000 BDT",
+    "Cash on delivery available for all ready-stock items"
   ], []);
 
   const allProducts = [...preorders, ...readyStock];
@@ -53,9 +53,9 @@ export default function Navbar() {
 
   return (
     <>
-      {/* Announcement Bar */}
-      <div className="bg-brand-accent text-white text-[9px] font-black uppercase tracking-widest py-2 text-center relative overflow-hidden select-none border-b border-black/10">
-        <div key={announcementIndex} className="inline-block px-4 transition-all duration-300">
+      {/* Announcement Bar — Working Ink (cobalt reserved for selection / next step) */}
+      <div className="bg-primary text-primary-foreground text-[11px] font-medium tracking-wide py-2 text-center relative overflow-hidden select-none border-b border-border">
+        <div key={announcementIndex} className="inline-block px-4 transition-opacity duration-300">
           {announcements[announcementIndex]}
         </div>
       </div>
@@ -99,19 +99,19 @@ export default function Navbar() {
                 href="/shop"
                 className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
-                SHOP
+                Shop
               </Link>
               <Link
                 href="/drop"
                 className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
-                DROP
+                Drop
               </Link>
               <Link
                 href={isAuthenticated ? "/account" : "/login"}
                 className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
-                {isAuthenticated ? "ACCOUNT" : "LOGIN"}
+                {isAuthenticated ? "Account" : "Login"}
               </Link>
             </nav>
 
@@ -166,21 +166,21 @@ export default function Navbar() {
               onClick={() => setIsMobileMenuOpen(false)}
               className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
             >
-              SHOP
+              Shop
             </Link>
             <Link
               href="/drop"
               onClick={() => setIsMobileMenuOpen(false)}
               className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
             >
-              DROP
+              Drop
             </Link>
             <Link
               href={isAuthenticated ? "/account" : "/login"}
               onClick={() => setIsMobileMenuOpen(false)}
               className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
             >
-              {isAuthenticated ? "ACCOUNT" : "LOGIN"}
+              {isAuthenticated ? "Account" : "Login"}
             </Link>
           </div>
         )}
@@ -202,14 +202,14 @@ export default function Navbar() {
               <X className="h-5 w-5" />
             </button>
 
-            {/* Title */}
+{/* Title */}
             <div className="mb-6">
-              <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-1">
-                {"// Global Index Search"}
-              </span>
-              <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-foreground">
-                Search Marketplace
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                Search products
               </h2>
+              <p className="mt-1 text-xs text-muted-foreground text-pretty">
+                Find preorder drops and ready-stock items by name or category.
+              </p>
             </div>
 
             {/* Input field */}
@@ -218,17 +218,17 @@ export default function Navbar() {
               <input
                 type="text"
                 autoFocus
-                placeholder="TYPE T-SHIRT NAME, CATEGORY (E.G. CYBERPUNK)..."
+                placeholder="Try a T-shirt name or category (e.g. Cyberpunk)"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-xl bg-muted/50 border border-border pl-12 pr-4 py-3.5 text-xs font-black uppercase tracking-widest text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
+                className="w-full rounded-xl bg-muted/50 border border-border pl-12 pr-4 py-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
               />
             </div>
 
             {/* Popular Tags / Quick Filter Shortcuts */}
             <div className="mb-6">
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-2.5">
-                Popular Searches
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em] block mb-2.5">
+                Popular searches
               </span>
               <div className="flex flex-wrap gap-2">
                 {["Cyberpunk", "Minimalist", "Ready Stock", "Preorder"].map((tag) => (
@@ -243,9 +243,9 @@ export default function Navbar() {
                         setSearchQuery(tag);
                       }
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-muted text-[10px] font-black uppercase tracking-wider border border-border hover:border-brand-accent-ink/30 hover:text-foreground transition-all active:scale-95"
+                    className="px-3 py-1.5 rounded-lg bg-muted text-[11px] font-medium text-muted-foreground border border-border hover:border-brand-accent-ink/30 hover:text-foreground transition-all active:scale-95"
                   >
-                    #{tag}
+                    {tag}
                   </button>
                 ))}
               </div>
@@ -254,7 +254,7 @@ export default function Navbar() {
             {/* Live Search Results */}
             {searchQuery.trim() && (
               <div className="border-t border-border pt-6 space-y-4">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block">
+                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em] block">
                   Results ({searchResults.length})
                 </span>
 
@@ -274,13 +274,13 @@ export default function Navbar() {
                           <Image src={product.image} alt={product.name} fill className="object-cover" />
                         </div>
                         <div className="flex-grow min-w-0">
-                          <span className="block text-xs font-black uppercase text-foreground tracking-wide group-hover:text-brand-accent-ink transition-colors truncate">
+                          <span className="block text-xs font-semibold text-foreground group-hover:text-brand-accent-ink transition-colors truncate">
                             {product.name}
                           </span>
-                          <span className="text-[9px] font-mono text-muted-foreground uppercase block mt-0.5">
-                            Category: {product.category}
+                          <span className="text-[10px] text-muted-foreground block mt-0.5">
+                            {product.category}
                           </span>
-                          <span className="text-[10px] font-black text-foreground block mt-1 font-mono">
+                          <span className="text-[11px] font-semibold text-foreground block mt-1 font-mono tabular-nums">
                             {product.price.toLocaleString()} BDT
                           </span>
                         </div>
@@ -289,8 +289,8 @@ export default function Navbar() {
                   </div>
                 ) : (
                   <div className="text-center py-10 border border-dashed border-border rounded-xl">
-                    <p className="text-muted-foreground text-xs font-bold uppercase tracking-widest">
-                      No products match your query.
+                    <p className="text-muted-foreground text-xs font-medium">
+                      No products match your search.
                     </p>
                   </div>
                 )}

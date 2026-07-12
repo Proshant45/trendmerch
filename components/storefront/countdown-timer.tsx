@@ -56,10 +56,10 @@ export default function CountdownTimer() {
     <div className="flex space-x-3 sm:space-x-4">
       {/* Days */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-black text-foreground shadow-sm">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-bold tabular-nums text-foreground shadow-sm">
           {formatNumber(timeLeft.days)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+        <span className="mt-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
           Days
         </span>
       </div>
@@ -68,10 +68,10 @@ export default function CountdownTimer() {
 
       {/* Hours */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-black text-foreground shadow-sm">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-bold tabular-nums text-foreground shadow-sm">
           {formatNumber(timeLeft.hours)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+        <span className="mt-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
           Hrs
         </span>
       </div>
@@ -80,10 +80,10 @@ export default function CountdownTimer() {
 
       {/* Minutes */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-black text-foreground shadow-sm">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-border bg-card font-mono text-xl sm:text-2xl font-bold tabular-nums text-foreground shadow-sm">
           {formatNumber(timeLeft.minutes)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+        <span className="mt-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
           Min
         </span>
       </div>
@@ -92,10 +92,10 @@ export default function CountdownTimer() {
 
       {/* Seconds */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-brand-accent-ink/20 bg-card font-mono text-xl sm:text-2xl font-black text-brand-accent-ink shadow-sm border-t-brand-accent-ink">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-brand-accent-ink/30 bg-brand-accent-ink/5 font-mono text-xl sm:text-2xl font-bold tabular-nums text-brand-accent-ink">
           {formatNumber(timeLeft.seconds)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-brand-accent-ink/80 uppercase">
+        <span className="mt-1 text-[10px] font-semibold tracking-[0.14em] text-brand-accent-ink/80 uppercase">
           Sec
         </span>
       </div>

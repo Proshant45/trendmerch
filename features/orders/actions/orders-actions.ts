@@ -23,9 +23,11 @@ import {
   linkExchangeOrder,
   verifyPaymentAttempt,
   rejectPaymentAttempt,
+  isPaymentRejectionReason,
   createCoupon,
   updateCoupon,
   type Coupon,
+  type PaymentRejectionReason,
   type ReturnDisposition,
 } from "@/lib/api/orders"
 import type { OrdersFormState } from "../orders-form-state"
@@ -374,11 +376,29 @@ export async function verifyPaymentAttemptAction(attemptId: string) {
   }
 }
 
-export async function rejectPaymentAttemptAction(attemptId: string, reason: string) {
-  if (!reason.trim()) return { ok: false as const, message: "A rejection reason is required." }
+export async function rejectPaymentAttemptAction(
+  attemptId: string,
+  reason: string,
+  note: string,
+) {
+  const trimmedReason = reason.trim()
+  const trimmedNote = note.trim()
+  if (!trimmedReason) return { ok: false as const, message: "A rejection reason is required." }
+  if (!isPaymentRejectionReason(trimmedReason)) {
+    return { ok: false as const, message: "That rejection reason is not allowed." }
+  }
+  if (trimmedNote.length > 500) {
+    return { ok: false as const, message: "Rejection note must be 500 characters or fewer." }
+  }
   try {
     const token = await requireAdminToken()
-    const result = await rejectPaymentAttempt(token, attemptId, reason, `payment-attempt:reject:${attemptId}:${reason.trim()}`)
+    const result = await rejectPaymentAttempt(
+      token,
+      attemptId,
+      trimmedReason as PaymentRejectionReason,
+      trimmedNote,
+      `payment-attempt:reject:${attemptId}`,
+    )
     revalidatePath("/admin/payments")
     revalidatePath("/admin/orders")
     return { ok: true as const, message: "Payment rejected.", result }

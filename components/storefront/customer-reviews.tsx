@@ -310,9 +310,9 @@ export default function CustomerReviews() {
           </div>
         </div>
 
-        {/* Reviews Grid */}
+        {/* Reviews Grid — capped to 6 so the grid stays two rows on desktop. */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredReviews.map((review) => (
+          {filteredReviews.slice(0, 6).map((review) => (
             <div
               key={review.id}
               className="group flex flex-col p-6 rounded-xl border border-border bg-card hover:border-brand-accent-ink/30 hover:shadow-md transition-all duration-500 ease-out"

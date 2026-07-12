@@ -206,6 +206,23 @@ export type PaymentAttempt = {
   status: string
   external_reference?: string
   rejection_reason?: string
+  rejection_note?: string
+}
+
+export const PAYMENT_REJECTION_REASONS = [
+  "wrong_amount",
+  "transaction_not_found",
+  "sender_phone_mismatch",
+  "duplicate_payment",
+  "suspected_fraud",
+  "expired_window",
+  "other",
+] as const
+
+export type PaymentRejectionReason = (typeof PAYMENT_REJECTION_REASONS)[number]
+
+export function isPaymentRejectionReason(value: string): value is PaymentRejectionReason {
+  return (PAYMENT_REJECTION_REASONS as readonly string[]).includes(value)
 }
 
 export async function listPendingPaymentAttempts(token: string) {
@@ -216,8 +233,19 @@ export async function listPendingPaymentAttempts(token: string) {
 export const verifyPaymentAttempt = (token: string, id: string, idempotencyKey?: string) =>
   command<PaymentAttempt>(token, `/admin/payment-attempts/${id}/verify`, undefined, idempotencyKey)
 
-export const rejectPaymentAttempt = (token: string, id: string, reason: string, idempotencyKey?: string) =>
-  command<PaymentAttempt>(token, `/admin/payment-attempts/${id}/reject`, { reason }, idempotencyKey)
+export const rejectPaymentAttempt = (
+  token: string,
+  id: string,
+  reason: PaymentRejectionReason,
+  note: string,
+  idempotencyKey?: string,
+) =>
+  command<PaymentAttempt>(
+    token,
+    `/admin/payment-attempts/${id}/reject`,
+    { reason, note },
+    idempotencyKey,
+  )
 
 export type Coupon = {
   id: string

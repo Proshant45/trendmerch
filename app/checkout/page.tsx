@@ -148,6 +148,25 @@ function CheckoutForm() {
   const displayedDiscountAmount = quote ? poishaToTaka(quote.discount) : discountAmount;
   const displayedGrandTotal = quote ? poishaToTaka(quote.total) : grandTotal;
 
+  const couponLabel = useMemo(() => {
+    if (!appliedCoupon) return "";
+    const quoteMatches =
+      quote?.coupon_code && quote.coupon_code.toUpperCase() === appliedCoupon.code.toUpperCase();
+    if (quoteMatches && quote) {
+      if (quote.coupon_type === "percentage") {
+        const pct = quote.subtotal > 0 ? Math.round((quote.coupon_discount / quote.subtotal) * 100) : 0;
+        return `${pct}% Off Subtotal`;
+      }
+      if (quote.coupon_type === "fixed") {
+        return `${poishaToTaka(quote.coupon_discount)} BDT Off`;
+      }
+      if (quote.coupon_type === "free_shipping") {
+        return "Free Shipping";
+      }
+    }
+    return "Applying coupon…";
+  }, [appliedCoupon, quote]);
+
   const handleApplyCoupon = (e: React.MouseEvent) => {
     e.preventDefault();
     const code = couponInput.trim().toUpperCase();
@@ -678,9 +697,7 @@ function CheckoutForm() {
                   <div className="text-xs">
                      <span className="font-mono font-black text-foreground">{appliedCoupon.code}</span>
                      <span className="text-[10px] text-brand-accent-ink block">
-                       {appliedCoupon.type === "percent" && "20% Off Subtotal"}
-                       {appliedCoupon.type === "flat" && "100 BDT Off"}
-                       {appliedCoupon.type === "freeship" && "Free Shipping"}
+{couponLabel}
                      </span>
                   </div>
                   <button

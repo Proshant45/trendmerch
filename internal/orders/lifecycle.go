@@ -18,6 +18,8 @@ var (
 	ErrIdempotencyKeyRequired = errors.New("idempotency key is required")
 	ErrPaymentNotSettled      = errors.New("payment requirements are not satisfied")
 	ErrAlreadyDispatched      = errors.New("order has already been dispatched")
+	ErrDeliveryAttempt        = errors.New("invalid delivery attempt transition")
+	ErrDeliveryFailureReason  = errors.New("delivery failure reason is required")
 	ErrCatalogItemUnsellable  = errors.New("order item is no longer sellable")
 	ErrReservationCoverage    = errors.New("order reservations do not cover every stock item")
 )
@@ -29,6 +31,8 @@ type ReadyStockLifecycle interface {
 	Cancel(context.Context, string, string, string, LifecycleActor) (*OrderResponse, error)
 	Dispatch(context.Context, string, string, LifecycleActor) (*OrderResponse, error)
 	Deliver(context.Context, string, string, LifecycleActor) (*OrderResponse, error)
+	FailDelivery(context.Context, string, string, string, LifecycleActor) (*OrderResponse, error)
+	RetryDelivery(context.Context, string, string, LifecycleActor) (*OrderResponse, error)
 }
 
 func (s *readyStockLifecycle) Deliver(ctx context.Context, orderID, key string, actor LifecycleActor) (*OrderResponse, error) {
@@ -43,6 +47,9 @@ func (s *readyStockLifecycle) Deliver(ctx context.Context, orderID, key string, 
 			return ErrInvalidOrderTransition
 		}
 		order.DeliveryStatus = DeliveryStatusDelivered
+		if err := tx.Model(&deliveryAttempt{}).Where("order_id = ? AND status = ?", order.ID, "in_transit").Updates(map[string]any{"status": "succeeded", "succeeded_at": now, "updated_at": now}).Error; err != nil {
+			return err
+		}
 		if err := tx.Save(order).Error; err != nil {
 			return err
 		}
@@ -50,6 +57,85 @@ func (s *readyStockLifecycle) Deliver(ctx context.Context, orderID, key string, 
 			return err
 		}
 		return recordLifecycle(tx, order.ID, "dispatched", "delivered", "", key, requestHash, actor, "DeliveryDelivered")
+	})
+}
+
+func (s *readyStockLifecycle) FailDelivery(ctx context.Context, orderID, key, reason string, actor LifecycleActor) (*OrderResponse, error) {
+	if reason == "" {
+		return nil, ErrDeliveryFailureReason
+	}
+	requestHash := operationRequestHash("delivery_failed", struct {
+		Reason string `json:"reason"`
+	}{Reason: reason})
+	return s.run(ctx, orderID, key, DeliveryStatusDeliveryFailed, requestHash, actor, func(tx *gorm.DB, order *Order) error {
+		if order.OrderStatus != OrderStatusConfirmed || order.DeliveryStatus != DeliveryStatusShipped {
+			return ErrDeliveryAttempt
+		}
+		now := time.Now().UTC()
+		var delivery deliveryRecord
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("order_id = ?", order.ID).First(&delivery).Error; err != nil {
+			return err
+		}
+		if delivery.Status != "dispatched" {
+			return ErrDeliveryAttempt
+		}
+		result := tx.Model(&deliveryAttempt{}).Where("order_id = ? AND status = ?", order.ID, "in_transit").Updates(map[string]any{
+			"status": "failed", "failure_reason": reason, "failed_at": now, "updated_at": now,
+		})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrDeliveryAttempt
+		}
+		if err := tx.Model(&delivery).Updates(map[string]any{"status": "failed", "updated_at": now}).Error; err != nil {
+			return err
+		}
+		order.DeliveryStatus = DeliveryStatusDeliveryFailed
+		if err := tx.Save(order).Error; err != nil {
+			return err
+		}
+		return recordLifecycle(tx, order.ID, DeliveryStatusShipped, DeliveryStatusDeliveryFailed, reason, key, requestHash, actor, "DeliveryFailed")
+	})
+}
+
+func (s *readyStockLifecycle) RetryDelivery(ctx context.Context, orderID, key string, actor LifecycleActor) (*OrderResponse, error) {
+	requestHash := operationRequestHash("delivery_retry", struct{}{})
+	return s.run(ctx, orderID, key, DeliveryStatusShipped, requestHash, actor, func(tx *gorm.DB, order *Order) error {
+		if order.OrderStatus != OrderStatusConfirmed || order.DeliveryStatus != DeliveryStatusDeliveryFailed {
+			return ErrDeliveryAttempt
+		}
+		now := time.Now().UTC()
+		var delivery deliveryRecord
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("order_id = ?", order.ID).First(&delivery).Error; err != nil {
+			return err
+		}
+		if delivery.Status != "failed" {
+			return ErrDeliveryAttempt
+		}
+		var last deliveryAttempt
+		if err := tx.Where("delivery_id = ?", delivery.ID).Order("attempt_number DESC").First(&last).Error; err != nil {
+			return err
+		}
+		attempt := deliveryAttempt{
+			ID: newLifecycleID(), DeliveryID: delivery.ID, OrderID: order.ID,
+			AttemptNumber: last.AttemptNumber + 1, Status: "in_transit",
+			IdempotencyKey: key + ":attempt", ActorType: actor.Type, AttemptedAt: now,
+		}
+		if actor.ID != "" {
+			attempt.ActorID = &actor.ID
+		}
+		if err := tx.Create(&attempt).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&delivery).Updates(map[string]any{"status": "dispatched", "updated_at": now}).Error; err != nil {
+			return err
+		}
+		order.DeliveryStatus = DeliveryStatusShipped
+		if err := tx.Save(order).Error; err != nil {
+			return err
+		}
+		return recordLifecycle(tx, order.ID, DeliveryStatusDeliveryFailed, DeliveryStatusShipped, "delivery_retry", key, requestHash, actor, "DeliveryRetried")
 	})
 }
 
@@ -64,6 +150,25 @@ type deliveryRecord struct {
 }
 
 func (deliveryRecord) TableName() string { return "deliveries" }
+
+type deliveryAttempt struct {
+	ID             string `gorm:"type:uuid;primaryKey"`
+	DeliveryID     string `gorm:"type:uuid;not null"`
+	OrderID        string `gorm:"type:uuid;not null"`
+	AttemptNumber  int    `gorm:"not null"`
+	Status         string `gorm:"not null"`
+	FailureReason  *string
+	IdempotencyKey string    `gorm:"not null;uniqueIndex"`
+	ActorType      string    `gorm:"not null"`
+	ActorID        *string   `gorm:"type:uuid"`
+	AttemptedAt    time.Time `gorm:"not null"`
+	FailedAt       *time.Time
+	SucceededAt    *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+func (deliveryAttempt) TableName() string { return "delivery_attempts" }
 
 type lifecycleTransition struct {
 	ID, AggregateType, AggregateID, ToState, Reason, ActorType string
@@ -110,6 +215,9 @@ func (s *readyStockLifecycle) Confirm(ctx context.Context, orderID, key string, 
 			if err != nil {
 				return err
 			}
+		}
+		if err := consumeCoupon(tx, order); err != nil {
+			return err
 		}
 		from := order.OrderStatus
 		now := time.Now().UTC()
@@ -198,6 +306,21 @@ func (s *readyStockLifecycle) Dispatch(ctx context.Context, orderID, key string,
 		}
 		if result.RowsAffected != 1 {
 			return ErrInvalidOrderTransition
+		}
+		var delivery deliveryRecord
+		if err := tx.Where("order_id = ?", order.ID).First(&delivery).Error; err != nil {
+			return err
+		}
+		attempt := deliveryAttempt{
+			ID: newLifecycleID(), DeliveryID: delivery.ID, OrderID: order.ID,
+			AttemptNumber: 1, Status: "in_transit", IdempotencyKey: key + ":attempt",
+			ActorType: actor.Type, AttemptedAt: now,
+		}
+		if actor.ID != "" {
+			attempt.ActorID = &actor.ID
+		}
+		if err := tx.Create(&attempt).Error; err != nil {
+			return err
 		}
 		order.DeliveryStatus = DeliveryStatusShipped
 		if err := tx.Save(order).Error; err != nil {

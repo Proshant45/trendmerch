@@ -14,6 +14,9 @@ import (
 
 type Handler struct {
 	svc       Service
+	checkout  ReadyStockCheckout
+	attempts  ReadyStockPaymentAttempts
+	coupons   CouponAdminService
 	lifecycle ReadyStockLifecycle
 	financial ReadyStockFinancial
 	returns   ReadyStockReturns
@@ -34,6 +37,18 @@ func NewCompleteReadyStockHandler(svc Service, lifecycle ReadyStockLifecycle, fi
 	return &Handler{svc: svc, lifecycle: lifecycle, financial: financial, returns: returns}
 }
 
+func (h *Handler) SetReadyStockCheckout(checkout ReadyStockCheckout) {
+	h.checkout = checkout
+}
+
+func (h *Handler) SetReadyStockPaymentAttempts(attempts ReadyStockPaymentAttempts) {
+	h.attempts = attempts
+}
+
+func (h *Handler) SetCouponAdminService(coupons CouponAdminService) {
+	h.coupons = coupons
+}
+
 type cancelOrderRequest struct {
 	Reason string `json:"reason" binding:"required"`
 }
@@ -41,6 +56,8 @@ type cancelOrderRequest struct {
 func (h *Handler) ConfirmReadyStock(c *gin.Context)  { h.lifecycleCommand(c, "confirm") }
 func (h *Handler) DispatchReadyStock(c *gin.Context) { h.lifecycleCommand(c, "dispatch") }
 func (h *Handler) DeliverReadyStock(c *gin.Context)  { h.lifecycleCommand(c, "deliver") }
+func (h *Handler) FailDelivery(c *gin.Context)       { h.lifecycleCommand(c, "delivery_failed") }
+func (h *Handler) RetryDelivery(c *gin.Context)      { h.lifecycleCommand(c, "delivery_retry") }
 func (h *Handler) CancelReadyStock(c *gin.Context)   { h.lifecycleCommand(c, "cancel") }
 
 func (h *Handler) lifecycleCommand(c *gin.Context, command string) {
@@ -64,6 +81,17 @@ func (h *Handler) lifecycleCommand(c *gin.Context, command string) {
 		response, err = h.lifecycle.Dispatch(c.Request.Context(), c.Param("id"), key, actor)
 	case "deliver":
 		response, err = h.lifecycle.Deliver(c.Request.Context(), c.Param("id"), key, actor)
+	case "delivery_failed":
+		var req struct {
+			Reason string `json:"reason" binding:"required"`
+		}
+		if bindErr := c.ShouldBindJSON(&req); bindErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "delivery failure reason is required"})
+			return
+		}
+		response, err = h.lifecycle.FailDelivery(c.Request.Context(), c.Param("id"), key, req.Reason, actor)
+	case "delivery_retry":
+		response, err = h.lifecycle.RetryDelivery(c.Request.Context(), c.Param("id"), key, actor)
 	case "cancel":
 		var req cancelOrderRequest
 		if bindErr := c.ShouldBindJSON(&req); bindErr != nil {
@@ -200,13 +228,238 @@ func (h *Handler) CreateReadyStockCheckout(c *gin.Context) {
 		return
 	}
 
-	resp, err := h.svc.CreateReadyStockCheckout(c.Request.Context(), customerID, req)
+	var resp *ReadyStockCheckoutConfirmationResponse
+	var err error
+	if h.checkout != nil {
+		resp, err = h.checkout.Create(c.Request.Context(), customerID, c.GetHeader("Idempotency-Key"), req)
+	} else {
+		resp, err = h.svc.CreateReadyStockCheckout(c.Request.Context(), customerID, req)
+	}
 	if err != nil {
 		h.writeError(c, err)
 		return
 	}
 
 	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) QuoteReadyStock(c *gin.Context) {
+	if h.checkout == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "ready-stock checkout unavailable"})
+		return
+	}
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var req ReadyStockQuoteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.checkout.Quote(c.Request.Context(), customerID, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) SubmitPaymentAttempt(c *gin.Context) {
+	if h.attempts == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment attempts unavailable"})
+		return
+	}
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var req ManualPaymentAttemptRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	result, err := h.attempts.Submit(c.Request.Context(), customerID, c.Param("id"), c.GetHeader("Idempotency-Key"), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, result)
+}
+
+func (h *Handler) GetMyOrder(c *gin.Context) {
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	order, err := h.svc.GetOrder(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	if order.CustomerID == nil || *order.CustomerID != customerID {
+		h.writeError(c, ErrOrderNotFound)
+		return
+	}
+	full := &Order{
+		ID: order.ID, OrderNumber: order.OrderNumber, OrderType: order.OrderType,
+		Subtotal: order.Subtotal, DeliveryCharge: order.DeliveryCharge, Discount: order.Discount,
+		CouponCode: order.CouponCode, CouponType: order.CouponType, CouponDiscount: order.CouponDiscount,
+		Total: order.Total, AmountDue: order.AmountDue, PaymentPlan: order.PaymentPlan,
+		PaymentStatus: order.PaymentStatus, OrderStatus: order.OrderStatus, DeliveryStatus: order.DeliveryStatus,
+		DeliveryAddress: order.DeliveryAddress, District: order.District, Area: order.Area,
+		DeliveryZone: order.DeliveryZone, CreatedAt: order.CreatedAt, UpdatedAt: order.UpdatedAt,
+	}
+	for _, item := range order.Items {
+		full.Items = append(full.Items, OrderItem{ID: item.ID, ProductNameSnapshot: item.ProductNameSnapshot, VariantLabelSnapshot: item.VariantLabelSnapshot, TshirtTypeSnapshot: item.TshirtTypeSnapshot, SizeSnapshot: item.SizeSnapshot, ColorSnapshot: item.ColorSnapshot, UnitPrice: item.UnitPrice, Quantity: item.Quantity, LineTotal: item.LineTotal})
+	}
+	c.JSON(http.StatusOK, ToCustomerOrderDetailResponse(full))
+}
+
+func (h *Handler) CancelMyOrder(c *gin.Context) {
+	if h.lifecycle == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "ready-stock lifecycle unavailable"})
+		return
+	}
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	order, err := h.svc.GetOrder(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	if order.CustomerID == nil || *order.CustomerID != customerID {
+		h.writeError(c, ErrOrderNotFound)
+		return
+	}
+	if order.OrderStatus != OrderStatusPendingConfirmation || (order.PaymentStatus != PaymentStatusUnpaid && order.PaymentStatus != PaymentStatusPendingVerification && order.PaymentStatus != PaymentStatusRejected) {
+		h.writeError(c, ErrInvalidOrderTransition)
+		return
+	}
+	var req cancelOrderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	response, err := h.lifecycle.Cancel(c.Request.Context(), order.ID, req.Reason, c.GetHeader("Idempotency-Key"), LifecycleActor{Type: "customer", ID: customerID})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	if response.CustomerID == nil || *response.CustomerID != customerID {
+		h.writeError(c, ErrOrderNotFound)
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+func (h *Handler) VerifyPaymentAttempt(c *gin.Context) {
+	if h.attempts == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment attempts unavailable"})
+		return
+	}
+	actorID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	result, err := h.attempts.Verify(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), LifecycleActor{Type: "admin", ID: actorID})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) ListPendingPaymentAttempts(c *gin.Context) {
+	if h.attempts == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment attempts unavailable"})
+		return
+	}
+	result, err := h.attempts.ListPending(c.Request.Context(), 50)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": result})
+}
+
+func (h *Handler) RejectPaymentAttempt(c *gin.Context) {
+	if h.attempts == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment attempts unavailable"})
+		return
+	}
+	actorID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var req PaymentAttemptActionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	result, err := h.attempts.Reject(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), req.Reason, LifecycleActor{Type: "admin", ID: actorID})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) ListCoupons(c *gin.Context) {
+	if h.coupons == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "coupon management unavailable"})
+		return
+	}
+	result, err := h.coupons.List(c.Request.Context(), c.Query("include_inactive") == "true")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": result})
+}
+
+func (h *Handler) CreateCoupon(c *gin.Context) {
+	if h.coupons == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "coupon management unavailable"})
+		return
+	}
+	var req CouponCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	result, err := h.coupons.Create(c.Request.Context(), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, result)
+}
+
+func (h *Handler) UpdateCoupon(c *gin.Context) {
+	if h.coupons == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "coupon management unavailable"})
+		return
+	}
+	var req CouponCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	result, err := h.coupons.Update(c.Request.Context(), c.Param("id"), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 func (h *Handler) ListMyOrders(c *gin.Context) {
@@ -359,6 +612,17 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, inventory.ErrInsufficientOnHand),
 		errors.Is(err, inventory.ErrIdempotencyConflict),
 		errors.Is(err, ErrInvalidPaymentAmount),
+		errors.Is(err, ErrCouponNotFound),
+		errors.Is(err, ErrCouponInactive),
+		errors.Is(err, ErrCouponNotEligible),
+		errors.Is(err, ErrCouponUsageExceeded),
+		errors.Is(err, ErrInvalidPaymentMethod),
+		errors.Is(err, ErrPaymentAmountMismatch),
+		errors.Is(err, ErrPaymentAttemptNotFound),
+		errors.Is(err, ErrPaymentAttemptTransition),
+		errors.Is(err, ErrPaymentRejectionReasonRequired),
+		errors.Is(err, ErrDeliveryAttempt),
+		errors.Is(err, ErrDeliveryFailureReason),
 		errors.Is(err, ErrRefundExceedsPayment),
 		errors.Is(err, ErrInvalidParentPayment),
 		errors.Is(err, ErrPaymentExceedsAmountDue),

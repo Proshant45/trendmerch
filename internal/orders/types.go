@@ -74,7 +74,26 @@ const (
 	OutsideDhakaDeliveryCharge = 13000
 )
 
-const PaymentMethodCOD = "cod"
+const (
+	PaymentMethodCOD         = "cod"
+	PaymentMethodManualBKash = "bkash_manual"
+	PaymentMethodManualNagad = "nagad_manual"
+)
+
+const (
+	CouponTypePercentage   = "percentage"
+	CouponTypeFixed        = "fixed"
+	CouponTypeFreeShipping = "free_shipping"
+)
+
+const (
+	PaymentAttemptSubmitted      = "submitted"
+	PaymentAttemptVerified       = "verified"
+	PaymentAttemptRejected       = "rejected"
+	PaymentAttemptAmountMismatch = "amount_mismatch"
+	PaymentAttemptExpired        = "expired"
+	PaymentAttemptCancelled      = "cancelled"
+)
 
 // --- Allowed Status Transition Maps ---
 
@@ -238,6 +257,11 @@ type Order struct {
 	Subtotal                int         `gorm:"not null" json:"subtotal"`
 	DeliveryCharge          int         `gorm:"not null;default:0" json:"delivery_charge"`
 	Discount                int         `gorm:"not null;default:0" json:"discount"`
+	CouponID                *string     `gorm:"type:uuid" json:"coupon_id,omitempty"`
+	CouponCode              string      `gorm:"type:text" json:"coupon_code,omitempty"`
+	CouponType              string      `gorm:"type:text" json:"coupon_type,omitempty"`
+	CouponDiscount          int         `gorm:"not null;default:0" json:"coupon_discount"`
+	CouponShippingDiscount  int         `gorm:"not null;default:0" json:"coupon_shipping_discount"`
 	RoundingAdjustment      int         `gorm:"not null;default:0" json:"rounding_adjustment"`
 	Total                   int         `gorm:"not null" json:"total"`
 	AdvanceRequired         int         `gorm:"not null;default:0" json:"advance_required"`
@@ -311,6 +335,59 @@ func (oi *OrderItem) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
+type Coupon struct {
+	ID               string     `gorm:"type:uuid;primaryKey" json:"id"`
+	Code             string     `gorm:"type:text;uniqueIndex;not null" json:"code"`
+	DiscountType     string     `gorm:"type:text;not null" json:"discount_type"`
+	Value            int        `json:"value"`
+	MaxDiscount      *int       `json:"max_discount,omitempty"`
+	MinimumSubtotal  int        `json:"minimum_subtotal"`
+	StartsAt         *time.Time `json:"starts_at,omitempty"`
+	EndsAt           *time.Time `json:"ends_at,omitempty"`
+	UsageLimit       *int       `json:"usage_limit,omitempty"`
+	PerCustomerLimit *int       `json:"per_customer_limit,omitempty"`
+	Active           bool       `json:"active"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+func (Coupon) TableName() string { return "coupons" }
+
+type CouponRedemption struct {
+	ID               string    `gorm:"type:uuid;primaryKey" json:"id"`
+	CouponID         string    `gorm:"type:uuid;not null" json:"coupon_id"`
+	OrderID          string    `gorm:"type:uuid;not null;uniqueIndex" json:"order_id"`
+	CustomerID       string    `gorm:"type:uuid;not null" json:"customer_id"`
+	Code             string    `json:"code"`
+	Discount         int       `json:"discount"`
+	ShippingDiscount int       `json:"shipping_discount"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+func (CouponRedemption) TableName() string { return "coupon_redemptions" }
+
+type PaymentAttempt struct {
+	ID                string    `gorm:"type:uuid;primaryKey" json:"id"`
+	OrderID           string    `gorm:"type:uuid;not null" json:"order_id"`
+	CustomerID        string    `gorm:"type:uuid;not null" json:"customer_id"`
+	Method            string    `json:"method"`
+	Amount            int       `json:"amount"`
+	Currency          string    `json:"currency"`
+	SenderPhone       string    `json:"sender_phone,omitempty"`
+	ExternalReference string    `json:"external_reference,omitempty"`
+	Status            string    `json:"status"`
+	RejectionReason   string    `json:"rejection_reason,omitempty"`
+	VerifiedPaymentID *string   `gorm:"type:uuid" json:"verified_payment_id,omitempty"`
+	IdempotencyKey    string    `json:"-"`
+	RequestHash       string    `json:"-"`
+	ActorType         string    `json:"actor_type"`
+	ActorID           *string   `gorm:"type:uuid" json:"actor_id,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+func (PaymentAttempt) TableName() string { return "payment_attempts" }
+
 // --- Request DTOs ---
 
 type CreateOrderItemRequest struct {
@@ -373,17 +450,35 @@ type ReadyStockCheckoutItemRequest struct {
 // CreateReadyStockCheckoutRequest is used for authenticated customer checkout.
 // Customer identity comes from the JWT; delivery details are provided per-order.
 type CreateReadyStockCheckoutRequest struct {
-	DeliveryAddress string                          `json:"delivery_address" binding:"required"`
-	District        string                          `json:"district" binding:"required"`
-	Area            string                          `json:"area"`
-	DeliveryZone    string                          `json:"delivery_zone" binding:"required"`
-	SourcePlatform  string                          `json:"source_platform"`
-	SourceRef       string                          `json:"source_ref"`
-	UtmSource       string                          `json:"utm_source"`
-	UtmMedium       string                          `json:"utm_medium"`
-	UtmCampaign     string                          `json:"utm_campaign"`
-	NotesCustomer   string                          `json:"notes_customer"`
-	Items           []ReadyStockCheckoutItemRequest `json:"items" binding:"required,min=1"`
+	CustomerName     string                          `json:"customer_name"`
+	CustomerPhoneRaw string                          `json:"customer_phone_raw"`
+	CustomerEmail    string                          `json:"customer_email"`
+	DeliveryAddress  string                          `json:"delivery_address" binding:"required"`
+	District         string                          `json:"district" binding:"required"`
+	Area             string                          `json:"area"`
+	DeliveryZone     string                          `json:"delivery_zone" binding:"required"`
+	SourcePlatform   string                          `json:"source_platform"`
+	SourceRef        string                          `json:"source_ref"`
+	UtmSource        string                          `json:"utm_source"`
+	UtmMedium        string                          `json:"utm_medium"`
+	UtmCampaign      string                          `json:"utm_campaign"`
+	NotesCustomer    string                          `json:"notes_customer"`
+	CouponCode       string                          `json:"coupon_code"`
+	Payment          *ManualPaymentAttemptRequest    `json:"payment,omitempty"`
+	Items            []ReadyStockCheckoutItemRequest `json:"items" binding:"required,min=1"`
+}
+
+type ManualPaymentAttemptRequest struct {
+	Method            string `json:"method"`
+	Amount            int    `json:"amount"`
+	SenderPhone       string `json:"sender_phone"`
+	ExternalReference string `json:"external_reference"`
+}
+
+type ReadyStockQuoteRequest struct {
+	DeliveryZone string                          `json:"delivery_zone" binding:"required"`
+	CouponCode   string                          `json:"coupon_code"`
+	Items        []ReadyStockCheckoutItemRequest `json:"items" binding:"required,min=1"`
 }
 
 type OrderFilter struct {
@@ -435,6 +530,11 @@ type OrderResponse struct {
 	Subtotal                int                 `json:"subtotal"`
 	DeliveryCharge          int                 `json:"delivery_charge"`
 	Discount                int                 `json:"discount"`
+	CouponID                *string             `json:"coupon_id,omitempty"`
+	CouponCode              string              `json:"coupon_code,omitempty"`
+	CouponType              string              `json:"coupon_type,omitempty"`
+	CouponDiscount          int                 `json:"coupon_discount"`
+	CouponShippingDiscount  int                 `json:"coupon_shipping_discount"`
 	RoundingAdjustment      int                 `json:"rounding_adjustment"`
 	Total                   int                 `json:"total"`
 	AdvanceRequired         int                 `json:"advance_required"`
@@ -483,6 +583,31 @@ type CustomerOrderListResponse struct {
 	Data  []CustomerOrderSummaryResponse `json:"data"`
 }
 
+type CustomerOrderDetailResponse struct {
+	ID              string                      `json:"id"`
+	OrderNumber     string                      `json:"order_number"`
+	OrderType       string                      `json:"order_type"`
+	Subtotal        int                         `json:"subtotal"`
+	DeliveryCharge  int                         `json:"delivery_charge"`
+	Discount        int                         `json:"discount"`
+	CouponCode      string                      `json:"coupon_code,omitempty"`
+	CouponType      string                      `json:"coupon_type,omitempty"`
+	CouponDiscount  int                         `json:"coupon_discount"`
+	Total           int                         `json:"total"`
+	AmountDue       int                         `json:"amount_due"`
+	PaymentPlan     string                      `json:"payment_plan"`
+	PaymentStatus   string                      `json:"payment_status"`
+	OrderStatus     string                      `json:"order_status"`
+	DeliveryStatus  string                      `json:"delivery_status"`
+	DeliveryAddress string                      `json:"delivery_address"`
+	District        string                      `json:"district,omitempty"`
+	Area            string                      `json:"area,omitempty"`
+	DeliveryZone    string                      `json:"delivery_zone"`
+	CreatedAt       time.Time                   `json:"created_at"`
+	UpdatedAt       time.Time                   `json:"updated_at"`
+	Items           []CustomerOrderItemResponse `json:"items"`
+}
+
 type CustomerOrderItemResponse struct {
 	ProductName  string `json:"product_name"`
 	VariantLabel string `json:"variant_label,omitempty"`
@@ -495,20 +620,38 @@ type CustomerOrderItemResponse struct {
 }
 
 type ReadyStockCheckoutConfirmationResponse struct {
-	OrderNumber     string                      `json:"order_number"`
-	OrderStatus     string                      `json:"order_status"`
-	PaymentStatus   string                      `json:"payment_status"`
-	DeliveryStatus  string                      `json:"delivery_status"`
-	Total           int                         `json:"total"`
-	AmountDue       int                         `json:"amount_due"`
-	CustomerPhone   string                      `json:"customer_phone"`
-	DeliveryAddress string                      `json:"delivery_address"`
-	District        string                      `json:"district"`
-	Area            string                      `json:"area,omitempty"`
-	DeliveryZone    string                      `json:"delivery_zone"`
-	DeliveryCharge  int                         `json:"delivery_charge"`
-	Items           []CustomerOrderItemResponse `json:"items"`
-	Message         string                      `json:"message"`
+	OrderID                string                      `json:"order_id"`
+	OrderNumber            string                      `json:"order_number"`
+	OrderStatus            string                      `json:"order_status"`
+	PaymentStatus          string                      `json:"payment_status"`
+	DeliveryStatus         string                      `json:"delivery_status"`
+	Subtotal               int                         `json:"subtotal"`
+	Total                  int                         `json:"total"`
+	AmountDue              int                         `json:"amount_due"`
+	CustomerPhone          string                      `json:"customer_phone"`
+	DeliveryAddress        string                      `json:"delivery_address"`
+	District               string                      `json:"district"`
+	Area                   string                      `json:"area,omitempty"`
+	DeliveryZone           string                      `json:"delivery_zone"`
+	DeliveryCharge         int                         `json:"delivery_charge"`
+	Discount               int                         `json:"discount"`
+	CouponCode             string                      `json:"coupon_code,omitempty"`
+	CouponType             string                      `json:"coupon_type,omitempty"`
+	CouponDiscount         int                         `json:"coupon_discount"`
+	CouponShippingDiscount int                         `json:"coupon_shipping_discount"`
+	Items                  []CustomerOrderItemResponse `json:"items"`
+	Message                string                      `json:"message"`
+}
+
+type PaymentAttemptResponse struct {
+	ID                string `json:"id"`
+	Method            string `json:"method"`
+	Amount            int    `json:"amount"`
+	OrderID           string `json:"order_id"`
+	SenderPhone       string `json:"sender_phone,omitempty"`
+	Status            string `json:"status"`
+	ExternalReference string `json:"external_reference,omitempty"`
+	RejectionReason   string `json:"rejection_reason,omitempty"`
 }
 
 // --- Conversion Helpers ---
@@ -560,6 +703,19 @@ func ToCustomerOrderSummaryResponse(o *Order) CustomerOrderSummaryResponse {
 	}
 }
 
+func ToCustomerOrderDetailResponse(o *Order) CustomerOrderDetailResponse {
+	return CustomerOrderDetailResponse{
+		ID: o.ID, OrderNumber: o.OrderNumber, OrderType: o.OrderType,
+		Subtotal: o.Subtotal, DeliveryCharge: o.DeliveryCharge, Discount: o.Discount,
+		CouponCode: o.CouponCode, CouponType: o.CouponType, CouponDiscount: o.CouponDiscount,
+		Total: o.Total, AmountDue: o.AmountDue, PaymentPlan: o.PaymentPlan,
+		PaymentStatus: o.PaymentStatus, OrderStatus: o.OrderStatus, DeliveryStatus: o.DeliveryStatus,
+		DeliveryAddress: o.DeliveryAddress, District: o.District, Area: o.Area,
+		DeliveryZone: o.DeliveryZone, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
+		Items: customerOrderItems(o),
+	}
+}
+
 func customerOrderItems(o *Order) []CustomerOrderItemResponse {
 	items := make([]CustomerOrderItemResponse, 0, len(o.Items))
 	for _, item := range o.Items {
@@ -570,20 +726,27 @@ func customerOrderItems(o *Order) []CustomerOrderItemResponse {
 
 func ToReadyStockCheckoutConfirmationResponse(o *Order) ReadyStockCheckoutConfirmationResponse {
 	return ReadyStockCheckoutConfirmationResponse{
-		OrderNumber:     o.OrderNumber,
-		OrderStatus:     o.OrderStatus,
-		PaymentStatus:   o.PaymentStatus,
-		DeliveryStatus:  o.DeliveryStatus,
-		Total:           o.Total,
-		AmountDue:       o.AmountDue,
-		CustomerPhone:   o.CustomerPhoneNormalized,
-		DeliveryAddress: o.DeliveryAddress,
-		District:        o.District,
-		Area:            o.Area,
-		DeliveryZone:    o.DeliveryZone,
-		DeliveryCharge:  o.DeliveryCharge,
-		Items:           customerOrderItems(o),
-		Message:         "Order submitted and pending confirmation.",
+		OrderID:                o.ID,
+		OrderNumber:            o.OrderNumber,
+		OrderStatus:            o.OrderStatus,
+		PaymentStatus:          o.PaymentStatus,
+		DeliveryStatus:         o.DeliveryStatus,
+		Subtotal:               o.Subtotal,
+		Total:                  o.Total,
+		AmountDue:              o.AmountDue,
+		CustomerPhone:          o.CustomerPhoneNormalized,
+		DeliveryAddress:        o.DeliveryAddress,
+		District:               o.District,
+		Area:                   o.Area,
+		DeliveryZone:           o.DeliveryZone,
+		DeliveryCharge:         o.DeliveryCharge,
+		Discount:               o.Discount,
+		CouponCode:             o.CouponCode,
+		CouponType:             o.CouponType,
+		CouponDiscount:         o.CouponDiscount,
+		CouponShippingDiscount: o.CouponShippingDiscount,
+		Items:                  customerOrderItems(o),
+		Message:                "Order submitted and pending confirmation.",
 	}
 }
 
@@ -609,6 +772,11 @@ func ToOrderResponse(o *Order) OrderResponse {
 		Subtotal:                o.Subtotal,
 		DeliveryCharge:          o.DeliveryCharge,
 		Discount:                o.Discount,
+		CouponID:                o.CouponID,
+		CouponCode:              o.CouponCode,
+		CouponType:              o.CouponType,
+		CouponDiscount:          o.CouponDiscount,
+		CouponShippingDiscount:  o.CouponShippingDiscount,
 		RoundingAdjustment:      o.RoundingAdjustment,
 		Total:                   o.Total,
 		AdvanceRequired:         o.AdvanceRequired,

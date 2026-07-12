@@ -84,7 +84,7 @@ func (r *SQLRepository) Create(ctx context.Context, user *User) error {
 		}
 		permissions := []string{PermissionCatalogManage, PermissionOrdersManage}
 		if user.Role == UserRoleAdmin {
-			permissions = []string{PermissionCatalogManage, PermissionInventoryAdjust, PermissionOrdersManage, PermissionPaymentsManage}
+			permissions = []string{PermissionCatalogManage, PermissionInventoryAdjust, PermissionOrdersManage, PermissionPaymentsManage, PermissionPromotionsManage}
 		}
 		for _, permission := range permissions {
 			if err := tx.Exec("INSERT INTO admin_permissions(user_id,permission) VALUES (?,?) ON CONFLICT DO NOTHING", user.ID, permission).Error; err != nil {

@@ -19,7 +19,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:     s.corsOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
-		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type", "X-Request-ID"},
+		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"},
 		ExposeHeaders:    []string{"X-Request-ID"},
 		AllowCredentials: true,
 	}))
@@ -56,9 +56,13 @@ func (s *Server) RegisterRoutes() http.Handler {
 	customerRoutes.GET("/me", s.customerHandler.GetMe)
 	customerRoutes.PUT("/me", s.customerHandler.UpdateMe)
 	customerRoutes.GET("/me/orders", s.ordersHandler.ListMyOrders)
+	customerRoutes.GET("/me/orders/:id", s.ordersHandler.GetMyOrder)
+	customerRoutes.POST("/me/orders/:id/cancel", s.ordersHandler.CancelMyOrder)
 
 	// Customer Checkout (authenticated)
+	v1.POST("/checkout/ready-stock/quote", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.QuoteReadyStock)
 	v1.POST("/checkout/ready-stock", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.CreateReadyStockCheckout)
+	v1.POST("/customer/me/orders/:id/payment-attempts", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.SubmitPaymentAttempt)
 
 	// --- Admin Routes (admin JWT required) ---
 	adminRoutes := v1.Group("/admin", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeAdmin))
@@ -127,12 +131,21 @@ func (s *Server) RegisterRoutes() http.Handler {
 	orderAdmin.POST("/orders/:id/cancel", s.ordersHandler.CancelReadyStock)
 	orderAdmin.POST("/orders/:id/dispatch", s.ordersHandler.DispatchReadyStock)
 	orderAdmin.POST("/orders/:id/deliver", s.ordersHandler.DeliverReadyStock)
+	orderAdmin.POST("/orders/:id/delivery-failed", s.ordersHandler.FailDelivery)
+	orderAdmin.POST("/orders/:id/retry-delivery", s.ordersHandler.RetryDelivery)
 	orderAdmin.POST("/orders/:id/returns", s.ordersHandler.RequestReturn)
 	orderAdmin.POST("/returns/:id/inspect", s.ordersHandler.InspectReturn)
 	orderAdmin.POST("/returns/:id/exchange", s.ordersHandler.LinkExchange)
 	paymentAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionPaymentsManage))
 	paymentAdmin.POST("/orders/:id/payments", s.ordersHandler.RecordPayment)
 	paymentAdmin.POST("/orders/:id/refunds", s.ordersHandler.RecordRefund)
+	paymentAdmin.POST("/payment-attempts/:id/verify", s.ordersHandler.VerifyPaymentAttempt)
+	paymentAdmin.POST("/payment-attempts/:id/reject", s.ordersHandler.RejectPaymentAttempt)
+	paymentAdmin.GET("/payment-attempts", s.ordersHandler.ListPendingPaymentAttempts)
+	promotionAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionPromotionsManage))
+	promotionAdmin.GET("/coupons", s.ordersHandler.ListCoupons)
+	promotionAdmin.POST("/coupons", s.ordersHandler.CreateCoupon)
+	promotionAdmin.PUT("/coupons/:id", s.ordersHandler.UpdateCoupon)
 	inventoryAdmin := adminRoutes.Group("/inventory", s.requirePermission(admin.PermissionInventoryAdjust))
 	inventoryAdmin.POST("/adjustments", s.adjustInventory)
 	inventoryAdmin.GET("/reconciliation", s.inventoryReconciliation)

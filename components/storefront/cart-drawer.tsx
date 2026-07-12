@@ -69,7 +69,7 @@ export default function CartDrawer() {
           {/* Header */}
           <div className="px-6 py-5 border-b border-border flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
-              <ShoppingBag className="h-5 w-5 text-brand-green-text" />
+              <ShoppingBag className="h-5 w-5 text-brand-accent-ink" />
               <h2 id="cart-drawer-title" className="font-mono text-base font-black uppercase tracking-wider">
                 Your Bag
               </h2>
@@ -95,7 +95,7 @@ export default function CartDrawer() {
                   </p>
                   <button
                     onClick={() => setIsCartOpen(false)}
-                    className="mt-4 text-xs font-black text-brand-green-text uppercase tracking-widest hover:underline cursor-pointer"
+                    className="mt-4 text-xs font-black text-brand-accent-ink uppercase tracking-widest hover:underline cursor-pointer"
                   >
                     Start Shopping
                   </button>
@@ -110,7 +110,7 @@ export default function CartDrawer() {
                     {readyStock.slice(0, 2).map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 hover:border-brand-green-text/25 transition-all"
+                        className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 hover:border-brand-accent-ink/25 transition-all"
                       >
                         <div className="flex items-center space-x-3">
                           <div className="relative h-12 w-9 bg-secondary rounded overflow-hidden flex-shrink-0">
@@ -120,7 +120,7 @@ export default function CartDrawer() {
                             <span className="block text-[11px] font-bold text-foreground uppercase tracking-wide truncate max-w-[140px]">
                               {item.name}
                             </span>
-                            <span className="text-[10px] font-mono text-brand-green-text block mt-0.5">
+                            <span className="text-[10px] font-mono text-brand-accent-ink block mt-0.5">
                               {item.price.toLocaleString()} BDT
                             </span>
                           </div>
@@ -173,7 +173,7 @@ export default function CartDrawer() {
                           {item.color ? ` / ${item.color}` : ""}
                           {(item.size || item.color) ? " | " : ""}
                           {item.type === "preorder" ? (
-                            <span className="text-brand-green-text font-black uppercase">
+                            <span className="text-brand-accent-ink font-black uppercase">
                               Preorder
                             </span>
                           ) : (
@@ -249,7 +249,7 @@ export default function CartDrawer() {
                 <span className="font-mono text-xs font-bold text-muted-foreground uppercase tracking-widest">
                   Total
                 </span>
-                <span className="font-mono text-lg font-black text-brand-green-text">
+                <span className="font-mono text-lg font-black text-brand-accent-ink">
                   {cartTotal.toLocaleString()} BDT
                 </span>
               </div>
@@ -257,7 +257,7 @@ export default function CartDrawer() {
               {/* Checkout Button */}
               <button
                 onClick={handleCheckout}
-                className="w-full py-3.5 bg-[#8aff00] text-black font-black text-xs uppercase tracking-widest rounded-lg hover:bg-[#a3ff33] active:scale-[0.98] transition-all flex items-center justify-center space-x-2"
+                className="w-full py-3.5 bg-brand-accent text-white font-black text-xs uppercase tracking-widest rounded-lg hover:bg-brand-accent-hover active:scale-[0.98] transition-all flex items-center justify-center space-x-2"
               >
                 <span>Proceed to Checkout</span>
               </button>

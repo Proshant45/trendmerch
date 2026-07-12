@@ -13,7 +13,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group"
       icons={{
         success: (
-          <CircleCheckIcon className="size-4 text-[#8aff00]" />
+          <CircleCheckIcon className="size-4 text-success" />
         ),
         info: (
           <InfoIcon className="size-4 text-zinc-400" />
@@ -25,7 +25,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           <OctagonXIcon className="size-4 text-red-500" />
         ),
         loading: (
-          <Loader2Icon className="size-4 animate-spin text-[#8aff00]" />
+          <Loader2Icon className="size-4 animate-spin text-brand-accent" />
         ),
       }}
       toastOptions={{
@@ -38,7 +38,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
             "group-[.toast]:bg-zinc-100 group-[.toast]:text-zinc-900",
           cancelButton:
             "group-[.toast]:bg-zinc-800 group-[.toast]:text-zinc-400",
-          success: "group-[.toaster]:border-[#8aff00]/30 group-[.toaster]:bg-[#0d1404]/95 group-[.toaster]:shadow-[0_0_25px_rgba(138,255,0,0.06)]",
+          success: "group-[.toaster]:border-success/30 group-[.toaster]:bg-[#071108]/95 group-[.toaster]:shadow-[0_0_25px_rgba(19,125,65,0.10)]",
           error: "group-[.toaster]:border-red-500/20 group-[.toaster]:bg-[#140404]/95 group-[.toaster]:shadow-[0_0_25px_rgba(239,68,68,0.06)]",
         },
       }}

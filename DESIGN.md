@@ -2,8 +2,9 @@
 name: TrendMerch
 description: A premium, trustworthy storefront for ready-stock and drop-based T-shirt sales.
 colors:
-  brand-neon: "#8AFF00"
-  brand-green-text: "#3B9700"
+  brand-accent: "#1570D1"
+  brand-accent-ink: "#1762B6"
+  success: "#137D41"
   background: "#FFFFFF"
   foreground: "#202020"
   primary: "#303030"
@@ -84,13 +85,13 @@ The visual language is premium through precision, not ornament. Quiet white surf
 
 ## 2. Colors
 
-Near-neutral white and charcoal form the working field; vivid green appears sparingly to anchor attention, never to decorate the surface.
+Near-neutral white and charcoal form the working field; a single cobalt accent anchors attention and the next step, never decorating the surface. A reserved green survives only to signal confirmation.
 
 ### Primary
 
 - **Working Ink** (`#303030`; canonical `oklch(0.205 0 0)`): Primary actions, high-emphasis labels, and active interface states.
-- **Signal Green** (`#8AFF00`): The brand’s brightest signal. Reserve for small, meaningful indicators and rare emphasis.
-- **Readable Green** (`#3B9700`; canonical `oklch(0.58 0.21 138)`): Focus treatment and green text on light surfaces, where the neon token would not meet text contrast requirements.
+- **Cobalt Signal** (`#1570D1`; canonical `oklch(0.55 0.17 255)`): The brand accent. Solid fills (CTAs, selected chips, badges) take **white** text (≈4.9:1). Reserve for selection, the primary next step, and small meaningful indicators.
+- **Cobalt Ink** (`#1762B6`; canonical `oklch(0.5 0.15 255)`): Accent text, links, icons, and focus/ring treatment on light surfaces where the signal fill would not meet text contrast (≈6:1 on white).
 
 ### Neutral
 
@@ -101,9 +102,10 @@ Near-neutral white and charcoal form the working field; vivid green appears spar
 
 ### Semantic
 
+- **Verified Green** (`#137D41`; canonical `oklch(0.52 0.13 152)`): Confirmation and payment-verification states only — order success, "verified", the discount/savings line, success toasts. Not a general accent.
 - **Correction Red** (`#D90036`; canonical `oklch(0.577 0.245 27.325)`): Errors and destructive actions only.
 
-**The Earned Accent Rule.** Use Signal Green only when it communicates selection, confirmation, or a specific trust signal. It must not become a background theme, a decorative glow, or a substitute for hierarchy.
+**The Earned Accent Rule.** Cobalt Signal carries selection, focus, and the primary next step; it must not become a background theme, a decorative glow, or a substitute for hierarchy. Verified Green is reserved strictly for confirmation — in commerce, green still means "done / paid", so keep it out of purely decorative or navigational roles.
 
 ## 3. Typography
 

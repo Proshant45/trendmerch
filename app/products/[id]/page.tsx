@@ -196,7 +196,7 @@ function ProductDetails({ id }: { id: string }) {
         <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-black uppercase text-foreground mb-4">
           Product Not Found
         </h2>
-        <Link href="/shop" className="text-xs font-black text-brand-green-text uppercase tracking-widest hover:underline">
+        <Link href="/shop" className="text-xs font-black text-brand-accent-ink uppercase tracking-widest hover:underline">
           Go Back To Shop
         </Link>
       </div>
@@ -245,7 +245,7 @@ function ProductDetails({ id }: { id: string }) {
       {/* Back link */}
       <Link
         href={isPreorder ? "/drop" : "/shop"}
-        className="inline-flex items-center text-xs font-black uppercase tracking-widest text-muted-foreground hover:text-brand-green-text transition-colors mb-8"
+        className="inline-flex items-center text-xs font-black uppercase tracking-widest text-muted-foreground hover:text-brand-accent-ink transition-colors mb-8"
       >
         <ArrowLeft className="mr-2 h-4 w-4" />
         <span>Back to {isPreorder ? "Drop" : "Shop"}</span>
@@ -264,7 +264,7 @@ function ProductDetails({ id }: { id: string }) {
             />
             {product.badgeText && (
               <span className={`absolute top-4 left-4 z-10 rounded px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${
-                isPreorder ? "bg-[#8aff00] text-black" : "border border-border bg-card text-foreground"
+                isPreorder ? "bg-brand-accent text-white" : "border border-border bg-card text-foreground"
               }`}>
                 {product.badgeText}
               </span>
@@ -281,7 +281,7 @@ function ProductDetails({ id }: { id: string }) {
                 aria-label={`Show product image ${idx + 1}`}
                 aria-pressed={galleryIndex === idx}
                 className={`relative min-h-11 min-w-11 h-20 w-15 rounded-lg overflow-hidden border transition-all ${
-                    galleryIndex === idx ? "border-brand-green-text" : "border-border opacity-60 hover:opacity-100"
+                    galleryIndex === idx ? "border-brand-accent-ink" : "border-border opacity-60 hover:opacity-100"
                   }`}
                 >
                   <Image src={img} alt={`Thumbnail ${idx + 1}`} fill className="object-cover" />
@@ -303,7 +303,7 @@ function ProductDetails({ id }: { id: string }) {
               {product.name}
             </h1>
             <div className="mt-4 flex items-center space-x-4">
-              <span className="font-mono text-2xl font-black text-brand-green-text">
+              <span className="font-mono text-2xl font-black text-brand-accent-ink">
                 {displayPrice.toLocaleString()} BDT
               </span>
               <div className="h-4 w-px bg-border" />
@@ -359,7 +359,7 @@ function ProductDetails({ id }: { id: string }) {
                 <button
                   onClick={() => setIsSizeGuideOpen(true)}
                   type="button"
-                  className="text-brand-green-text font-black hover:underline transition-all"
+                  className="text-brand-accent-ink font-black hover:underline transition-all"
                 >
                   Size Guide
                 </button>
@@ -402,7 +402,7 @@ function ProductDetails({ id }: { id: string }) {
                     aria-pressed={selectedColor === color.name}
                     className={`relative size-11 rounded-full border-2 transition-all flex items-center justify-center ${
                       selectedColor === color.name
-                        ? "border-brand-green-text ring-2 ring-brand-green-text/30"
+                        ? "border-brand-accent-ink ring-2 ring-brand-accent-ink/30"
                         : "border-border hover:border-muted-foreground"
                     } ${!color.inStock ? "opacity-40 cursor-not-allowed" : ""}`}
                   >
@@ -527,7 +527,7 @@ function ProductDetails({ id }: { id: string }) {
             {/* Close Button */}
             <button
               onClick={() => setIsSizeGuideOpen(false)}
-              className="absolute right-6 top-6 text-muted-foreground hover:text-brand-green-text active:scale-95 transition-all p-1"
+              className="absolute right-6 top-6 text-muted-foreground hover:text-brand-accent-ink active:scale-95 transition-all p-1"
               aria-label="Close size guide"
             >
               <X className="h-5 w-5" />
@@ -535,7 +535,7 @@ function ProductDetails({ id }: { id: string }) {
 
             {/* Title */}
             <div className="mb-6">
-              <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-1">
                 {"// Sizing Metrics"}
               </span>
               <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-foreground">
@@ -588,7 +588,7 @@ function ProductDetails({ id }: { id: string }) {
 
             {/* Recommendations */}
             <div className="p-4 rounded-xl bg-muted border border-border space-y-2 mb-6">
-              <span className="text-[10px] font-black text-brand-green-text uppercase tracking-wider block">
+              <span className="text-[10px] font-black text-brand-accent-ink uppercase tracking-wider block">
                 ● Fit Recommendation
               </span>
               <p className="text-[11px] text-muted-foreground leading-relaxed font-medium">
@@ -598,7 +598,7 @@ function ProductDetails({ id }: { id: string }) {
 
             {/* Interactive Size Calculator */}
             <div className="p-4 rounded-xl border border-border bg-card space-y-3.5 mb-6">
-              <span className="text-[10px] font-black text-brand-green-text uppercase tracking-wider block">
+              <span className="text-[10px] font-black text-brand-accent-ink uppercase tracking-wider block">
                 ● Fit Finder Calculator
               </span>
               <div className="grid grid-cols-2 gap-3">
@@ -612,7 +612,7 @@ function ProductDetails({ id }: { id: string }) {
                     placeholder="E.G. 175"
                     value={calcHeight}
                     onChange={(e) => setCalcHeight(e.target.value)}
-                    className="rounded bg-muted border border-border px-2.5 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:border-brand-green-text transition-all"
+                    className="rounded bg-muted border border-border px-2.5 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
                   />
                 </div>
                 <div className="flex flex-col space-y-1">
@@ -625,14 +625,14 @@ function ProductDetails({ id }: { id: string }) {
                     placeholder="E.G. 70"
                     value={calcWeight}
                     onChange={(e) => setCalcWeight(e.target.value)}
-                    className="rounded bg-muted border border-border px-2.5 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:border-brand-green-text transition-all"
+                    className="rounded bg-muted border border-border px-2.5 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
                   />
                 </div>
               </div>
               {calculatedSize && (
                 <div className="pt-2 flex items-center justify-between border-t border-border">
                   <span className="text-[10px] text-muted-foreground font-bold uppercase">Recommended Size:</span>
-                  <span className="font-mono text-xs font-black text-brand-green-text bg-brand-green-text/10 border border-brand-green-text/20 px-2 py-0.5 rounded animate-pulse">
+                  <span className="font-mono text-xs font-black text-brand-accent-ink bg-brand-accent-ink/10 border border-brand-accent-ink/20 px-2 py-0.5 rounded animate-pulse">
                     SIZE {calculatedSize}
                   </span>
                 </div>

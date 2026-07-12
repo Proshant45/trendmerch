@@ -29,7 +29,7 @@ export default function CustomerLoginPage() {
         <main className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
           <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-card p-8 shadow-md">
             <div className="text-center space-y-2">
-              <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block">
+              <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block">
                 ● Customer Authentication
               </span>
               <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase text-foreground tracking-tight">

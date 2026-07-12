@@ -54,7 +54,7 @@ export default function Navbar() {
   return (
     <>
       {/* Announcement Bar */}
-      <div className="bg-[#8aff00] text-black text-[9px] font-black uppercase tracking-widest py-2 text-center relative overflow-hidden select-none border-b border-black/10">
+      <div className="bg-brand-accent text-white text-[9px] font-black uppercase tracking-widest py-2 text-center relative overflow-hidden select-none border-b border-black/10">
         <div key={announcementIndex} className="inline-block px-4 transition-all duration-300">
           {announcements[announcementIndex]}
         </div>
@@ -87,7 +87,7 @@ export default function Navbar() {
                     letterSpacing="-6"
                   >
                     <tspan fill="#09090b">Trend</tspan>
-                    <tspan fill="#8aff00">Merch</tspan>
+                    <tspan fill="var(--brand-accent)">Merch</tspan>
                   </text>
                 </svg>
               </Link>
@@ -136,7 +136,7 @@ export default function Navbar() {
               >
                 <ShoppingBag className="h-5 w-5" />
                 {mounted && cartCount > 0 && (
-                  <span className="absolute top-0 right-0 flex h-4 w-4 items-center justify-center rounded-full bg-[#8aff00] text-[10px] font-black text-black ring-2 ring-background">
+                  <span className="absolute top-0 right-0 flex h-4 w-4 items-center justify-center rounded-full bg-brand-accent text-[10px] font-black text-white ring-2 ring-background">
                     {cartCount}
                   </span>
                 )}
@@ -196,7 +196,7 @@ export default function Navbar() {
                 setIsSearchOpen(false);
                 setSearchQuery("");
               }}
-              className="absolute right-6 top-6 text-muted-foreground hover:text-brand-green-text active:scale-95 transition-all p-1"
+              className="absolute right-6 top-6 text-muted-foreground hover:text-brand-accent-ink active:scale-95 transition-all p-1"
               aria-label="Close search"
             >
               <X className="h-5 w-5" />
@@ -204,7 +204,7 @@ export default function Navbar() {
 
             {/* Title */}
             <div className="mb-6">
-              <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-1">
                 {"// Global Index Search"}
               </span>
               <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-foreground">
@@ -221,7 +221,7 @@ export default function Navbar() {
                 placeholder="TYPE T-SHIRT NAME, CATEGORY (E.G. CYBERPUNK)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-xl bg-muted/50 border border-border pl-12 pr-4 py-3.5 text-xs font-black uppercase tracking-widest text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
+                className="w-full rounded-xl bg-muted/50 border border-border pl-12 pr-4 py-3.5 text-xs font-black uppercase tracking-widest text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
               />
             </div>
 
@@ -243,7 +243,7 @@ export default function Navbar() {
                         setSearchQuery(tag);
                       }
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-muted text-[10px] font-black uppercase tracking-wider border border-border hover:border-brand-green-text/30 hover:text-foreground transition-all active:scale-95"
+                    className="px-3 py-1.5 rounded-lg bg-muted text-[10px] font-black uppercase tracking-wider border border-border hover:border-brand-accent-ink/30 hover:text-foreground transition-all active:scale-95"
                   >
                     #{tag}
                   </button>
@@ -268,13 +268,13 @@ export default function Navbar() {
                           setIsSearchOpen(false);
                           setSearchQuery("");
                         }}
-                        className="flex items-center space-x-3.5 p-2.5 rounded-xl border border-border bg-muted/20 hover:border-brand-green-text/30 hover:bg-muted/40 transition-all group"
+                        className="flex items-center space-x-3.5 p-2.5 rounded-xl border border-border bg-muted/20 hover:border-brand-accent-ink/30 hover:bg-muted/40 transition-all group"
                       >
                         <div className="relative h-14 w-10 bg-secondary rounded overflow-hidden flex-shrink-0 border border-border">
                           <Image src={product.image} alt={product.name} fill className="object-cover" />
                         </div>
                         <div className="flex-grow min-w-0">
-                          <span className="block text-xs font-black uppercase text-foreground tracking-wide group-hover:text-brand-green-text transition-colors truncate">
+                          <span className="block text-xs font-black uppercase text-foreground tracking-wide group-hover:text-brand-accent-ink transition-colors truncate">
                             {product.name}
                           </span>
                           <span className="text-[9px] font-mono text-muted-foreground uppercase block mt-0.5">

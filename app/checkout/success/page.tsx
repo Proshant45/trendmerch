@@ -92,7 +92,7 @@ function SuccessContent() {
           </p>
           <Link
             href="/shop"
-            className="inline-block py-3 px-6 bg-[#8aff00] hover:bg-[#a3ff33] text-black font-black text-xs uppercase tracking-widest rounded transition-all cursor-pointer"
+            className="inline-block py-3 px-6 bg-brand-accent hover:bg-brand-accent-hover text-white font-black text-xs uppercase tracking-widest rounded transition-all cursor-pointer"
           >
             Back to Marketplace
           </Link>
@@ -108,10 +108,10 @@ function SuccessContent() {
       {/* Thank you card banner */}
       <div className="text-center space-y-4 relative py-8">
         <div className="flex justify-center">
-          <CheckCircle2 className="h-16 w-16 text-brand-green-text" />
+          <CheckCircle2 className="h-16 w-16 text-success" />
         </div>
         <div>
-          <span className="text-[10px] font-mono font-black text-brand-green-text block mb-1">
+          <span className="text-[10px] font-mono font-black text-success block mb-1">
             ● Transaction Successful
           </span>
           <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl font-black uppercase tracking-tight text-foreground leading-none">
@@ -125,10 +125,10 @@ function SuccessContent() {
 
       {/* Operational status details */}
       {isManualPayment ? (
-        <div className="flex items-start space-x-3.5 p-5 rounded-2xl border border-brand-green-text/20 bg-brand-green-text/5 text-brand-green-text shadow-sm">
+        <div className="flex items-start space-x-3.5 p-5 rounded-2xl border border-success/20 bg-success/5 text-success shadow-sm">
           <Clock className="h-6 w-6 flex-shrink-0 mt-0.5" />
           <div className="text-xs sm:text-sm space-y-1 font-medium leading-relaxed text-foreground">
-            <span className="block font-black uppercase text-brand-green-text text-xs">Manual Payment Verification Pending</span>
+            <span className="block font-black uppercase text-success text-xs">Manual Payment Verification Pending</span>
             <p className="text-zinc-600">
               Your payment via bKash/Nagad (Sender: <strong className="text-foreground font-mono">{order.payment.sender}</strong>, txID: <strong className="text-foreground font-mono uppercase">{order.payment.txId}</strong>) has been logged. Our operations dashboard team will verify the logs within <strong className="text-foreground">12-24 hours</strong>. You will receive an automated SMS confirmation once approved.
             </p>
@@ -136,7 +136,7 @@ function SuccessContent() {
         </div>
       ) : (
         <div className="flex items-start space-x-3.5 p-5 rounded-2xl border border-border bg-card text-foreground shadow-sm">
-          <ShieldCheck className="h-6 w-6 text-brand-green-text flex-shrink-0 mt-0.5" />
+          <ShieldCheck className="h-6 w-6 text-success flex-shrink-0 mt-0.5" />
           <div className="text-xs sm:text-sm space-y-1 font-medium leading-relaxed text-muted-foreground">
             <span className="block font-black uppercase text-foreground text-xs">Ready Stock Confirmed</span>
             <p>
@@ -183,7 +183,7 @@ function SuccessContent() {
               <span className="font-mono text-foreground">{order.summary.subtotal.toLocaleString()} BDT</span>
             </div>
             {order.summary.discount && order.summary.discount > 0 ? (
-              <div className="flex justify-between text-brand-green-text">
+              <div className="flex justify-between text-success">
                 <span className="uppercase">Discount</span>
                 <span className="font-mono">-{order.summary.discount.toLocaleString()} BDT</span>
               </div>
@@ -194,7 +194,7 @@ function SuccessContent() {
             </div>
             <div className="border-t border-border pt-3 flex justify-between items-baseline font-[family-name:var(--font-space-grotesk)]">
               <span className="text-xs font-black uppercase text-foreground">Grand Total</span>
-              <span className="font-mono text-sm font-black text-brand-green-text">
+              <span className="font-mono text-sm font-black text-success">
                 {order.summary.total.toLocaleString()} BDT
               </span>
             </div>

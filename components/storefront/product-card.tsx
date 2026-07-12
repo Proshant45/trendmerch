@@ -112,7 +112,7 @@ export default function ProductCard({
           <span
             className={`absolute top-3 left-3 z-10 rounded px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${
               type === "preorder"
-                ? "bg-[#8aff00] text-black"
+                ? "bg-brand-neon text-black"
                 : "border border-border bg-card text-foreground"
             }`}
           >
@@ -137,10 +137,12 @@ export default function ProductCard({
                       e.stopPropagation();
                       setSelectedSize(size);
                     }}
-                    className={`h-7 w-7 text-xs font-black rounded flex items-center justify-center transition-all ${
+                    aria-pressed={selectedSize === size}
+                    aria-label={`Select size ${size}`}
+                    className={`size-11 text-xs font-black rounded flex items-center justify-center transition-all ${
                       selectedSize === size
                         ? type === "preorder"
-                          ? "bg-[#8aff00] text-black"
+                          ? "bg-brand-neon text-black"
                           : "bg-white text-black"
                         : "bg-white/10 text-zinc-300 hover:bg-white/20 hover:text-white"
                     }`}
@@ -158,7 +160,7 @@ export default function ProductCard({
             onClick={handleAddToCart}
             className={`w-full py-2.5 px-4 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 transition-all ${
               type === "preorder"
-                ? "bg-[#8aff00] text-black hover:bg-[#a3ff33] active:scale-[0.98]"
+                ? "bg-brand-neon text-black hover:bg-brand-neon-hover active:scale-[0.98]"
                 : "bg-white text-black hover:bg-zinc-200 active:scale-[0.98]"
             }`}
           >
@@ -203,10 +205,12 @@ export default function ProductCard({
                     e.stopPropagation();
                     setSelectedSize(size);
                   }}
-                  className={`h-7.5 w-7.5 text-xs font-black rounded flex items-center justify-center transition-all ${
+                  aria-pressed={selectedSize === size}
+                  aria-label={`Select size ${size}`}
+                  className={`size-11 text-xs font-black rounded flex items-center justify-center transition-all ${
                     selectedSize === size
                       ? type === "preorder"
-                        ? "bg-[#8aff00] text-black"
+                        ? "bg-brand-neon text-black"
                         : "bg-primary text-primary-foreground"
                       : "bg-muted text-muted-foreground hover:bg-zinc-200 active:scale-95"
                   }`}
@@ -223,7 +227,7 @@ export default function ProductCard({
           onClick={handleAddToCart}
           className={`w-full py-2.5 px-4 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 active:scale-[0.98] transition-all ${
             type === "preorder"
-              ? "bg-[#8aff00] text-black hover:bg-[#a3ff33]"
+              ? "bg-brand-neon text-black hover:bg-brand-neon-hover"
               : "bg-primary text-primary-foreground hover:bg-primary/90"
           }`}
         >

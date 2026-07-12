@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import Image from "next/image";
 import { X, Plus, Minus, Trash2, ShoppingBag, AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,8 @@ import { readyStock } from "@/lib/mock-data";
 
 export default function CartDrawer() {
   const router = useRouter();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const {
     cart,
     isCartOpen,
@@ -18,6 +20,23 @@ export default function CartDrawer() {
     addToCart,
     cartTotal,
   } = useCart();
+
+  useEffect(() => {
+    if (!isCartOpen) return;
+
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsCartOpen(false);
+    };
+
+    document.addEventListener("keydown", closeOnEscape);
+    requestAnimationFrame(() => closeButtonRef.current?.focus());
+
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      previouslyFocused?.focus();
+    };
+  }, [isCartOpen, setIsCartOpen]);
 
   if (!isCartOpen) return null;
 
@@ -31,24 +50,34 @@ export default function CartDrawer() {
   return (
     <div className="fixed inset-0 z-50 overflow-hidden font-sans">
       {/* Backdrop */}
-      <div
+      <button
+        type="button"
+        aria-label="Close shopping bag"
         className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in"
         onClick={() => setIsCartOpen(false)}
       />
 
       {/* Drawer panel */}
       <div className="absolute inset-y-0 right-0 pl-10 max-w-full flex">
-        <div className="w-screen max-w-md animate-slide-in-right bg-card border-l border-border text-foreground flex flex-col shadow-2xl h-full">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cart-drawer-title"
+          className="w-screen max-w-md animate-slide-in-right bg-card border-l border-border text-foreground flex flex-col shadow-2xl h-full"
+        >
           {/* Header */}
           <div className="px-6 py-5 border-b border-border flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
               <ShoppingBag className="h-5 w-5 text-brand-green-text" />
-              <h2 className="font-mono text-base font-black uppercase tracking-wider">
+              <h2 id="cart-drawer-title" className="font-mono text-base font-black uppercase tracking-wider">
                 Your Bag
               </h2>
             </div>
             <button
+              ref={closeButtonRef}
               onClick={() => setIsCartOpen(false)}
+              aria-label="Close shopping bag"
               className="rounded-full p-1.5 text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
             >
               <X className="h-5 w-5" />
@@ -109,7 +138,7 @@ export default function CartDrawer() {
                           }}
                           className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-[9px] font-black uppercase tracking-wider rounded transition-all cursor-pointer active:scale-95"
                         >
-                          Copped
+                          Add to bag
                         </button>
                       </div>
                     ))}
@@ -167,6 +196,7 @@ export default function CartDrawer() {
                             updateQuantity(cartKey(item), item.quantity - 1)
                           }
                           className="p-1 px-2 text-muted-foreground hover:text-foreground transition-colors"
+                          aria-label={`Decrease quantity of ${item.name}`}
                         >
                           <Minus className="h-3 w-3" />
                         </button>
@@ -178,6 +208,7 @@ export default function CartDrawer() {
                             updateQuantity(cartKey(item), item.quantity + 1)
                           }
                           className="p-1 px-2 text-muted-foreground hover:text-foreground transition-colors"
+                          aria-label={`Increase quantity of ${item.name}`}
                         >
                           <Plus className="h-3 w-3" />
                         </button>
@@ -186,7 +217,7 @@ export default function CartDrawer() {
                       <button
                         onClick={() => removeFromCart(cartKey(item))}
                         className="text-muted-foreground hover:text-red-500 transition-colors p-1"
-                        aria-label="Remove item"
+                        aria-label={`Remove ${item.name} from shopping bag`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

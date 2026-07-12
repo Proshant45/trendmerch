@@ -278,7 +278,9 @@ function ProductDetails({ id }: { id: string }) {
                 <button
                   key={idx}
                   onClick={() => setGalleryIndex(idx)}
-                  className={`relative h-20 w-15 rounded-lg overflow-hidden border transition-all ${
+                aria-label={`Show product image ${idx + 1}`}
+                aria-pressed={galleryIndex === idx}
+                className={`relative min-h-11 min-w-11 h-20 w-15 rounded-lg overflow-hidden border transition-all ${
                     galleryIndex === idx ? "border-brand-green-text" : "border-border opacity-60 hover:opacity-100"
                   }`}
                 >
@@ -315,22 +317,9 @@ function ProductDetails({ id }: { id: string }) {
             {product.description || "Premium Bangladesh-crafted streetwear. Features heavyweight fabrics built for structural drapes."}
           </p>
 
-          {/* Dynamic Urgency / Stock Status Indicator */}
+          {/* Availability status comes from the selected real variant. */}
           <div className="py-4 px-4.5 rounded-xl border border-border bg-muted/20 text-xs">
-            {isPreorder ? (
-              <div className="space-y-2">
-                <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider">
-                  <span className="text-muted-foreground">Campaign Status</span>
-                  <span className="text-brand-green-text font-black">82% Slots Booked</span>
-                </div>
-                <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden border border-border">
-                  <div className="h-full bg-[#8aff00] rounded-full animate-pulse shadow-[0_0_10px_rgba(138,255,0,0.5)]" style={{ width: "82%" }} />
-                </div>
-                <span className="text-[10px] text-muted-foreground leading-normal block">
-                  ● 41 out of 50 production preorder slots locked. Next batch starts immediately when campaign closes.
-                </span>
-              </div>
-            ) : !canPurchase ? (
+            {!canPurchase ? (
               <div className="flex items-center space-x-2.5 text-red-400">
                 <span className="relative flex h-2 w-2">
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
@@ -356,7 +345,7 @@ function ProductDetails({ id }: { id: string }) {
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                 </span>
                 <span className="font-bold uppercase tracking-wider text-[10px]">
-                  ✓ In Stock: Ready to dispatch from Dhaka warehouse in 24 hours.
+                  In stock. Ready-stock orders are dispatched after confirmation.
                 </span>
               </div>
             )}
@@ -380,7 +369,9 @@ function ProductDetails({ id }: { id: string }) {
                   <button
                     key={size}
                     onClick={() => handleSelectSize(size)}
-                    className={`h-9 min-w-9 px-2 text-xs font-black rounded flex items-center justify-center transition-all ${
+                    aria-pressed={selectedSize === size}
+                    aria-label={`Select size ${size}`}
+                    className={`min-h-11 min-w-11 px-3 text-xs font-black rounded flex items-center justify-center transition-all ${
                       selectedSize === size
                         ? "bg-primary text-primary-foreground"
                         : "bg-muted text-muted-foreground hover:bg-muted/80 border border-border"
@@ -407,7 +398,9 @@ function ProductDetails({ id }: { id: string }) {
                     onClick={() => setSelectedColor(color.name)}
                     disabled={!color.inStock}
                     title={color.inStock ? color.name : `${color.name} (Sold Out)`}
-                    className={`relative h-9 w-9 rounded-full border-2 transition-all flex items-center justify-center ${
+                    aria-label={`${color.name}${color.inStock ? "" : ", sold out"}`}
+                    aria-pressed={selectedColor === color.name}
+                    className={`relative size-11 rounded-full border-2 transition-all flex items-center justify-center ${
                       selectedColor === color.name
                         ? "border-brand-green-text ring-2 ring-brand-green-text/30"
                         : "border-border hover:border-muted-foreground"

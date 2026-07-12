@@ -1,0 +1,189 @@
+---
+name: TrendMerch
+description: A premium, trustworthy storefront for ready-stock and drop-based T-shirt sales.
+colors:
+  brand-neon: "#8AFF00"
+  brand-green-text: "#3B9700"
+  background: "#FFFFFF"
+  foreground: "#202020"
+  primary: "#303030"
+  primary-foreground: "#FAFAFA"
+  secondary: "#F7F7F7"
+  muted-foreground: "#747474"
+  border: "#E8E8E8"
+  destructive: "#D90036"
+typography:
+  display:
+    fontFamily: "Geist, Arial, sans-serif"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.025em"
+  headline:
+    fontFamily: "Geist, Arial, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 500
+    lineHeight: 1.4
+  body:
+    fontFamily: "Geist, Arial, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "Geist, Arial, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "0.02em"
+rounded:
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "14px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "16px"
+  lg: "24px"
+  xl: "32px"
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.primary-foreground}"
+    rounded: "{rounded.md}"
+    height: "32px"
+    padding: "0 10px"
+  button-outline:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.md}"
+    height: "32px"
+    padding: "0 10px"
+  card-default:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.xl}"
+    padding: "16px"
+---
+
+# Design System: TrendMerch
+
+## 1. Overview
+
+**Creative North Star: "The Trusted T-shirt Counter"**
+
+TrendMerch is a premium social-commerce storefront for people deciding whether to order a T-shirt now or join a drop. It should feel as dependable as a well-run specialty counter: product information is clear, prices and fulfilment expectations are visible, and the next step never feels risky.
+
+The visual language is premium through precision, not ornament. Quiet white surfaces, a near-black working ink, strong product imagery, and controlled tonal layers let merchandise and trust signals carry attention. The acid green brand accent is reserved for meaningful focus and confirmation moments. Avoid loud cyberpunk styling, a cluttered legacy back office, and a generic marketplace aesthetic.
+
+**Key Characteristics:**
+
+- Product imagery given room to establish quality and character.
+- Clear price, fulfilment, and delivery information before checkout.
+- Tonal hierarchy with crisp one-pixel boundaries.
+- Familiar controls, predictable interaction, and calm feedback.
+
+## 2. Colors
+
+Near-neutral white and charcoal form the working field; vivid green appears sparingly to anchor attention, never to decorate the surface.
+
+### Primary
+
+- **Working Ink** (`#303030`; canonical `oklch(0.205 0 0)`): Primary actions, high-emphasis labels, and active interface states.
+- **Signal Green** (`#8AFF00`): The brand’s brightest signal. Reserve for small, meaningful indicators and rare emphasis.
+- **Readable Green** (`#3B9700`; canonical `oklch(0.58 0.21 138)`): Focus treatment and green text on light surfaces, where the neon token would not meet text contrast requirements.
+
+### Neutral
+
+- **Clean Surface** (`#FFFFFF`; canonical `oklch(1 0 0)`): Page, card, and popover surfaces.
+- **Soft Layer** (`#F7F7F7`; canonical `oklch(0.97 0 0)`): Hover fills, secondary buttons, and low-emphasis grouped content.
+- **Quiet Copy** (`#747474`; canonical `oklch(0.556 0 0)`): Supporting metadata only; never use it for essential instructions.
+- **Fine Boundary** (`#E8E8E8`; canonical `oklch(0.922 0 0)`): Table rules, fields, and surface separation.
+
+### Semantic
+
+- **Correction Red** (`#D90036`; canonical `oklch(0.577 0.245 27.325)`): Errors and destructive actions only.
+
+**The Earned Accent Rule.** Use Signal Green only when it communicates selection, confirmation, or a specific trust signal. It must not become a background theme, a decorative glow, or a substitute for hierarchy.
+
+## 3. Typography
+
+**Display Font:** Geist, Arial, sans-serif
+
+**Body Font:** Geist, Arial, sans-serif
+
+**Label/Mono Font:** Geist Mono, ui-monospace, monospace for codes, identifiers, and tabular values that benefit from alignment.
+
+**Character:** A single contemporary sans keeps commerce information modern and easy to scan. Weight and spacing create hierarchy instead of a second display face.
+
+### Hierarchy
+
+- **Display** (700, page-specific, 1.2): Collection, product, and campaign headings; use tight but readable tracking, never below `-0.04em`.
+- **Headline** (500, 16px, 1.4): Product and content section titles.
+- **Body** (400, 14px, 1.5): Product details, fulfilment guidance, and checkout content.
+- **Label** (600–900, 10–12px, 1.25): Price metadata, fulfilment labels, table headings, and nav group labels.
+
+**The Trust-First Rule.** Use type weight and tonal contrast to clarify the product, price, fulfilment type, and next step before adding color. Keep prose to 65–75ch; admin data tables may remain denser when the task requires it.
+
+## 4. Elevation
+
+The system is flat by default. Depth comes from white-versus-soft-layer contrast, borders, and panels—not large decorative shadows. Cards use a subtle foreground ring; overlays and menus rely on placement and bounded surfaces rather than soft floating effects.
+
+**The Flat-By-Default Rule.** Do not combine a visible border with a wide soft shadow. Surface elevation must explain a relationship or an interaction state.
+
+## 5. Components
+
+### Buttons
+
+- **Shape:** Compact rounded rectangles, normally 6–8px corners; icon-only controls match their height and use the same vocabulary.
+- **Primary:** Working Ink background with near-white text; default height 32px with 10px horizontal padding.
+- **Hover / Focus:** Primary darkens through opacity; focus uses the ring token. Active buttons shift down one pixel as tactile feedback.
+- **Secondary / Ghost:** Soft Layer or transparent background; use for adjacent or lower-commitment actions.
+- **Destructive:** Correction Red as text on a pale red fill, not a full red button unless the action is irreversible and explicit.
+
+### Cards / Containers
+
+- **Corner Style:** 10px outer corners, with 14px only where a larger card surface earns it.
+- **Background:** Clean Surface, with a `1px` low-contrast ring rather than a decorative drop shadow.
+- **Internal Padding:** 16px by default; 12px for compact cards. Never nest cards solely to create spacing.
+
+### Product Presentation
+
+- **Imagery:** Product photos and mockups are primary evidence of quality, not decoration. Use clear, large images with accurate alt text.
+- **Purchase Clarity:** Keep price, selected variant, ready-stock versus preorder state, preorder close date, and estimated fulfilment window close to the purchase action.
+- **Trust Signals:** Explain manual payment verification and delivery expectations in plain language, rather than hiding important constraints behind tooltips or checkout steps.
+
+### Inputs / Fields
+
+- **Style:** Clean Surface with Fine Boundary and 6–8px corners.
+- **Focus:** A visible one-pixel Readable Green border/ring treatment; preserve keyboard focus at all times.
+- **Error / Disabled:** Correction Red communicates invalid state; disabled controls lower opacity and disable pointer input without losing legibility.
+
+### Navigation
+
+- **Style:** A calm white sidebar or header with grouped labels in compact uppercase metadata styling.
+- **States:** Inactive items use Quiet Copy; hover receives a Soft Layer fill; the current page uses a Soft Layer background and a narrow orange indicator already present in the admin shell.
+- **Mobile:** The same navigation moves into a sheet rather than compressing labels beyond readability.
+
+### Status Badges
+
+- **Style:** Small, legible semantic labels with restrained background tint and clear text; badges supplement status language, not replace it with color alone.
+
+## 6. Do's and Don'ts
+
+### Do:
+
+- **Do** use Working Ink (`#303030`) for primary actions and essential high-emphasis content.
+- **Do** use Signal Green (`#8AFF00`) sparingly, and use Readable Green (`#3B9700`) for accessible green text and focus states on light surfaces.
+- **Do** preserve 6–10px control rounding and 10–14px card rounding.
+- **Do** make price, fulfilment type, preorder timing, payment expectations, and delivery information easy to scan before checkout.
+- **Do** let product imagery do the primary persuasive work on storefront pages.
+- **Do** respect reduced-motion preferences; keep state transitions short and non-blocking.
+
+### Don't:
+
+- **Don't** create loud cyberpunk styling: no decorative neon grids, glows, scan lines, or saturation-heavy dark surfaces.
+- **Don't** recreate a cluttered legacy back office with dense unlabeled controls, arbitrary type scales, or inconsistent component states.
+- **Don't** make the system feel like a generic marketplace through decorative promotion cards or interchangeable ecommerce UI.
+- **Don't** bury ready-stock versus preorder differences, payment verification, or delivery expectations after the customer commits to ordering.
+- **Don't** use colored side-stripes wider than 1px, gradient text, or glassmorphism as decoration.
+- **Don't** pair card borders with soft shadows wider than 8px, or use card radii above 16px.

@@ -1,10 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
 
 export default function Footer() {
+  const [signupMessage, setSignupMessage] = useState<string | null>(null);
+
   return (
     <footer className="border-t border-border bg-secondary/40 py-12 mt-auto">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -113,14 +115,21 @@ export default function Footer() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                alert("Mock signup successful!");
+                setSignupMessage(
+                  "Thanks — newsletter signup will be available when messaging is connected."
+                );
               }}
               className="flex space-x-2 mt-2"
             >
+              <label htmlFor="newsletter-email" className="sr-only">
+                Email address for preorder drop alerts
+              </label>
               <input
                 type="email"
+                id="newsletter-email"
                 placeholder="ENTER YOUR EMAIL"
                 required
+                aria-describedby={signupMessage ? "newsletter-status" : undefined}
                 className="flex-1 rounded bg-muted border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
               />
               <button
@@ -130,6 +139,9 @@ export default function Footer() {
                 JOIN
               </button>
             </form>
+            <p id="newsletter-status" role="status" className="min-h-5 text-xs text-muted-foreground">
+              {signupMessage}
+            </p>
           </div>
         </div>
 

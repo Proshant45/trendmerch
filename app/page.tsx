@@ -96,7 +96,7 @@ export default function Home() {
                 <div className="flex flex-col sm:flex-row space-y-3 sm:space-y-0 sm:space-x-4">
                   <Link
                     href="#drop"
-                    className="inline-flex items-center justify-center rounded-lg bg-[#8aff00] px-6 py-3.5 text-xs font-black uppercase tracking-widest text-black hover:bg-[#a3ff33] active:scale-[0.98] transition-all"
+                    className="inline-flex items-center justify-center rounded-lg bg-brand-neon px-6 py-3.5 text-xs font-black uppercase tracking-widest text-black hover:bg-brand-neon-hover active:scale-[0.98] transition-all"
                   >
                     <span>Shop the Drop</span>
                     <ArrowRight className="ml-2 h-4 w-4" />
@@ -129,7 +129,7 @@ export default function Home() {
                         Dhaka Cyberpunk Series
                       </span>
                     </div>
-                    <span className="font-mono text-sm font-black text-[#8aff00]">
+                    <span className="font-mono text-sm font-black text-brand-neon">
                       1,200 BDT
                     </span>
                   </div>

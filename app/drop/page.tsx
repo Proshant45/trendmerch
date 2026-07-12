@@ -49,13 +49,13 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
         onClick={() => setIsOpen(!isOpen)}
         className="w-full py-5 flex items-center justify-between text-left focus:outline-none group"
       >
-        <span className="font-mono text-xs sm:text-sm font-black tracking-wider text-foreground group-hover:text-brand-green-text transition-colors uppercase">
+        <span className="font-mono text-xs sm:text-sm font-black tracking-wider text-foreground group-hover:text-brand-accent-ink transition-colors uppercase">
           {question}
         </span>
         {isOpen ? (
-          <Minus className="h-4 w-4 text-muted-foreground group-hover:text-brand-green-text transition-colors" />
+          <Minus className="h-4 w-4 text-muted-foreground group-hover:text-brand-accent-ink transition-colors" />
         ) : (
-          <Plus className="h-4 w-4 text-muted-foreground group-hover:text-brand-green-text transition-colors" />
+          <Plus className="h-4 w-4 text-muted-foreground group-hover:text-brand-accent-ink transition-colors" />
         )}
       </button>
       <div
@@ -87,14 +87,14 @@ export default function Drop() {
               {/* Left Details Column */}
               <div className="lg:col-span-7 flex flex-col space-y-6 md:space-y-8">
                 <div className="inline-flex">
-                  <span className="inline-flex items-center rounded-full border border-brand-green-text/30 bg-brand-green-text/10 px-3 py-1 text-xs font-black uppercase tracking-widest text-brand-green-text">
+                  <span className="inline-flex items-center rounded-full border border-brand-accent-ink/30 bg-brand-accent-ink/10 px-3 py-1 text-xs font-black uppercase tracking-widest text-brand-accent-ink">
                     ● Preorder Drop Active
                   </span>
                 </div>
 
                 <h1 className="font-[family-name:var(--font-space-grotesk)] text-4xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight leading-none text-foreground">
                   DHAKA CYBERPUNK <br />
-                  <span className="text-brand-green-text">{"// DROP 01"}</span>
+                  <span className="text-brand-accent-ink">{"// DROP 01"}</span>
                 </h1>
 
                 <p className="text-muted-foreground text-sm sm:text-base max-w-xl font-medium leading-relaxed">
@@ -141,7 +141,7 @@ export default function Drop() {
               {/* Right Drop Banner Card */}
               <div className="lg:col-span-5 flex justify-center">
                 <div className="w-full max-w-[380px] p-6 sm:p-8 rounded-2xl border border-border bg-card shadow-md relative">
-                  <span className="text-[9px] font-mono font-black text-brand-green-text tracking-widest block mb-2 uppercase">
+                  <span className="text-[9px] font-mono font-black text-brand-accent-ink tracking-widest block mb-2 uppercase">
                     Drop Schedule
                   </span>
                   <h3 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-foreground mb-4">
@@ -151,7 +151,7 @@ export default function Drop() {
                   {/* Timeline steps */}
                   <div className="space-y-4">
                     <div className="flex items-start space-x-3.5">
-                      <div className="h-5 w-5 rounded-full border border-brand-green-text bg-brand-green-text/10 flex items-center justify-center font-mono text-[10px] font-black text-brand-green-text flex-shrink-0">
+                      <div className="h-5 w-5 rounded-full border border-brand-accent-ink bg-brand-accent-ink/10 flex items-center justify-center font-mono text-[10px] font-black text-brand-accent-ink flex-shrink-0">
                         1
                       </div>
                       <div>
@@ -197,7 +197,7 @@ export default function Drop() {
         <section id="campaign-products" className="py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="text-center mb-12">
-              <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-2">
+              <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-2">
                 {"// Limited Preorder Collection"}
               </span>
               <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase tracking-tight text-foreground">

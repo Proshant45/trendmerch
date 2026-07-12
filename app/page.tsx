@@ -38,7 +38,7 @@ export default function Home() {
               <div className="lg:col-span-7 flex flex-col space-y-6 md:space-y-8">
                 {/* Preorder Badge */}
                 <div className="inline-flex">
-                  <span className="inline-flex items-center rounded-full border border-brand-green-text/30 bg-brand-green-text/10 px-3 py-1 text-xs font-black uppercase tracking-widest text-brand-green-text">
+                  <span className="inline-flex items-center rounded-full border border-brand-accent-ink/30 bg-brand-accent-ink/10 px-3 py-1 text-xs font-black uppercase tracking-widest text-brand-accent-ink">
                     ● Preorder Drop Active
                   </span>
                 </div>
@@ -46,7 +46,7 @@ export default function Home() {
                 {/* Main Heading */}
                 <h1 className="font-[family-name:var(--font-space-grotesk)] text-4xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight leading-none text-foreground">
                   DHAKA CYBERPUNK <br />
-                  <span className="text-brand-green-text">{"// DROP 01"}</span>
+                  <span className="text-brand-accent-ink">{"// DROP 01"}</span>
                 </h1>
 
                 {/* Description */}
@@ -96,7 +96,7 @@ export default function Home() {
                 <div className="flex flex-col sm:flex-row space-y-3 sm:space-y-0 sm:space-x-4">
                   <Link
                     href="#drop"
-                    className="inline-flex items-center justify-center rounded-lg bg-brand-neon px-6 py-3.5 text-xs font-black uppercase tracking-widest text-black hover:bg-brand-neon-hover active:scale-[0.98] transition-all"
+                    className="inline-flex items-center justify-center rounded-lg bg-brand-accent px-6 py-3.5 text-xs font-black uppercase tracking-widest text-white hover:bg-brand-accent-hover active:scale-[0.98] transition-all"
                   >
                     <span>Shop the Drop</span>
                     <ArrowRight className="ml-2 h-4 w-4" />
@@ -129,7 +129,7 @@ export default function Home() {
                         Dhaka Cyberpunk Series
                       </span>
                     </div>
-                    <span className="font-mono text-sm font-black text-brand-neon">
+                    <span className="font-mono text-sm font-black text-white">
                       1,200 BDT
                     </span>
                   </div>
@@ -144,7 +144,7 @@ export default function Home() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-2">
                   {"// Preorder Collection"}
                 </span>
                 <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase tracking-tight text-foreground">
@@ -206,7 +206,7 @@ export default function Home() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {/* Feature 1 */}
               <div className="flex items-start space-x-4 p-6 rounded-xl border border-border bg-card shadow-sm">
-                <div className="rounded-lg p-2.5 bg-muted text-brand-green-text flex-shrink-0">
+                <div className="rounded-lg p-2.5 bg-muted text-brand-accent-ink flex-shrink-0">
                   <ShieldCheck className="h-6 w-6" />
                 </div>
                 <div>
@@ -221,7 +221,7 @@ export default function Home() {
 
               {/* Feature 2 */}
               <div className="flex items-start space-x-4 p-6 rounded-xl border border-border bg-card shadow-sm">
-                <div className="rounded-lg p-2.5 bg-muted text-brand-green-text flex-shrink-0">
+                <div className="rounded-lg p-2.5 bg-muted text-brand-accent-ink flex-shrink-0">
                   <Truck className="h-6 w-6" />
                 </div>
                 <div>
@@ -236,7 +236,7 @@ export default function Home() {
 
               {/* Feature 3 */}
               <div className="flex items-start space-x-4 p-6 rounded-xl border border-border bg-card shadow-sm">
-                <div className="rounded-lg p-2.5 bg-muted text-brand-green-text flex-shrink-0">
+                <div className="rounded-lg p-2.5 bg-muted text-brand-accent-ink flex-shrink-0">
                   <RefreshCw className="h-6 w-6" />
                 </div>
                 <div>

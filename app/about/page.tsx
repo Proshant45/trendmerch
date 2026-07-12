@@ -26,11 +26,11 @@ export default function About() {
         {/* About Hero Section */}
         <section className="relative overflow-hidden border-b border-border bg-muted/20 py-16 md:py-24">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center">
-            <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-3">
+            <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-3">
               ● Re-Imagining Cultural Heritage
             </span>
             <h1 className="font-[family-name:var(--font-space-grotesk)] text-4xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight text-foreground max-w-4xl mx-auto leading-none">
-              WEAR WHAT&apos;S <span className="text-brand-green-text">TRENDING</span>
+              WEAR WHAT&apos;S <span className="text-brand-accent-ink">TRENDING</span>
             </h1>
             <p className="mt-4 text-muted-foreground text-sm sm:text-base max-w-2xl mx-auto font-medium leading-relaxed">
               TrendMerch is a Dhaka-based social-commerce streetwear label. We bridge the gap between rich Bangladeshi local symbols and modern streetwear design.
@@ -43,7 +43,7 @@ export default function About() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
               <div className="lg:col-span-7 space-y-6">
-                <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block">
+                <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block">
                   {"// The Narrative"}
                 </span>
                 <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase tracking-tight text-foreground leading-tight">
@@ -63,7 +63,7 @@ export default function About() {
               <div className="lg:col-span-5 relative flex justify-center">
                 <div className="w-full max-w-[400px] aspect-[4/3] rounded-2xl border border-border bg-card p-8 flex flex-col justify-between shadow-md relative overflow-hidden">
                   <div>
-                    <span className="font-mono text-xs font-black text-brand-green-text tracking-widest block uppercase mb-1">
+                    <span className="font-mono text-xs font-black text-brand-accent-ink tracking-widest block uppercase mb-1">
                       Made in Bangladesh
                     </span>
                     <h3 className="font-[family-name:var(--font-space-grotesk)] text-xl font-black uppercase tracking-tight text-foreground">
@@ -95,7 +95,7 @@ export default function About() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {/* Value 1 */}
               <div className="flex flex-col space-y-4 p-6 rounded-xl border border-border bg-card shadow-sm">
-                <div className="rounded-lg p-2.5 bg-muted text-brand-green-text w-fit">
+                <div className="rounded-lg p-2.5 bg-muted text-brand-accent-ink w-fit">
                   <Shield className="h-6 w-6" />
                 </div>
                 <h3 className="font-mono text-sm font-black text-foreground uppercase tracking-wider">
@@ -108,7 +108,7 @@ export default function About() {
 
               {/* Value 2 */}
               <div className="flex flex-col space-y-4 p-6 rounded-xl border border-border bg-card shadow-sm">
-                <div className="rounded-lg p-2.5 bg-muted text-brand-green-text w-fit">
+                <div className="rounded-lg p-2.5 bg-muted text-brand-accent-ink w-fit">
                   <Earth className="h-6 w-6" />
                 </div>
                 <h3 className="font-mono text-sm font-black text-foreground uppercase tracking-wider">
@@ -121,7 +121,7 @@ export default function About() {
 
               {/* Value 3 */}
               <div className="flex flex-col space-y-4 p-6 rounded-xl border border-border bg-card shadow-sm">
-                <div className="rounded-lg p-2.5 bg-muted text-brand-green-text w-fit">
+                <div className="rounded-lg p-2.5 bg-muted text-brand-accent-ink w-fit">
                   <Sparkles className="h-6 w-6" />
                 </div>
                 <h3 className="font-mono text-sm font-black text-foreground uppercase tracking-wider">

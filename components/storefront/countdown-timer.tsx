@@ -92,10 +92,10 @@ export default function CountdownTimer() {
 
       {/* Seconds */}
       <div className="flex flex-col items-center">
-        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-brand-green-text/20 bg-card font-mono text-xl sm:text-2xl font-black text-brand-green-text shadow-sm border-t-brand-green-text">
+        <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-lg border border-brand-accent-ink/20 bg-card font-mono text-xl sm:text-2xl font-black text-brand-accent-ink shadow-sm border-t-brand-accent-ink">
           {formatNumber(timeLeft.seconds)}
         </div>
-        <span className="mt-1 text-[10px] font-bold tracking-widest text-brand-green-text/80 uppercase">
+        <span className="mt-1 text-[10px] font-bold tracking-widest text-brand-accent-ink/80 uppercase">
           Sec
         </span>
       </div>

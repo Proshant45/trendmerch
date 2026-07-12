@@ -31,7 +31,7 @@ export default function Footer() {
                   letterSpacing="-6"
                 >
                   <tspan fill="#09090b">Trend</tspan>
-                  <tspan fill="#8aff00">Merch</tspan>
+                  <tspan fill="var(--brand-accent)">Merch</tspan>
                 </text>
 
                 {/* Descriptor */}
@@ -53,14 +53,14 @@ export default function Footer() {
               Bangladesh-focused social-commerce streetwear label. Re-imagining cultural symbols through heavy cotton aesthetics.
             </p>
             <div className="flex items-center space-x-2 text-muted-foreground text-xs font-semibold">
-              <MapPin className="h-3.5 w-3.5 text-brand-green-text shrink-0" />
+              <MapPin className="h-3.5 w-3.5 text-brand-accent-ink shrink-0" />
               <span>House 42, Road 11, Banani, Dhaka, Bangladesh</span>
             </div>
             <div className="flex space-x-3 pt-2">
               <Link
                 href="https://instagram.com"
                 target="_blank"
-                className="p-2 rounded-full border border-border hover:border-brand-green-text text-muted-foreground hover:text-brand-green-text transition-colors"
+                className="p-2 rounded-full border border-border hover:border-brand-accent-ink text-muted-foreground hover:text-brand-accent-ink transition-colors"
                 aria-label="Instagram"
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -72,7 +72,7 @@ export default function Footer() {
               <Link
                 href="https://facebook.com"
                 target="_blank"
-                className="p-2 rounded-full border border-border hover:border-brand-green-text text-muted-foreground hover:text-brand-green-text transition-colors"
+                className="p-2 rounded-full border border-border hover:border-brand-accent-ink text-muted-foreground hover:text-brand-accent-ink transition-colors"
                 aria-label="Facebook"
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -130,7 +130,7 @@ export default function Footer() {
                 placeholder="ENTER YOUR EMAIL"
                 required
                 aria-describedby={signupMessage ? "newsletter-status" : undefined}
-                className="flex-1 rounded bg-muted border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
+                className="flex-1 rounded bg-muted border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
               />
               <button
                 type="submit"

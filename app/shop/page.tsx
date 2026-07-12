@@ -187,7 +187,7 @@ export default function Shop() {
         {/* Shop Hero Section */}
         <section className="relative overflow-hidden border-b border-border bg-muted/20 py-12 md:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-2">
+            <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-2">
               ● Dispatch Within 24 Hours
             </span>
             <h1 className="font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-foreground">
@@ -212,8 +212,8 @@ export default function Shop() {
                     onClick={() => setSelectedCategory(ALL_CATEGORY)}
                     className={`px-4 py-2 rounded text-[11px] font-black uppercase tracking-wider border transition-all ${
                       selectedCategory === ALL_CATEGORY
-                        ? "bg-[#8aff00] text-black border-[#8aff00]"
-                        : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
+                        ? "bg-brand-accent text-white border-brand-accent"
+                        : "bg-muted text-muted-foreground border-border hover:border-brand-accent-ink/30 hover:text-foreground"
                     }`}
                   >
                     All
@@ -223,11 +223,11 @@ export default function Shop() {
                     const isChildActive = isParentActive && selectedCategory !== category.slug;
                     const isDirectlyActive = selectedCategory === category.slug;
 
-                    let btnClass = "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground";
+                    let btnClass = "bg-muted text-muted-foreground border-border hover:border-brand-accent-ink/30 hover:text-foreground";
                     if (isDirectlyActive) {
-                      btnClass = "bg-[#8aff00] text-black border-[#8aff00]";
+                      btnClass = "bg-brand-accent text-white border-brand-accent";
                     } else if (isChildActive) {
-                      btnClass = "border-brand-green-text text-brand-green-text bg-brand-green-text/10";
+                      btnClass = "border-brand-accent-ink text-brand-accent-ink bg-brand-accent-ink/10";
                     }
 
                     return (
@@ -249,8 +249,8 @@ export default function Shop() {
                       onClick={() => setSelectedCategory(activeParent.slug)}
                       className={`px-3 py-1.5 rounded text-[10px] font-black uppercase tracking-wider border transition-all ${
                         selectedCategory === activeParent.slug
-                          ? "bg-[#8aff00] text-black border-[#8aff00]"
-                          : "bg-background text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
+                          ? "bg-brand-accent text-white border-brand-accent"
+                          : "bg-background text-muted-foreground border-border hover:border-brand-accent-ink/30 hover:text-foreground"
                       }`}
                     >
                       View All {activeParent.name}
@@ -261,8 +261,8 @@ export default function Shop() {
                         onClick={() => setSelectedCategory(subcat.slug)}
                         className={`px-3 py-1.5 rounded text-[10px] font-black uppercase tracking-wider border transition-all ${
                           selectedCategory === subcat.slug
-                            ? "bg-[#8aff00] text-black border-[#8aff00]"
-                            : "bg-background text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
+                            ? "bg-brand-accent text-white border-brand-accent"
+                            : "bg-background text-muted-foreground border-border hover:border-brand-accent-ink/30 hover:text-foreground"
                         }`}
                       >
                         {subcat.name}
@@ -282,7 +282,7 @@ export default function Shop() {
                     placeholder="Search Products..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full rounded bg-muted border border-border pl-9 pr-4 py-2 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
+                    className="w-full rounded bg-muted border border-border pl-9 pr-4 py-2 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
                   />
                 </div>
 
@@ -291,7 +291,7 @@ export default function Shop() {
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="w-full rounded bg-muted border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all h-[34px] cursor-pointer"
+                    className="w-full rounded bg-muted border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all h-[34px] cursor-pointer"
                   >
                     <option value="default">SORT BY: DEFAULT</option>
                     <option value="price_asc">PRICE: LOW TO HIGH</option>
@@ -316,7 +316,7 @@ export default function Shop() {
                 </p>
                 <button
                   onClick={() => setRefreshTick((t) => t + 1)}
-                  className="mt-4 text-xs font-black text-brand-green-text uppercase tracking-widest hover:underline"
+                  className="mt-4 text-xs font-black text-brand-accent-ink uppercase tracking-widest hover:underline"
                 >
                   Retry
                 </button>
@@ -332,7 +332,7 @@ export default function Shop() {
                     setSearchQuery("");
                     setSortBy("default");
                   }}
-                  className="mt-4 text-xs font-black text-brand-green-text uppercase tracking-widest hover:underline"
+                  className="mt-4 text-xs font-black text-brand-accent-ink uppercase tracking-widest hover:underline"
                 >
                   Clear Filters
                 </button>

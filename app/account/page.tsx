@@ -167,7 +167,7 @@ function AccountDashboard() {
   if (isLoading) {
     return (
       <div className="mx-auto max-w-xl text-center py-32 px-4 flex-1">
-        <Loader2Icon className="animate-spin text-brand-green-text h-10 w-10 mx-auto" />
+        <Loader2Icon className="animate-spin text-brand-accent-ink h-10 w-10 mx-auto" />
         <p className="text-muted-foreground text-xs font-bold uppercase tracking-widest mt-4">
           Loading Account Hub...
         </p>
@@ -180,7 +180,7 @@ function AccountDashboard() {
       {/* Header Panel */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-6 gap-4">
         <div>
-          <span className="text-[10px] font-mono font-black text-brand-green-text uppercase tracking-widest block mb-1">
+          <span className="text-[10px] font-mono font-black text-brand-accent-ink uppercase tracking-widest block mb-1">
             ● Authorized Customer Account
           </span>
           <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase text-foreground tracking-tight">
@@ -205,7 +205,7 @@ function AccountDashboard() {
         <form onSubmit={handleProfileSubmit} className="lg:col-span-5 space-y-6">
           <div className="p-6 rounded-2xl border border-border bg-card shadow-md space-y-4">
             <div className="flex items-center space-x-2 border-b border-border pb-3">
-              <User className="h-5 w-5 text-brand-green-text" />
+              <User className="h-5 w-5 text-brand-accent-ink" />
               <h2 className="font-[family-name:var(--font-space-grotesk)] text-base font-black uppercase text-foreground">
                 Buyer Profile
               </h2>
@@ -236,7 +236,7 @@ function AccountDashboard() {
                 value={profileForm.name}
                 onChange={handleInputChange}
                 placeholder="YOUR NAME"
-                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all"
+                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
               />
             </div>
 
@@ -252,7 +252,7 @@ function AccountDashboard() {
                 value={profileForm.email}
                 onChange={handleInputChange}
                 placeholder="YOUR EMAIL"
-                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all"
+                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
               />
             </div>
 
@@ -269,7 +269,7 @@ function AccountDashboard() {
                   value={profileForm.default_district}
                   onChange={handleInputChange}
                   placeholder="DHAKA"
-                  className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all"
+                  className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
                 />
               </div>
 
@@ -284,7 +284,7 @@ function AccountDashboard() {
                   value={profileForm.default_area}
                   onChange={handleInputChange}
                   placeholder="MIRPUR"
-                  className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all"
+                  className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
                 />
               </div>
             </div>
@@ -301,7 +301,7 @@ function AccountDashboard() {
                 value={profileForm.default_address}
                 onChange={handleInputChange}
                 placeholder="DETAILED SHIPPING ADDRESS"
-                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text transition-all resize-none"
+                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all resize-none"
               />
             </div>
 
@@ -320,7 +320,7 @@ function AccountDashboard() {
         <div className="lg:col-span-7 space-y-6">
           <div className="p-6 rounded-2xl border border-border bg-card shadow-md space-y-4">
             <div className="flex items-center space-x-2 border-b border-border pb-3">
-              <Package className="h-5 w-5 text-brand-green-text" />
+              <Package className="h-5 w-5 text-brand-accent-ink" />
               <h2 className="font-[family-name:var(--font-space-grotesk)] text-base font-black uppercase text-foreground">
                 Purchase History
               </h2>
@@ -333,7 +333,7 @@ function AccountDashboard() {
                 </p>
                 <Link
                   href="/shop"
-                  className="inline-block py-2.5 px-5 bg-[#8aff00] hover:bg-[#a3ff33] text-black font-black text-[10px] uppercase tracking-widest rounded transition-all cursor-pointer"
+                  className="inline-block py-2.5 px-5 bg-brand-accent hover:bg-brand-accent-hover text-white font-black text-[10px] uppercase tracking-widest rounded transition-all cursor-pointer"
                 >
                   START SHOPPING Ready Stock
                 </Link>
@@ -343,7 +343,7 @@ function AccountDashboard() {
                 {orders.map((order) => (
                   <div
                     key={order.id}
-                    className="p-4 rounded-xl border border-border bg-muted/10 hover:border-brand-green-text/20 transition-all text-xs space-y-3"
+                    className="p-4 rounded-xl border border-border bg-muted/10 hover:border-brand-accent-ink/20 transition-all text-xs space-y-3"
                   >
                     <div className="flex justify-between items-center">
                       <div>
@@ -352,7 +352,7 @@ function AccountDashboard() {
                         </span>
                         <span className="font-bold text-foreground font-mono">{order.order_number}</span>
                       </div>
-                      <span className="font-mono text-brand-green-text font-black text-sm">
+                      <span className="font-mono text-brand-accent-ink font-black text-sm">
                         {poishaToTaka(order.total).toLocaleString()} BDT
                       </span>
                     </div>

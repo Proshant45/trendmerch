@@ -5,11 +5,12 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --color-brand-neon: var(--brand-neon);
-  --color-brand-neon-hover: var(--brand-neon-hover);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-hover: var(--brand-accent-hover);
   --color-trust-surface: var(--trust-surface);
   --color-trust-foreground: var(--trust-foreground);
-  --color-brand-green-text: var(--brand-green-text);
+  --color-brand-accent-ink: var(--brand-accent-ink);
+  --color-success: var(--success);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -54,11 +55,16 @@
 }
 
 :root {
-  --brand-neon: #8aff00;
-  --brand-neon-hover: oklch(0.93 0.22 138);
-  --brand-green-text: oklch(0.58 0.21 138);
-  --trust-surface: oklch(0.97 0.018 138);
-  --trust-foreground: oklch(0.38 0.12 138);
+  /* Cobalt brand accent — replaces the acid-green neon.
+     --brand-accent: solid fills, take white text (≈4.9:1).
+     --brand-accent-ink: accent text / focus rings on white (≈6:1). */
+  --brand-accent: oklch(0.55 0.17 255);
+  --brand-accent-hover: oklch(0.5 0.17 255);
+  --brand-accent-ink: oklch(0.5 0.15 255);
+  --trust-surface: oklch(0.97 0.02 255);
+  --trust-foreground: oklch(0.4 0.1 255);
+  /* Success / verified status stays green (≈5.2:1 on white). */
+  --success: oklch(0.52 0.13 152);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -144,7 +150,7 @@
     @apply py-3.5 text-sm;
   }
   .font-sans select {
-    @apply hover:border-foreground/30 focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-colors duration-200 cursor-pointer;
+    @apply hover:border-foreground/30 focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-colors duration-200 cursor-pointer;
   }
 }
 

@@ -44,7 +44,7 @@ export default function Terms() {
             <div className="space-y-12">
               {/* Section 1: Preorder Drop Policy */}
               <div className="flex gap-4 md:gap-6 items-start">
-                <div className="rounded-lg p-2.5 bg-muted border border-border text-brand-green-text flex-shrink-0 mt-1">
+                <div className="rounded-lg p-2.5 bg-muted border border-border text-brand-accent-ink flex-shrink-0 mt-1">
                   <Info className="h-5 w-5" />
                 </div>
                 <div className="space-y-3">
@@ -64,7 +64,7 @@ export default function Terms() {
 
               {/* Section 2: Manual Payment Verification */}
               <div className="flex gap-4 md:gap-6 items-start">
-                <div className="rounded-lg p-2.5 bg-muted border border-border text-brand-green-text flex-shrink-0 mt-1">
+                <div className="rounded-lg p-2.5 bg-muted border border-border text-brand-accent-ink flex-shrink-0 mt-1">
                   <Landmark className="h-5 w-5" />
                 </div>
                 <div className="space-y-3">
@@ -84,7 +84,7 @@ export default function Terms() {
 
               {/* Section 3: Shipping Rates and Zones */}
               <div className="flex gap-4 md:gap-6 items-start">
-                <div className="rounded-lg p-2.5 bg-muted border border-border text-brand-green-text flex-shrink-0 mt-1">
+                <div className="rounded-lg p-2.5 bg-muted border border-border text-brand-accent-ink flex-shrink-0 mt-1">
                   <Truck className="h-5 w-5" />
                 </div>
                 <div className="space-y-3">
@@ -108,7 +108,7 @@ export default function Terms() {
 
               {/* Section 4: Returns & Exchanges */}
               <div className="flex gap-4 md:gap-6 items-start">
-                <div className="rounded-lg p-2.5 bg-muted border border-border text-brand-green-text flex-shrink-0 mt-1">
+                <div className="rounded-lg p-2.5 bg-muted border border-border text-brand-accent-ink flex-shrink-0 mt-1">
                   <Scale className="h-5 w-5" />
                 </div>
                 <div className="space-y-3">

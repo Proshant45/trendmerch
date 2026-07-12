@@ -259,7 +259,7 @@ export default function CustomerReviews() {
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
           {/* Section Header */}
           <div className="space-y-2">
-            <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block">
+            <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block">
               {"// Community Feedback"}
             </span>
             <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase tracking-tight text-foreground">
@@ -276,8 +276,8 @@ export default function CustomerReviews() {
               onClick={() => setFilter("all")}
               className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
                 filter === "all"
-                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black"
-                  : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
+                  ? "bg-brand-accent text-white border-brand-accent font-black"
+                  : "bg-muted text-muted-foreground border-border hover:border-brand-accent-ink/30 hover:text-foreground"
               }`}
             >
               All ({reviews.length})
@@ -286,8 +286,8 @@ export default function CustomerReviews() {
               onClick={() => setFilter("5star")}
               className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
                 filter === "5star"
-                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black"
-                  : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
+                  ? "bg-brand-accent text-white border-brand-accent font-black"
+                  : "bg-muted text-muted-foreground border-border hover:border-brand-accent-ink/30 hover:text-foreground"
               }`}
             >
               5 Stars ({reviews.filter((r) => r.rating === 5).length})
@@ -296,8 +296,8 @@ export default function CustomerReviews() {
               onClick={() => setFilter("verified")}
               className={`px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border transition-all duration-300 ${
                 filter === "verified"
-                  ? "bg-[#8aff00] text-black border-[#8aff00] font-black"
-                  : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30 hover:text-foreground"
+                  ? "bg-brand-accent text-white border-brand-accent font-black"
+                  : "bg-muted text-muted-foreground border-border hover:border-brand-accent-ink/30 hover:text-foreground"
               }`}
             >
               Verified Buyers ({reviews.filter((r) => r.verified).length})
@@ -306,7 +306,7 @@ export default function CustomerReviews() {
             <button
               onClick={handleOpenModal}
               type="button"
-              className="px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border border-border text-foreground bg-muted hover:border-brand-green-text hover:text-brand-green-text transition-all duration-300 active:scale-95 ml-auto cursor-pointer"
+              className="px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg border border-border text-foreground bg-muted hover:border-brand-accent-ink hover:text-brand-accent-ink transition-all duration-300 active:scale-95 ml-auto cursor-pointer"
             >
               Write Feedback
             </button>
@@ -318,7 +318,7 @@ export default function CustomerReviews() {
           {filteredReviews.map((review) => (
             <div
               key={review.id}
-              className="group flex flex-col p-6 rounded-xl border border-border bg-card hover:border-brand-green-text/30 hover:shadow-md transition-all duration-500 ease-out"
+              className="group flex flex-col p-6 rounded-xl border border-border bg-card hover:border-brand-accent-ink/30 hover:shadow-md transition-all duration-500 ease-out"
             >
               {/* Rating and Date */}
               <div className="flex items-center justify-between mb-4">
@@ -328,7 +328,7 @@ export default function CustomerReviews() {
                       key={i}
                       className={`h-4.5 w-4.5 ${
                         i < review.rating
-                          ? "fill-[#8aff00] text-[#8aff00]"
+                          ? "fill-brand-accent text-brand-accent"
                           : "text-muted-foreground/30"
                       }`}
                     />
@@ -353,10 +353,10 @@ export default function CustomerReviews() {
                         {review.name}
                       </span>
                       {review.verified && (
-                        <CheckCircle className="h-3.5 w-3.5 text-brand-green-text" />
+                        <CheckCircle className="h-3.5 w-3.5 text-brand-accent-ink" />
                       )}
                     </div>
-                    <span className="text-[10px] font-bold text-brand-green-text uppercase tracking-wider block mt-0.5">
+                    <span className="text-[10px] font-bold text-brand-accent-ink uppercase tracking-wider block mt-0.5">
                       {review.location}, BD
                     </span>
                   </div>
@@ -376,7 +376,7 @@ export default function CustomerReviews() {
               {/* Close Button */}
               <button
                 onClick={() => setIsReviewModalOpen(false)}
-                className="absolute right-6 top-6 text-muted-foreground hover:text-brand-green-text active:scale-95 transition-all p-1"
+                className="absolute right-6 top-6 text-muted-foreground hover:text-brand-accent-ink active:scale-95 transition-all p-1"
                 aria-label="Close review editor"
               >
                 <X className="h-5 w-5" />
@@ -384,7 +384,7 @@ export default function CustomerReviews() {
 
               {/* Title */}
               <div className="mb-6">
-                <span className="text-[10px] font-black uppercase tracking-widest text-brand-green-text block mb-1">
+                <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-1">
                   {"// Voice of customer"}
                 </span>
                 <h2 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-foreground">
@@ -422,8 +422,8 @@ export default function CustomerReviews() {
                         onClick={() => setReviewType("service")}
                         className={`py-2 text-xs font-bold uppercase tracking-wider rounded border transition-all ${
                           reviewType === "service"
-                            ? "bg-[#8aff00] text-black border-[#8aff00]"
-                            : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30"
+                            ? "bg-brand-accent text-white border-brand-accent"
+                            : "bg-muted text-muted-foreground border-border hover:border-brand-accent-ink/30"
                         }`}
                       >
                         Store Service
@@ -436,8 +436,8 @@ export default function CustomerReviews() {
                           purchasedProducts.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                         } ${
                           reviewType === "product"
-                            ? "bg-[#8aff00] text-black border-[#8aff00]"
-                            : "bg-muted text-muted-foreground border-border hover:border-brand-green-text/30"
+                            ? "bg-brand-accent text-white border-brand-accent"
+                            : "bg-muted text-muted-foreground border-border hover:border-brand-accent-ink/30"
                         }`}
                       >
                         Product
@@ -455,7 +455,7 @@ export default function CustomerReviews() {
                         id="reviewerProduct"
                         value={selectedProductId}
                         onChange={(e) => setSelectedProductId(e.target.value)}
-                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all cursor-pointer h-9"
+                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all cursor-pointer h-9"
                       >
                         {purchasedProducts.map((product) => (
                           <option key={product.id} value={product.id}>
@@ -479,7 +479,7 @@ export default function CustomerReviews() {
                         required
                         value={newReview.name}
                         onChange={handleInputChange}
-                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
+                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
                       />
                     </div>
 
@@ -494,7 +494,7 @@ export default function CustomerReviews() {
                         required
                         value={newReview.location}
                         onChange={handleInputChange}
-                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all"
+                        className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
                       />
                     </div>
                   </div>
@@ -515,7 +515,7 @@ export default function CustomerReviews() {
                           <Star
                             className={`h-6 w-6 ${
                               star <= newReview.rating
-                                ? "fill-[#8aff00] text-[#8aff00]"
+                                ? "fill-brand-accent text-brand-accent"
                                 : "text-muted-foreground/30 hover:text-muted-foreground"
                             }`}
                           />
@@ -537,14 +537,14 @@ export default function CustomerReviews() {
                       value={newReview.text}
                       onChange={handleInputChange}
                       placeholder="SHARE YOUR DETAILED FEEDBACK REGARDING FABRIC WEIGHT, PRINT RESOLUTION, FIT PROFILE OR SHIPPING COURIER SPEED..."
-                      className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-green-text focus:ring-1 focus:ring-brand-green-text transition-all resize-none"
+                      className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all resize-none"
                     />
                   </div>
 
                   {/* Submit CTA */}
                   <button
                     type="submit"
-                    className="w-full mt-2 py-3 bg-[#8aff00] hover:bg-[#a3ff33] text-black font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer"
+                    className="w-full mt-2 py-3 bg-brand-accent hover:bg-brand-accent-hover text-white font-black text-xs uppercase tracking-widest rounded transition-all active:scale-[0.98] cursor-pointer"
                   >
                     Publish Feedback
                   </button>

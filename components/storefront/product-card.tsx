@@ -74,7 +74,7 @@ export default function ProductCard({
 
   return (
     <div
-      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card hover:border-brand-green-text/30 hover:shadow-md transition-all duration-500 ease-out"
+      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card hover:border-brand-accent-ink/30 hover:shadow-md transition-all duration-500 ease-out"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -112,7 +112,7 @@ export default function ProductCard({
           <span
             className={`absolute top-3 left-3 z-10 rounded px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${
               type === "preorder"
-                ? "bg-brand-neon text-black"
+                ? "bg-brand-accent text-white"
                 : "border border-border bg-card text-foreground"
             }`}
           >
@@ -142,7 +142,7 @@ export default function ProductCard({
                     className={`size-11 text-xs font-black rounded flex items-center justify-center transition-all ${
                       selectedSize === size
                         ? type === "preorder"
-                          ? "bg-brand-neon text-black"
+                          ? "bg-brand-accent text-white"
                           : "bg-white text-black"
                         : "bg-white/10 text-zinc-300 hover:bg-white/20 hover:text-white"
                     }`}
@@ -160,7 +160,7 @@ export default function ProductCard({
             onClick={handleAddToCart}
             className={`w-full py-2.5 px-4 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 transition-all ${
               type === "preorder"
-                ? "bg-brand-neon text-black hover:bg-brand-neon-hover active:scale-[0.98]"
+                ? "bg-brand-accent text-white hover:bg-brand-accent-hover active:scale-[0.98]"
                 : "bg-white text-black hover:bg-zinc-200 active:scale-[0.98]"
             }`}
           >
@@ -172,7 +172,7 @@ export default function ProductCard({
 
       {/* Info */}
       <Link href={`/products/${id}`} className="flex flex-col p-4 flex-grow">
-        <h3 className="font-mono text-sm font-bold text-foreground line-clamp-1 group-hover:text-brand-green-text transition-colors">
+        <h3 className="font-mono text-sm font-bold text-foreground line-clamp-1 group-hover:text-brand-accent-ink transition-colors">
           {name}
         </h3>
         {description && (
@@ -210,7 +210,7 @@ export default function ProductCard({
                   className={`size-11 text-xs font-black rounded flex items-center justify-center transition-all ${
                     selectedSize === size
                       ? type === "preorder"
-                        ? "bg-brand-neon text-black"
+                        ? "bg-brand-accent text-white"
                         : "bg-primary text-primary-foreground"
                       : "bg-muted text-muted-foreground hover:bg-zinc-200 active:scale-95"
                   }`}
@@ -227,7 +227,7 @@ export default function ProductCard({
           onClick={handleAddToCart}
           className={`w-full py-2.5 px-4 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 active:scale-[0.98] transition-all ${
             type === "preorder"
-              ? "bg-brand-neon text-black hover:bg-brand-neon-hover"
+              ? "bg-brand-accent text-white hover:bg-brand-accent-hover"
               : "bg-primary text-primary-foreground hover:bg-primary/90"
           }`}
         >

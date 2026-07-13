@@ -149,6 +149,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	inventoryAdmin := adminRoutes.Group("/inventory", s.requirePermission(admin.PermissionInventoryAdjust))
 	inventoryAdmin.POST("/adjustments", s.adjustInventory)
 	inventoryAdmin.GET("/reconciliation", s.inventoryReconciliation)
+	inventoryAdmin.GET("/movements", s.inventoryMovements)
+	inventoryAdmin.GET("/reservations", s.inventoryReservations)
 
 	// Customer Reviews Moderation
 	adminRoutes.GET("/product-reviews", s.reviewsHandler.ListAdminProductReviews)

@@ -39,6 +39,9 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	categoryID := "01980b53-aeaa-7000-8000-000000000071"
 	productID := "01980b53-aeaa-7000-8000-000000000072"
 	adminID := "01980b53-aeaa-7000-8000-000000000073"
+	if err := db.Exec("INSERT INTO users(id,name,email,password_hash,role,status) VALUES (?,'Inventory Admin','inventory-admin@example.com','test','admin','active')", adminID).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Exec("INSERT INTO categories(id,name,slug,status) VALUES (?,'HTTP Catalog','http-catalog','active')", categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +58,8 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	router.POST("/inventory/adjustments", s.adjustInventory)
 	router.GET("/inventory/variants", s.inventoryVariants)
 	router.GET("/inventory/reconciliation", s.inventoryReconciliation)
+	router.GET("/inventory/movements", s.inventoryMovements)
+	router.GET("/inventory/reservations", s.inventoryReservations)
 	catalogHandler := catalog.NewHandler(catalog.NewService(repo))
 	router.PUT("/variants/:id/merchandising", catalogHandler.UpdateVariantMerchandising)
 
@@ -66,6 +71,96 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	router.ServeHTTP(response, req)
 	if response.Code != http.StatusOK {
 		t.Fatalf("adjust inventory: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	for _, movement := range []struct {
+		body string
+		key  string
+	}{
+		{body: `{"variant_id":"` + variantID + `","quantity_delta":2,"reason":"restock","note":"Supplier receipt TM-42"}`, key: "http-restock"},
+		{body: `{"variant_id":"` + variantID + `","quantity_delta":-1,"reason":"damage","note":"Print defect"}`, key: "http-damage"},
+	} {
+		req = httptest.NewRequest(http.MethodPost, "/inventory/adjustments", bytes.NewReader([]byte(movement.body)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", movement.key)
+		response = httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		if response.Code != http.StatusOK {
+			t.Fatalf("post inventory movement: status=%d body=%s", response.Code, response.Body.String())
+		}
+	}
+
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/inventory/movements?reason=damage&direction=out&search=HTTPTEST&limit=1", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("list inventory movements: status=%d body=%s", response.Code, response.Body.String())
+	}
+	var movements struct {
+		Total int `json:"total"`
+		Data  []struct {
+			ProductName             string `json:"product_name"`
+			SKU                     string `json:"sku"`
+			LocationName            string `json:"location_name"`
+			QuantityDelta           int    `json:"quantity_delta"`
+			ResultingOnHandQuantity int    `json:"resulting_on_hand_quantity"`
+			Reason                  string `json:"reason"`
+			ActorName               string `json:"actor_name"`
+			Note                    string `json:"note"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &movements); err != nil {
+		t.Fatal(err)
+	}
+	if movements.Total != 1 || len(movements.Data) != 1 {
+		t.Fatalf("unexpected movements page: %#v", movements)
+	}
+	listedMovement := movements.Data[0]
+	if listedMovement.ProductName != "HTTP Product" || listedMovement.SKU == "" || listedMovement.LocationName != "Main" || listedMovement.QuantityDelta != -1 || listedMovement.ResultingOnHandQuantity != 6 || listedMovement.Reason != "damage" || listedMovement.ActorName != "Inventory Admin" || listedMovement.Note != "Print defect" {
+		t.Fatalf("unexpected movement: %#v", listedMovement)
+	}
+
+	orderID := "01980b53-aeaa-7000-8000-000000000074"
+	orderItemID := "01980b53-aeaa-7000-8000-000000000075"
+	reservationID := "01980b53-aeaa-7000-8000-000000000076"
+	if err := db.Exec(`INSERT INTO orders(id,order_number,customer_name,customer_phone_raw,customer_phone_normalized,delivery_address,order_type,subtotal,total,amount_due,payment_plan) VALUES (?,'TM-INV-0001','Customer','01700000000','+8801700000000','Dhaka','ready_stock',50000,50000,50000,'cod_only')`, orderID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO order_items(id,order_id,product_id,variant_id,product_name_snapshot,variant_label_snapshot,unit_price,quantity,line_total,fulfillment_type) VALUES (?,?,?,?,?,'Default',50000,2,100000,'stock')`, orderItemID, orderID, productID, variantID, "HTTP Product").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO stock_reservations(id,order_item_id,variant_id,location_id,quantity,state,idempotency_key) VALUES (?,?,?,'00000000-0000-0000-0000-000000000001',2,'active','http-reservation')`, reservationID, orderItemID, variantID).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/inventory/reservations?state=active&search=TM-INV", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("list inventory reservations: status=%d body=%s", response.Code, response.Body.String())
+	}
+	var reservations struct {
+		Total int `json:"total"`
+		Data  []struct {
+			OrderID      string `json:"order_id"`
+			OrderNumber  string `json:"order_number"`
+			ProductName  string `json:"product_name"`
+			SKU          string `json:"sku"`
+			LocationName string `json:"location_name"`
+			Quantity     int    `json:"quantity"`
+			State        string `json:"state"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &reservations); err != nil {
+		t.Fatal(err)
+	}
+	if reservations.Total != 1 || len(reservations.Data) != 1 {
+		t.Fatalf("unexpected reservations page: %#v", reservations)
+	}
+	listedReservation := reservations.Data[0]
+	if listedReservation.OrderID != orderID || listedReservation.OrderNumber != "TM-INV-0001" || listedReservation.ProductName != "HTTP Product" || listedReservation.SKU == "" || listedReservation.LocationName != "Main" || listedReservation.Quantity != 2 || listedReservation.State != "active" {
+		t.Fatalf("unexpected reservation: %#v", listedReservation)
+	}
+	if err := db.Exec("UPDATE stock_reservations SET state='released',released_at=now() WHERE id=?", reservationID).Error; err != nil {
+		t.Fatal(err)
 	}
 
 	response = httptest.NewRecorder()
@@ -84,7 +179,7 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &overview); err != nil {
 		t.Fatal(err)
 	}
-	if overview.Total != 1 || len(overview.Data) != 1 || overview.Data[0].VariantID != variantID || overview.Data[0].OnHandQuantity != 5 || overview.Data[0].AvailableQuantity != 5 {
+	if overview.Total != 1 || len(overview.Data) != 1 || overview.Data[0].VariantID != variantID || overview.Data[0].OnHandQuantity != 6 || overview.Data[0].AvailableQuantity != 6 {
 		t.Fatalf("unexpected overview: %#v", overview)
 	}
 

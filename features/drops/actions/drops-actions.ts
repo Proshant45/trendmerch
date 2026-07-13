@@ -10,8 +10,11 @@ import {
   updateDrop,
   updateDropStatus,
   addDropProduct,
+  addDropVariant,
   updateDropProduct,
+  updateDropVariant,
   removeDropProduct,
+  removeDropVariant,
 } from "@/lib/api/drops"
 import { requireAdminToken } from "@/lib/auth/session"
 import { DROP_STATUSES, PAYMENT_RULES } from "@/lib/domain/drops"
@@ -27,6 +30,9 @@ const createDropSchema = z.object({
   description: z.string().trim().optional(),
   starts_at: z.string().trim().optional(),
   closes_at: z.string().trim().optional(),
+  estimated_production_start: z.string().trim().optional(),
+  estimated_delivery_start: z.string().trim().optional(),
+  estimated_delivery_end: z.string().trim().optional(),
   payment_rule: z.enum(PAYMENT_RULES).optional(),
   advance_amount: z.preprocess(
     (val) => (val === "" || val === null || val === undefined ? undefined : Number(val)),
@@ -46,6 +52,9 @@ const updateDropSchema = z.object({
   description: z.string().trim().optional(),
   starts_at: z.string().trim().optional(),
   closes_at: z.string().trim().optional(),
+  estimated_production_start: z.string().trim().optional(),
+  estimated_delivery_start: z.string().trim().optional(),
+  estimated_delivery_end: z.string().trim().optional(),
   payment_rule: z.enum(PAYMENT_RULES).optional(),
   advance_amount: z.preprocess(
     (val) => (val === "" || val === null || val === undefined ? undefined : Number(val)),
@@ -90,6 +99,9 @@ export async function createDropAction(
     description: formData.get("description"),
     starts_at: formData.get("starts_at"),
     closes_at: formData.get("closes_at"),
+    estimated_production_start: formData.get("estimated_production_start"),
+    estimated_delivery_start: formData.get("estimated_delivery_start"),
+    estimated_delivery_end: formData.get("estimated_delivery_end"),
     payment_rule: formData.get("payment_rule") || undefined,
     advance_amount: formData.get("advance_amount"),
     minimum_order_threshold: formData.get("minimum_order_threshold"),
@@ -111,6 +123,9 @@ export async function createDropAction(
       ...parsed.data,
       starts_at: toISOOrUndefined(parsed.data.starts_at),
       closes_at: toISOOrUndefined(parsed.data.closes_at),
+      estimated_production_start: toISOOrUndefined(parsed.data.estimated_production_start),
+      estimated_delivery_start: toISOOrUndefined(parsed.data.estimated_delivery_start),
+      estimated_delivery_end: toISOOrUndefined(parsed.data.estimated_delivery_end),
     })
     dropId = drop.id
   } catch (error) {
@@ -135,6 +150,9 @@ export async function updateDropAction(
     description: formData.get("description"),
     starts_at: formData.get("starts_at"),
     closes_at: formData.get("closes_at"),
+    estimated_production_start: formData.get("estimated_production_start"),
+    estimated_delivery_start: formData.get("estimated_delivery_start"),
+    estimated_delivery_end: formData.get("estimated_delivery_end"),
     payment_rule: formData.get("payment_rule") || undefined,
     advance_amount: formData.get("advance_amount"),
     minimum_order_threshold: formData.get("minimum_order_threshold"),
@@ -155,6 +173,9 @@ export async function updateDropAction(
       ...parsed.data,
       starts_at: toISOOrUndefined(parsed.data.starts_at),
       closes_at: toISOOrUndefined(parsed.data.closes_at),
+      estimated_production_start: toISOOrUndefined(parsed.data.estimated_production_start),
+      estimated_delivery_start: toISOOrUndefined(parsed.data.estimated_delivery_start),
+      estimated_delivery_end: toISOOrUndefined(parsed.data.estimated_delivery_end),
     })
   } catch (error) {
     return {
@@ -194,14 +215,14 @@ export async function updateDropStatusAction(
 export async function addDropProductAction(
   dropId: string,
   productId: string,
-  dropPrice?: number,
+  productionMinimum?: number,
 ): Promise<{ ok: boolean; message: string }> {
   const token = await requireAdminToken()
 
   try {
     await addDropProduct(token, dropId, {
       product_id: productId,
-      drop_price: dropPrice,
+      production_minimum: productionMinimum,
     })
   } catch (error) {
     return {
@@ -217,7 +238,7 @@ export async function addDropProductAction(
 export async function updateDropProductAction(
   dropProductId: string,
   dropId: string,
-  input: { sort_order?: number; featured?: boolean; drop_price?: number | null },
+  input: { sort_order?: number; featured?: boolean; production_minimum?: number | null },
 ): Promise<{ ok: boolean; message: string }> {
   const token = await requireAdminToken()
 
@@ -232,6 +253,56 @@ export async function updateDropProductAction(
 
   revalidatePath(`/admin/drops/${dropId}`)
   return { ok: true, message: "Drop product updated." }
+}
+
+export async function addDropVariantAction(
+  dropId: string,
+  dropProductId: string,
+  input: { variant_id: string; preorder_price: number; required_advance: number },
+): Promise<{ ok: boolean; message: string }> {
+  const token = await requireAdminToken()
+
+  try {
+    await addDropVariant(token, dropProductId, input)
+  } catch (error) {
+    return { ok: false, message: apiMessage(error, "Could not add preorder variant.") }
+  }
+
+  revalidatePath(`/admin/drops/${dropId}`)
+  return { ok: true, message: "Preorder variant added." }
+}
+
+export async function updateDropVariantAction(
+  dropId: string,
+  dropVariantId: string,
+  input: { preorder_price?: number; required_advance?: number },
+): Promise<{ ok: boolean; message: string }> {
+  const token = await requireAdminToken()
+
+  try {
+    await updateDropVariant(token, dropVariantId, input)
+  } catch (error) {
+    return { ok: false, message: apiMessage(error, "Could not update preorder variant.") }
+  }
+
+  revalidatePath(`/admin/drops/${dropId}`)
+  return { ok: true, message: "Preorder terms updated." }
+}
+
+export async function removeDropVariantAction(
+  dropId: string,
+  dropVariantId: string,
+): Promise<{ ok: boolean; message: string }> {
+  const token = await requireAdminToken()
+
+  try {
+    await removeDropVariant(token, dropVariantId)
+  } catch (error) {
+    return { ok: false, message: apiMessage(error, "Could not remove preorder variant.") }
+  }
+
+  revalidatePath(`/admin/drops/${dropId}`)
+  return { ok: true, message: "Preorder variant removed." }
 }
 
 export async function removeDropProductAction(

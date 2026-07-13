@@ -50,7 +50,20 @@ export type DropProduct = {
   sort_order: number
   featured: boolean
   drop_price?: number | null
+  production_minimum?: number | null
+  variants: DropVariant[]
   created_at: string
+}
+
+export type DropVariant = {
+  id: string
+  drop_product_id: string
+  variant_id: string
+  sku: string
+  preorder_price: number
+  required_advance: number
+  created_at: string
+  updated_at: string
 }
 
 export type DropDetail = Drop & {
@@ -101,10 +114,5 @@ export function canAddRemoveProducts(status: DropStatus) {
 }
 
 export function canEditDropProduct(status: DropStatus) {
-  return (
-    status === "draft" ||
-    status === "scheduled" ||
-    status === "live" ||
-    status === "closing_soon"
-  )
+  return status === "draft" || status === "scheduled"
 }

@@ -1,7 +1,16 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { Loader2Icon, PlusIcon, Trash2Icon, Edit2Icon, CheckIcon, XIcon } from "lucide-react"
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  Edit2Icon,
+  Loader2Icon,
+  PlusIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -19,9 +28,10 @@ import type { DropProduct, DropStatus } from "@/lib/domain/drops"
 import { canAddRemoveProducts, canEditDropProduct } from "@/lib/domain/drops"
 import {
   addDropProductAction,
-  updateDropProductAction,
   removeDropProductAction,
+  updateDropProductAction,
 } from "@/features/drops/actions/drops-actions"
+import { DropVariantManager } from "@/features/drops/components/drop-variant-manager"
 
 type DropProductManagerProps = {
   dropId: string
@@ -37,233 +47,148 @@ export function DropProductManager({
   catalogProducts,
 }: DropProductManagerProps) {
   const [isPending, startTransition] = useTransition()
-  
-  // Local state for adding product
   const [selectedProductId, setSelectedProductId] = useState("")
-  const [newDropPrice, setNewDropPrice] = useState("")
-  
-  // Local state for inline editing
+  const [newProductionMinimum, setNewProductionMinimum] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [editPrice, setEditPrice] = useState("")
+  const [expandedId, setExpandedId] = useState<string | null>(
+    dropProducts.find((product) => !product.variants?.length)?.id ?? null,
+  )
+  const [editMinimum, setEditMinimum] = useState("")
   const [editSortOrder, setEditSortOrder] = useState("")
   const [editFeatured, setEditFeatured] = useState(false)
 
   const isAddRemoveAllowed = canAddRemoveProducts(dropStatus)
   const isEditAllowed = canEditDropProduct(dropStatus)
-
-  // Filter out products already in the drop
-  const dropProductIds = new Set(dropProducts.map((p) => p.product_id))
+  const productById = new Map(catalogProducts.map((product) => [product.id, product]))
+  const selectedProductIds = new Set(dropProducts.map((product) => product.product_id))
   const availableProducts = catalogProducts.filter(
-    (p) => !dropProductIds.has(p.id) && p.status !== "archived"
+    (product) => product.status === "active" && !selectedProductIds.has(product.id),
   )
 
-  const handleAddProduct = () => {
+  function handleAddProduct() {
+    const minimum = Number(newProductionMinimum)
     if (!selectedProductId) {
-      toast.error("Please select a product.")
+      toast.error("Select a storefront-ready product.")
       return
     }
-
-    const price = newDropPrice ? Number(newDropPrice) : undefined
-    if (price !== undefined && (isNaN(price) || price < 0)) {
-      toast.error("Price must be a valid positive number.")
+    if (!Number.isInteger(minimum) || minimum < 1) {
+      toast.error("Production minimum must be at least 1 unit.")
       return
     }
 
     startTransition(async () => {
-      const res = await addDropProductAction(dropId, selectedProductId, price)
-      if (res.ok) {
-        toast.success(res.message)
-        setSelectedProductId("")
-        setNewDropPrice("")
-      } else {
-        toast.error(res.message)
+      const result = await addDropProductAction(dropId, selectedProductId, minimum)
+      if (!result.ok) {
+        toast.error(result.message)
+        return
       }
+      toast.success(result.message)
+      setSelectedProductId("")
+      setNewProductionMinimum("")
     })
   }
 
-  const handleStartEdit = (dp: DropProduct) => {
-    setEditingId(dp.id)
-    setEditPrice(dp.drop_price?.toString() ?? "")
-    setEditSortOrder(dp.sort_order.toString())
-    setEditFeatured(dp.featured)
+  function startEdit(product: DropProduct) {
+    setEditingId(product.id)
+    setEditMinimum(product.production_minimum?.toString() ?? "")
+    setEditSortOrder(product.sort_order.toString())
+    setEditFeatured(product.featured)
   }
 
-  const handleSaveEdit = (dpId: string) => {
-    const price = editPrice ? Number(editPrice) : null
-    if (price !== null && (isNaN(price) || price < 0)) {
-      toast.error("Price must be a valid positive number.")
+  function saveEdit(dropProductId: string) {
+    const productionMinimum = Number(editMinimum)
+    const sortOrder = Number(editSortOrder)
+    if (!Number.isInteger(productionMinimum) || productionMinimum < 1) {
+      toast.error("Production minimum must be at least 1 unit.")
       return
     }
-
-    const sortOrder = Number(editSortOrder)
-    if (isNaN(sortOrder) || sortOrder < 0) {
-      toast.error("Sort order must be a valid number.")
+    if (!Number.isInteger(sortOrder) || sortOrder < 0) {
+      toast.error("Sort order must be zero or greater.")
       return
     }
 
     startTransition(async () => {
-      const res = await updateDropProductAction(dpId, dropId, {
-        drop_price: price,
+      const result = await updateDropProductAction(dropProductId, dropId, {
+        production_minimum: productionMinimum,
         sort_order: sortOrder,
         featured: editFeatured,
       })
-      if (res.ok) {
-        toast.success(res.message)
-        setEditingId(null)
-      } else {
-        toast.error(res.message)
+      if (!result.ok) {
+        toast.error(result.message)
+        return
       }
+      toast.success(result.message)
+      setEditingId(null)
     })
   }
 
-  const handleRemoveProduct = (dpId: string) => {
-    if (!confirm("Are you sure you want to remove this product from the drop?")) {
+  function removeProduct(dropProductId: string) {
+    if (!confirm("Remove this product and all of its selected preorder variants?")) {
       return
     }
-
     startTransition(async () => {
-      const res = await removeDropProductAction(dpId, dropId)
-      if (res.ok) {
-        toast.success(res.message)
-      } else {
-        toast.error(res.message)
+      const result = await removeDropProductAction(dropProductId, dropId)
+      if (!result.ok) {
+        toast.error(result.message)
+        return
       }
+      toast.success(result.message)
     })
   }
 
   return (
-    <div className="grid gap-6">
-      {/* Product List Table */}
+    <div className="grid gap-5">
       <div className="overflow-hidden rounded-md border bg-background">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Product Name</TableHead>
-              <TableHead>Base Price</TableHead>
-              <TableHead>Drop Price</TableHead>
+              <TableHead>Product</TableHead>
+              <TableHead>Selected variants</TableHead>
+              <TableHead>Production minimum</TableHead>
               <TableHead>Featured</TableHead>
-              <TableHead>Sort Order</TableHead>
-              {isEditAllowed && <TableHead className="text-right">Actions</TableHead>}
+              <TableHead>Sort</TableHead>
+              {(isEditAllowed || isAddRemoveAllowed) && (
+                <TableHead className="text-right">Actions</TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {dropProducts.map((dp) => {
-              const isEditing = editingId === dp.id
+            {dropProducts.map((dropProduct) => {
+              const isEditing = editingId === dropProduct.id
+              const isExpanded = expandedId === dropProduct.id
+              const product = productById.get(dropProduct.product_id)
+              const variantCount = dropProduct.variants?.length ?? 0
 
               return (
-                <TableRow key={dp.id}>
-                  <TableCell className="font-medium">
-                    {dp.product_name}
-                  </TableCell>
-                  <TableCell>৳{dp.base_price}</TableCell>
-                  <TableCell>
-                    {isEditing ? (
-                      <Input
-                        type="number"
-                        min={0}
-                        value={editPrice}
-                        onChange={(e) => setEditPrice(e.target.value)}
-                        className="h-8 w-24"
-                        placeholder={`৳${dp.base_price}`}
-                      />
-                    ) : (
-                      dp.drop_price !== null && dp.drop_price !== undefined ? (
-                        <span className="font-semibold text-emerald-600">৳{dp.drop_price}</span>
-                      ) : (
-                        <span className="text-muted-foreground italic">Use base price (৳{dp.base_price})</span>
-                      )
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {isEditing ? (
-                      <input
-                        type="checkbox"
-                        checked={editFeatured}
-                        onChange={(e) => setEditFeatured(e.target.checked)}
-                        className="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                    ) : (
-                      dp.featured ? (
-                        <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
-                          Featured
-                        </span>
-                      ) : (
-                        "-"
-                      )
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {isEditing ? (
-                      <Input
-                        type="number"
-                        min={0}
-                        value={editSortOrder}
-                        onChange={(e) => setEditSortOrder(e.target.value)}
-                        className="h-8 w-20"
-                      />
-                    ) : (
-                      dp.sort_order
-                    )}
-                  </TableCell>
-                  {isEditAllowed && (
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        {isEditing ? (
-                          <>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleSaveEdit(dp.id)}
-                              disabled={isPending}
-                            >
-                              <CheckIcon className="size-3" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setEditingId(null)}
-                              disabled={isPending}
-                            >
-                              <XIcon className="size-3" />
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleStartEdit(dp)}
-                              disabled={isPending}
-                            >
-                              <Edit2Icon className="size-3 mr-1" />
-                              Edit
-                            </Button>
-                            {isAddRemoveAllowed && (
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => handleRemoveProduct(dp.id)}
-                                disabled={isPending}
-                              >
-                                <Trash2Icon className="size-3" />
-                              </Button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </TableCell>
-                  )}
-                </TableRow>
+                <ProductRows
+                  key={dropProduct.id}
+                  dropId={dropId}
+                  dropProduct={dropProduct}
+                  catalogProduct={product}
+                  isEditing={isEditing}
+                  isExpanded={isExpanded}
+                  isPending={isPending}
+                  isEditAllowed={isEditAllowed}
+                  isAddRemoveAllowed={isAddRemoveAllowed}
+                  editMinimum={editMinimum}
+                  editSortOrder={editSortOrder}
+                  editFeatured={editFeatured}
+                  variantCount={variantCount}
+                  onMinimumChange={setEditMinimum}
+                  onSortOrderChange={setEditSortOrder}
+                  onFeaturedChange={setEditFeatured}
+                  onEdit={() => startEdit(dropProduct)}
+                  onCancelEdit={() => setEditingId(null)}
+                  onSave={() => saveEdit(dropProduct.id)}
+                  onRemove={() => removeProduct(dropProduct.id)}
+                  onToggleVariants={() => setExpandedId(isExpanded ? null : dropProduct.id)}
+                />
               )
             })}
-
             {dropProducts.length === 0 && (
               <TableRow>
-                <TableCell
-                  colSpan={isEditAllowed ? 6 : 5}
-                  className="h-24 text-center text-muted-foreground"
-                >
-                  No products in this drop yet.
+                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                  Add a storefront-ready product, then select its preorder variants and terms.
                 </TableCell>
               </TableRow>
             )}
@@ -271,65 +196,155 @@ export function DropProductManager({
         </Table>
       </div>
 
-      {/* Add Product section */}
       {isAddRemoveAllowed && (
-        <div className="rounded-md border p-4 bg-muted/40">
-          <h4 className="text-sm font-semibold mb-3">Add Product to Drop</h4>
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="grid gap-1.5 flex-1 min-w-[200px]">
-              <label htmlFor="select-product" className="text-xs font-medium text-muted-foreground">
-                Product
-              </label>
+        <section className="rounded-md border bg-muted/40 p-4" aria-labelledby="add-drop-product">
+          <div className="mb-3 grid gap-0.5">
+            <h3 id="add-drop-product" className="text-sm font-semibold">Add product</h3>
+            <p className="text-xs text-muted-foreground">Only active catalog products can be committed to a preorder drop.</p>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="grid min-w-[15rem] flex-1 gap-1.5 text-xs font-medium text-muted-foreground" htmlFor="select-product">
+              Product
               <select
                 id="select-product"
                 value={selectedProductId}
-                onChange={(e) => setSelectedProductId(e.target.value)}
+                onChange={(event) => setSelectedProductId(event.target.value)}
                 disabled={isPending || availableProducts.length === 0}
-                className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
               >
-                <option value="">Select a product...</option>
-                {availableProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} (Base: ৳{p.base_price})
-                  </option>
+                <option value="">Select a product…</option>
+                {availableProducts.map((product) => (
+                  <option key={product.id} value={product.id}>{product.name}</option>
                 ))}
               </select>
-            </div>
-            <div className="grid gap-1.5 w-32">
-              <label htmlFor="new-drop-price" className="text-xs font-medium text-muted-foreground">
-                Drop Price Override (৳)
-              </label>
+            </label>
+            <label className="grid w-40 gap-1.5 text-xs font-medium text-muted-foreground" htmlFor="production-minimum">
+              Minimum units
               <Input
-                id="new-drop-price"
+                id="production-minimum"
+                min={1}
                 type="number"
-                min={0}
-                value={newDropPrice}
-                onChange={(e) => setNewDropPrice(e.target.value)}
+                value={newProductionMinimum}
+                onChange={(event) => setNewProductionMinimum(event.target.value)}
                 disabled={isPending || !selectedProductId}
-                placeholder="Optional"
-                className="h-9"
+                placeholder="e.g. 24"
               />
-            </div>
-            <Button
-              onClick={handleAddProduct}
-              disabled={isPending || !selectedProductId}
-              className="h-9"
-            >
-              {isPending ? (
-                <Loader2Icon className="size-4 animate-spin mr-1" />
-              ) : (
-                <PlusIcon className="size-4 mr-1" />
-              )}
-              Add to Drop
+            </label>
+            <Button onClick={handleAddProduct} disabled={isPending || !selectedProductId} className="h-9">
+              {isPending ? <Loader2Icon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}
+              Add product
             </Button>
           </div>
-          {availableProducts.length === 0 && (
-            <p className="text-xs text-muted-foreground mt-2">
-              No additional active products available to add.
-            </p>
-          )}
-        </div>
+        </section>
       )}
     </div>
+  )
+}
+
+function ProductRows({
+  dropId,
+  dropProduct,
+  catalogProduct,
+  isEditing,
+  isExpanded,
+  isPending,
+  isEditAllowed,
+  isAddRemoveAllowed,
+  editMinimum,
+  editSortOrder,
+  editFeatured,
+  variantCount,
+  onMinimumChange,
+  onSortOrderChange,
+  onFeaturedChange,
+  onEdit,
+  onCancelEdit,
+  onSave,
+  onRemove,
+  onToggleVariants,
+}: {
+  dropId: string
+  dropProduct: DropProduct
+  catalogProduct?: Product
+  isEditing: boolean
+  isExpanded: boolean
+  isPending: boolean
+  isEditAllowed: boolean
+  isAddRemoveAllowed: boolean
+  editMinimum: string
+  editSortOrder: string
+  editFeatured: boolean
+  variantCount: number
+  onMinimumChange: (value: string) => void
+  onSortOrderChange: (value: string) => void
+  onFeaturedChange: (value: boolean) => void
+  onEdit: () => void
+  onCancelEdit: () => void
+  onSave: () => void
+  onRemove: () => void
+  onToggleVariants: () => void
+}) {
+  return (
+    <>
+      <TableRow>
+        <TableCell className="font-medium">{dropProduct.product_name}</TableCell>
+        <TableCell>
+          <Button variant="ghost" size="sm" onClick={onToggleVariants} className="-ml-2 font-mono text-xs">
+            {isExpanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+            {variantCount} selected
+          </Button>
+        </TableCell>
+        <TableCell>
+          {isEditing ? (
+            <Input min={1} type="number" value={editMinimum} onChange={(event) => onMinimumChange(event.target.value)} className="h-8 w-24" />
+          ) : (
+            <span className="font-mono text-sm">{dropProduct.production_minimum ?? "—"}</span>
+          )}
+        </TableCell>
+        <TableCell>
+          {isEditing ? (
+            <input aria-label="Featured product" checked={editFeatured} type="checkbox" onChange={(event) => onFeaturedChange(event.target.checked)} className="size-4 accent-primary" />
+          ) : dropProduct.featured ? "Yes" : "—"}
+        </TableCell>
+        <TableCell>
+          {isEditing ? (
+            <Input min={0} type="number" value={editSortOrder} onChange={(event) => onSortOrderChange(event.target.value)} className="h-8 w-20" />
+          ) : dropProduct.sort_order}
+        </TableCell>
+        {(isEditAllowed || isAddRemoveAllowed) && (
+          <TableCell className="text-right">
+            <div className="flex justify-end gap-1">
+              {isEditing ? (
+                <>
+                  <Button aria-label="Save product changes" size="icon-sm" variant="outline" onClick={onSave} disabled={isPending}><CheckIcon /></Button>
+                  <Button aria-label="Cancel product changes" size="icon-sm" variant="ghost" onClick={onCancelEdit} disabled={isPending}><XIcon /></Button>
+                </>
+              ) : (
+                <>
+                  {isEditAllowed && <Button size="sm" variant="outline" onClick={onEdit} disabled={isPending}><Edit2Icon /> Edit</Button>}
+                  {isAddRemoveAllowed && <Button aria-label="Remove product" size="icon-sm" variant="destructive" onClick={onRemove} disabled={isPending}><Trash2Icon /></Button>}
+                </>
+              )}
+            </div>
+          </TableCell>
+        )}
+      </TableRow>
+      {isExpanded && (
+        <TableRow className="bg-muted/35 hover:bg-muted/35">
+          <TableCell colSpan={6} className="p-4">
+            {catalogProduct ? (
+              <DropVariantManager
+                catalogProduct={catalogProduct}
+                dropId={dropId}
+                dropProduct={dropProduct}
+                editable={isEditAllowed}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">This catalog product is unavailable for variant configuration.</p>
+            )}
+          </TableCell>
+        </TableRow>
+      )}
+    </>
   )
 }

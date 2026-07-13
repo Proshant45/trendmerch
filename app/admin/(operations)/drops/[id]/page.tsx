@@ -39,7 +39,7 @@ export default async function DropDetailPage({
     <>
       <PageHeader
         title={`${dropDetail.name} (${dropDetail.code})`}
-        description="Configure drop attributes, transition lifecycle status, and manage drop specific products."
+        description="Set the customer promise, select exact preorder variants, and lock commercial terms before opening the drop."
         actions={
           <Button variant="outline" render={<Link href="/admin/drops" />}>
             <ChevronLeftIcon aria-hidden />
@@ -66,11 +66,11 @@ export default async function DropDetailPage({
             </CardContent>
           </Card>
 
-          {/* Products card */}
+          {/* Assortment card */}
           <Card className="rounded-md">
             <CardHeader className="border-b pb-4 flex flex-row items-center justify-between">
               <CardTitle className="text-base font-semibold">
-                Drop Products
+                Preorder Assortment
               </CardTitle>
               <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded font-mono">
                 {dropDetail.products?.length || 0} product(s)

@@ -183,6 +183,47 @@ export function DropForm({
           </Field>
         </div>
 
+        <div className="border-t pt-5">
+          <div className="mb-4 grid gap-0.5">
+            <h2 className="text-sm font-semibold">Delivery promise</h2>
+            <p className="text-xs text-muted-foreground">
+              These dates are required before a drop can be scheduled or opened.
+            </p>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-3">
+            <Field data-invalid={Boolean(state.fieldErrors?.estimated_production_start)}>
+              <FieldLabel htmlFor="estimated-production-start">Production starts</FieldLabel>
+              <Input
+                id="estimated-production-start"
+                name="estimated_production_start"
+                type="datetime-local"
+                defaultValue={toLocalDatetimeValue(drop?.estimated_production_start)}
+                disabled={isPending}
+              />
+            </Field>
+            <Field data-invalid={Boolean(state.fieldErrors?.estimated_delivery_start)}>
+              <FieldLabel htmlFor="estimated-delivery-start">Delivery starts</FieldLabel>
+              <Input
+                id="estimated-delivery-start"
+                name="estimated_delivery_start"
+                type="datetime-local"
+                defaultValue={toLocalDatetimeValue(drop?.estimated_delivery_start)}
+                disabled={isPending}
+              />
+            </Field>
+            <Field data-invalid={Boolean(state.fieldErrors?.estimated_delivery_end)}>
+              <FieldLabel htmlFor="estimated-delivery-end">Delivery ends</FieldLabel>
+              <Input
+                id="estimated-delivery-end"
+                name="estimated_delivery_end"
+                type="datetime-local"
+                defaultValue={toLocalDatetimeValue(drop?.estimated_delivery_end)}
+                disabled={isPending}
+              />
+            </Field>
+          </div>
+        </div>
+
         {/* Payment Config */}
         <div className="grid gap-5 sm:grid-cols-3">
           <Field data-invalid={Boolean(state.fieldErrors?.payment_rule)}>

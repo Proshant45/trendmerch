@@ -4,6 +4,7 @@ import type {
   DropDetail,
   DropProduct,
   DropStatus,
+  DropVariant,
   PaymentRule,
 } from "@/lib/domain/drops"
 
@@ -100,12 +101,14 @@ export type AddDropProductInput = {
   sort_order?: number
   featured?: boolean
   drop_price?: number | null
+  production_minimum?: number | null
 }
 
 export type UpdateDropProductInput = {
   sort_order?: number
   featured?: boolean
   drop_price?: number | null
+  production_minimum?: number | null
 }
 
 export async function listDropProducts(token: string, dropId: string) {
@@ -138,6 +141,50 @@ export async function updateDropProduct(
 
 export async function removeDropProduct(token: string, id: string) {
   return apiFetch<void>(`/admin/drop-products/${id}`, {
+    method: "DELETE",
+    token,
+  })
+}
+
+// --- Drop Variants API ---
+
+export type AddDropVariantInput = {
+  variant_id: string
+  preorder_price: number
+  required_advance: number
+}
+
+export type UpdateDropVariantInput = {
+  preorder_price?: number
+  required_advance?: number
+}
+
+export async function addDropVariant(
+  token: string,
+  dropProductId: string,
+  input: AddDropVariantInput,
+) {
+  return apiFetch<DropVariant>(`/admin/drop-products/${dropProductId}/variants`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export async function updateDropVariant(
+  token: string,
+  id: string,
+  input: UpdateDropVariantInput,
+) {
+  return apiFetch<DropVariant>(`/admin/drop-variants/${id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export async function removeDropVariant(token: string, id: string) {
+  return apiFetch<void>(`/admin/drop-variants/${id}`, {
     method: "DELETE",
     token,
   })

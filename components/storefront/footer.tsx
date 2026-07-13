@@ -101,16 +101,16 @@ export default function Footer() {
               <input
                 type="email"
                 id="newsletter-email"
-                placeholder="ENTER YOUR EMAIL"
+                placeholder="Email address"
                 required
                 aria-describedby={signupMessage ? "newsletter-status" : undefined}
-                className="flex-1 rounded bg-muted border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
+                className="min-h-11 flex-1 rounded border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-accent-ink focus:outline-none focus:ring-1 focus:ring-brand-accent-ink transition-colors"
               />
               <button
                 type="submit"
-                className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded text-xs font-black uppercase tracking-widest transition-colors"
+                className="min-h-11 rounded bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               >
-                JOIN
+                Join
               </button>
             </form>
             <p id="newsletter-status" role="status" className="min-h-5 text-xs text-muted-foreground">
@@ -120,9 +120,9 @@ export default function Footer() {
         </div>
 
         {/* Bottom block */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-[10px] text-muted-foreground font-bold">
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-muted-foreground font-semibold">
           <span>© {new Date().getFullYear()} TRENDMERCH. ALL RIGHTS RESERVED.</span>
-          <span className="mt-2 sm:mt-0 font-mono tracking-widest text-[9px]">
+          <span className="mt-2 sm:mt-0 font-mono">
             MADE IN BANGLADESH {"//"} DHAKA CITY
           </span>
         </div>

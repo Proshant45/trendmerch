@@ -10,6 +10,10 @@ export interface Product {
   category: string;
 }
 
+// Mock campaign deadline. Replace with the admin-managed drop close timestamp
+// when the public drops endpoint is connected.
+export const DROP_01_CLOSES_AT = "2026-07-18T23:59:59+06:00";
+
 export const preorders: Product[] = [
   {
     id: "pre_01",

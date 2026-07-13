@@ -1,468 +1,124 @@
-"use client";
-
-import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Search, Truck, RefreshCw, X } from "lucide-react";
+import { ArrowRight, Search, SlidersHorizontal, Truck } from "lucide-react";
 
 import { CartProvider } from "@/components/storefront/cart-context";
-import Navbar from "@/components/storefront/navbar";
-import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
+import Footer from "@/components/storefront/footer";
+import Navbar from "@/components/storefront/navbar";
 import ProductCard from "@/components/storefront/product-card";
-import {
-  listPublicCategories,
-  listPublicProducts,
-  toStorefrontProduct,
-  type PublicCategory,
-  type PublicProductSort,
-  type StorefrontProduct,
-} from "@/lib/api/public-catalog";
+import { type PublicProductSort } from "@/lib/api/public-catalog";
+import { getStorefrontCatalog } from "@/lib/storefront/catalog";
 
-const ALL_CATEGORY = "All";
-
-// Maps the storefront sort selector to the backend `sort` query value.
-const SORT_MAP: Record<string, PublicProductSort | undefined> = {
-  default: "newest",
-  price_asc: "price_asc",
-  price_desc: "price_desc",
-  name_asc: "name_asc",
-};
-
-const SORT_LABELS: { value: string; label: string }[] = [
-  { value: "default", label: "Newest" },
+const SORTS: Array<{ value: PublicProductSort; label: string }> = [
+  { value: "newest", label: "Newest first" },
   { value: "price_asc", label: "Price: low to high" },
   { value: "price_desc", label: "Price: high to low" },
   { value: "name_asc", label: "Name: A–Z" },
 ];
 
-function getDescendantSlugs(parentSlug: string, categoriesList: PublicCategory[]): string[] {
-  const parent = categoriesList.find((c) => c.slug === parentSlug);
-  if (!parent) return [parentSlug];
+type ShopQuery = { q?: string | string[]; category?: string | string[]; sort?: string | string[]; page?: string | string[] };
 
-  const slugs = [parentSlug];
-  const queue = [parent.id];
+export default async function Shop({ searchParams }: { searchParams: Promise<ShopQuery> }) {
+  const query = await searchParams;
+  const search = single(query.q).trim();
+  const category = single(query.category);
+  const requestedSort = single(query.sort) as PublicProductSort;
+  const sort = SORTS.some((item) => item.value === requestedSort) ? requestedSort : "newest";
+  const page = Math.max(1, Number.parseInt(single(query.page) || "1", 10) || 1);
 
-  while (queue.length > 0) {
-    const currentId = queue.shift()!;
-    const children = categoriesList.filter((c) => c.parent_category_id === currentId);
-    children.forEach((child) => {
-      slugs.push(child.slug);
-      queue.push(child.id);
-    });
-  }
-
-  return slugs;
-}
-
-export default function Shop() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORY);
-  const [sortBy, setSortBy] = useState("default");
-
-  const [categories, setCategories] = useState<PublicCategory[]>([]);
-  const [products, setProducts] = useState<StorefrontProduct[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshTick, setRefreshTick] = useState(0);
-
-  // Load category filter buttons once.
-  useEffect(() => {
-    let cancelled = false;
-    listPublicCategories()
-      .then((data) => {
-        if (!cancelled) setCategories(data);
-      })
-      .catch(() => {
-        // Categories are a progressive enhancement; a failure just leaves the
-        // "All" button, so we swallow it rather than blocking the catalog.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Fetch products whenever a server-driven filter changes. Search is debounced
-  // so typing does not fire a request per keystroke.
-  useEffect(() => {
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        if (selectedCategory === ALL_CATEGORY) {
-          const res = await listPublicProducts({
-            search: searchQuery.trim() || undefined,
-            sort: SORT_MAP[sortBy],
-            limit: 60,
-          });
-          if (!cancelled) {
-            setProducts(res.data.map(toStorefrontProduct));
-          }
-        } else {
-          // Resolve descendant category slugs
-          const slugs = getDescendantSlugs(selectedCategory, categories);
-
-          // Fetch products in parallel for all slugs
-          const results = await Promise.all(
-            slugs.map((slug) =>
-              listPublicProducts({
-                category_slug: slug,
-                search: searchQuery.trim() || undefined,
-                sort: SORT_MAP[sortBy],
-                limit: 60,
-              }).catch(() => ({ data: [] }))
-            )
-          );
-
-          if (!cancelled) {
-            // Merge all data
-            const allProducts = results.flatMap((res) => res.data);
-
-            // Deduplicate by slug
-            const uniqueMap = new Map();
-            allProducts.forEach((p) => {
-              uniqueMap.set(p.slug, p);
-            });
-            const uniqueProducts = Array.from(uniqueMap.values());
-
-            // Client-side sort
-            const sorted = [...uniqueProducts].sort((a, b) => {
-              if (sortBy === "price_asc") {
-                return a.base_price - b.base_price;
-              } else if (sortBy === "price_desc") {
-                return b.base_price - a.base_price;
-              } else if (sortBy === "name_asc") {
-                return a.name.localeCompare(b.name);
-              }
-              return 0;
-            });
-
-            setProducts(sorted.map(toStorefrontProduct));
-          }
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load products right now."
-          );
-          setProducts([]);
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [selectedCategory, categories, searchQuery, sortBy, refreshTick]);
-
-  // Identify root categories and active parent branch
-  const rootCategories = categories.filter(
-    (c) => !c.parent_category_id || !categories.some((p) => p.id === c.parent_category_id)
+  const { categories, products, total, available, isPreview } = await getStorefrontCatalog(
+    { search: search || undefined, category_slug: category || undefined, sort, page, limit: 12 },
+    { includeCategories: true }
   );
-
-  const activeCategory = categories.find((c) => c.slug === selectedCategory);
-  const activeParent = activeCategory
-    ? (!activeCategory.parent_category_id || !categories.some((p) => p.id === activeCategory.parent_category_id)
-        ? activeCategory
-        : categories.find((p) => p.id === activeCategory.parent_category_id))
-    : null;
-
-  const subcategories = activeParent
-    ? categories.filter((c) => c.parent_category_id === activeParent.id)
-    : [];
-
-  const processedProducts = products;
-  const hasActiveFilters =
-    selectedCategory !== ALL_CATEGORY || searchQuery.trim() !== "" || sortBy !== "default";
+  const pageCount = Math.max(1, Math.ceil(total / 12));
 
   return (
     <CartProvider>
-      <div className="min-h-screen flex flex-col font-sans antialiased bg-background text-foreground">
-        {/* Navigation */}
+      <div className="min-h-screen bg-background text-foreground">
         <Navbar />
-
-        {/* Shop Hero */}
-        <section className="relative border-b border-border overflow-hidden bg-background">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center py-14 md:py-20">
-              <div className="lg:col-span-7 flex flex-col space-y-5">
-                <span className="inline-flex items-center gap-1.5 self-start text-[11px] font-semibold tracking-[0.18em] uppercase text-brand-accent-ink">
-                  <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" aria-hidden />
-                  Ready stock
-                </span>
-
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.025em] leading-[1.12] text-foreground text-balance">
-                  T-shirts ready to ship across Bangladesh
-                </h1>
-
-                <p className="text-sm sm:text-base max-w-xl leading-relaxed text-muted-foreground text-pretty">
-                  Available in inventory for immediate courier dispatch. Cash on
-                  delivery is available at checkout so you can pay only when your
-                  order arrives.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                    <Truck className="h-3.5 w-3.5 text-brand-accent-ink" aria-hidden />
-                    Dispatch within 24 hours
-                  </span>
-                  <span className="hidden sm:block h-4 w-px bg-border" aria-hidden />
-                  <span className="text-xs font-medium text-muted-foreground">
-                    COD at checkout
-                  </span>
-                </div>
+        <main>
+          <section className="border-b border-border bg-muted/35">
+            <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-12 lg:px-8">
+              <div className="lg:col-span-8">
+                <p className="text-sm font-semibold text-brand-accent-ink">Ready stock · nationwide delivery</p>
+                <h1 className="mt-3 max-w-3xl text-balance text-4xl font-bold leading-[1.08] tracking-[-0.035em] sm:text-5xl">Find the shirt that feels like yours.</h1>
+                <p className="mt-4 max-w-2xl text-pretty text-base leading-7 text-muted-foreground">Browse every in-stock design, from heavyweight graphics to quieter everyday pieces. Size it, order it, and we dispatch within one business day.</p>
               </div>
-
-              {/* Hero image rail */}
-              <div className="lg:col-span-5 flex justify-center lg:justify-end">
-                <div className="relative aspect-[4/5] w-full max-w-[360px] sm:max-w-[420px] overflow-hidden rounded-2xl border border-border bg-card">
-                  <Image
-                    src="https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=1200&q=80"
-                    alt="A neat stack of folded heavyweight cotton T-shirts"
-                    fill
-                    priority
-                    sizes="(min-width: 1024px) 40vw, (min-width: 640px) 60vw, 90vw"
-                    className="object-cover"
-                  />
-                </div>
+              <div className="flex gap-6 border-t border-border pt-5 text-sm lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+                <Truck className="mt-0.5 size-5 shrink-0 text-brand-accent-ink" aria-hidden />
+                <div><p className="font-semibold">Ready when you are</p><p className="mt-1 leading-6 text-muted-foreground">COD available · delivery in 2–4 days</p></div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* Catalog */}
-        <section className="py-12 md:py-16 flex-1">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            {/* Filter and control bar */}
-            <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6 pb-8 mb-10 border-b border-border">
-              {/* Categories */}
-              <div className="flex flex-col gap-3 order-2 lg:order-1 flex-1">
-                {/* Parent row */}
-                <div className="flex flex-wrap gap-2">
-                  <FilterChip
-                    isActive={selectedCategory === ALL_CATEGORY}
-                    onClick={() => setSelectedCategory(ALL_CATEGORY)}
-                  >
-                    All
-                  </FilterChip>
-                  {rootCategories.map((category) => {
-                    const isParentActive = activeParent?.id === category.id;
-                    const isChildActive = isParentActive && selectedCategory !== category.slug;
-                    const isDirectlyActive = selectedCategory === category.slug;
+          <section className="border-b border-border" aria-label="Featured ways to shop">
+            <div className="mx-auto grid max-w-7xl sm:grid-cols-3">
+              <MerchLink href="/shop?sort=newest" title="New arrivals" body="The latest designs on the shelf" />
+              <MerchLink href="/shop?category=Culture" title="Made of here" body="Bangla type, rickshaw colour, Dhaka energy" />
+              <MerchLink href="/shop?category=Minimalist" title="Quiet rotation" body="Clean graphics for everyday wear" />
+            </div>
+          </section>
 
-                    return (
-                      <FilterChip
-                        key={category.slug}
-                        isActive={isDirectlyActive}
-                        isChildActive={isChildActive}
-                        onClick={() => setSelectedCategory(category.slug)}
-                      >
-                        {category.name}
-                      </FilterChip>
-                    );
-                  })}
+          <section className="py-10 sm:py-14">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <form action="/shop" className="grid gap-3 border-b border-border pb-6 md:grid-cols-[minmax(240px,1fr)_220px_auto]" role="search">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <label htmlFor="shop-search" className="sr-only">Search ready-stock products</label>
+                  <input id="shop-search" name="q" defaultValue={search} placeholder="Search by name or collection" className="min-h-11 w-full rounded-lg border border-border bg-background pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-accent-ink focus:outline-none focus:ring-1 focus:ring-brand-accent-ink" />
                 </div>
-
-                {/* Subcategories */}
-                {activeParent && subcategories.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1 animate-fade-in">
-                    <FilterChip
-                      isActive={selectedCategory === activeParent.slug}
-                      compact
-                      onClick={() => setSelectedCategory(activeParent.slug)}
-                    >
-                      All {activeParent.name}
-                    </FilterChip>
-                    {subcategories.map((subcat) => (
-                      <FilterChip
-                        key={subcat.slug}
-                        isActive={selectedCategory === subcat.slug}
-                        compact
-                        onClick={() => setSelectedCategory(subcat.slug)}
-                      >
-                        {subcat.name}
-                      </FilterChip>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Search and sort */}
-              <div className="flex flex-col sm:flex-row gap-3 order-1 lg:order-2 w-full lg:w-auto">
-                {/* Search */}
-                <div className="relative flex-1 sm:w-64">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" aria-hidden />
-                  <label htmlFor="shop-search" className="sr-only">
-                    Search products
-                  </label>
-                  <input
-                    id="shop-search"
-                    type="text"
-                    placeholder="Search products"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full rounded-lg bg-background border border-border pl-9 pr-9 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-colors"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery("")}
-                      aria-label="Clear search"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Sort */}
-                <div className="sm:w-52">
-                  <label htmlFor="shop-sort" className="sr-only">
-                    Sort products
-                  </label>
-                  <select
-                    id="shop-sort"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
-                    className="w-full rounded-lg bg-background border border-border px-3 py-2.5 text-sm font-medium text-foreground transition-colors h-[42px]"
-                  >
-                    {SORT_LABELS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
+                <div className="relative">
+                  <SlidersHorizontal className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <label htmlFor="shop-sort" className="sr-only">Sort products</label>
+                  <select id="shop-sort" name="sort" defaultValue={sort} className="min-h-11 w-full appearance-none rounded-lg border border-border bg-background pl-10 pr-8 text-sm font-medium text-foreground">
+                    {SORTS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                   </select>
                 </div>
+                {category && <input type="hidden" name="category" value={category} />}
+                <button className="min-h-11 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90">Apply</button>
+              </form>
+
+              <nav className="flex gap-2 overflow-x-auto py-5" aria-label="Product categories">
+                <CategoryLink href={shopHref({ search, sort })} active={!category}>All stock</CategoryLink>
+                {categories.map((item) => <CategoryLink key={item.slug} href={shopHref({ search, sort, category: item.slug })} active={category === item.slug}>{item.name}</CategoryLink>)}
+              </nav>
+
+              <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+                <div><h2 className="text-2xl font-bold tracking-[-0.02em]">{category || (search ? `Results for “${search}”` : "All ready stock")}</h2><p className="mt-1 text-sm text-muted-foreground">{available ? `${total} ${total === 1 ? "shirt" : "shirts"} available${isPreview ? " in the development preview" : ""}` : "Live inventory is temporarily unavailable"}</p></div>
+                {(search || category || sort !== "newest") && <Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-accent-ink">Clear filters</Link>}
               </div>
+
+              {!available ? (
+                <div role="alert" className="border-y border-border py-20 text-center"><h2 className="text-xl font-semibold">We cannot reach the stock room right now</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">Purchasing is paused so we do not show outdated availability. Please try again shortly.</p><Link href="/shop" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground">Try again</Link></div>
+              ) : products.length ? (
+                <div className="grid grid-cols-1 gap-x-5 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{products.map((product) => <ProductCard key={product.id} {...product} />)}</div>
+              ) : (
+                <div className="border-y border-border py-20 text-center"><h2 className="text-xl font-semibold">Nothing on this shelf yet</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">Try another collection or clear your search to see everything currently in stock.</p><Link href="/shop" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground">See all stock</Link></div>
+              )}
+
+              {pageCount > 1 && <nav className="mt-12 flex items-center justify-center gap-3" aria-label="Catalog pages">
+                {page > 1 && <Link className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold" href={shopHref({ search, category, sort, page: page - 1 })}>Previous</Link>}
+                <span className="text-sm text-muted-foreground">Page {page} of {pageCount}</span>
+                {page < pageCount && <Link className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold" href={shopHref({ search, category, sort, page: page + 1 })}>Next</Link>}
+              </nav>}
+
+              <aside className="mt-16 grid overflow-hidden rounded-xl bg-primary text-primary-foreground md:grid-cols-12">
+                <div className="relative min-h-64 md:col-span-5"><Image src="/images/neon_rickshaw_tee.jpg" alt="Neon Rickshaw T-shirt from the current limited drop" fill sizes="(min-width: 768px) 42vw, 100vw" className="object-cover" /></div>
+                <div className="flex flex-col justify-center p-7 sm:p-10 md:col-span-7"><p className="text-sm font-semibold text-primary-foreground/70">Want something less permanent?</p><h2 className="mt-3 text-balance text-3xl font-bold tracking-[-0.025em]">Drop 01 has a limited ordering window.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-primary-foreground/75">A made-to-order run with no restock promise. Check the live campaign status before reserving your size.</p><Link href="/drop" className="mt-6 inline-flex min-h-11 items-center self-start rounded-lg bg-brand-accent px-5 text-sm font-semibold text-white">View drop status <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div>
+              </aside>
             </div>
-
-            {/* Result count line */}
-            {!isLoading && !error && processedProducts.length > 0 && (
-              <p className="mb-6 text-xs font-medium text-muted-foreground">
-                {processedProducts.length}{" "}
-                {processedProducts.length === 1 ? "product" : "products"}
-                {activeCategory ? ` in ${activeCategory.name}` : ""}
-              </p>
-            )}
-
-            {/* Products grid */}
-            {isLoading ? (
-              <div className="py-24 text-center">
-                <p className="text-sm font-medium text-muted-foreground animate-pulse">
-                  Loading products…
-                </p>
-              </div>
-            ) : error ? (
-              <div className="py-24 text-center">
-                <p className="text-sm font-medium text-destructive">{error}</p>
-                <button
-                  onClick={() => setRefreshTick((t) => t + 1)}
-                  className="mt-5 inline-flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-foreground hover:border-foreground/30 active:scale-[0.98] transition-all"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-                  Retry
-                </button>
-              </div>
-            ) : processedProducts.length === 0 ? (
-              <div className="py-24 text-center">
-                <p className="text-sm font-medium text-muted-foreground">
-                  No products match these filters.
-                </p>
-                {hasActiveFilters && (
-                  <button
-                    onClick={() => {
-                      setSelectedCategory(ALL_CATEGORY);
-                      setSearchQuery("");
-                      setSortBy("default");
-                    }}
-                    className="mt-5 inline-flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-foreground hover:border-foreground/30 active:scale-[0.98] transition-all"
-                  >
-                    Clear filters
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-                {processedProducts.map((product) => (
-                  <ProductCard key={product.id} {...product} />
-                ))}
-              </div>
-            )}
-
-            {/* Cross-link to drops for ready-stock shoppers */}
-            {!isLoading && !error && (
-              <div className="mt-16 sm:mt-20 border-t border-border pt-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                    Looking for made-to-order drops?
-                  </h2>
-                  <p className="mt-1 text-sm text-muted-foreground text-pretty">
-                    Preorder campaigns are produced in limited runs once the
-                    window closes — join before production starts.
-                  </p>
-                </div>
-                <Link
-                  href="/drop"
-                  className="inline-flex items-center justify-center self-start sm:self-auto rounded-lg border border-border bg-background px-5 py-3 text-xs font-bold uppercase tracking-[0.14em] text-foreground hover:border-foreground/30 active:scale-[0.98] transition-all"
-                >
-                  View active drops
-                </Link>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Footer */}
+          </section>
+        </main>
         <Footer />
-
-        {/* Global Cart Sidebar */}
         <CartDrawer />
       </div>
     </CartProvider>
   );
 }
 
-/** Category / filter chip. Cobalt is reserved for the selected (active) state —
- * the next-step affordance — never for idle decoration. */
-function FilterChip({
-  children,
-  isActive,
-  isChildActive = false,
-  compact = false,
-  onClick,
-}: {
-  children: React.ReactNode;
-  isActive: boolean;
-  isChildActive?: boolean;
-  compact?: boolean;
-  onClick: () => void;
-}) {
-  const base =
-    "rounded-lg border font-medium transition-all duration-200 active:scale-[0.98]";
-  const size = compact ? "px-3 py-1.5 text-xs" : "px-3.5 py-2 text-xs";
+function single(value: string | string[] | undefined) { return Array.isArray(value) ? value[0] ?? "" : value ?? ""; }
+function shopHref(values: { search?: string; category?: string; sort?: string; page?: number }) { const params = new URLSearchParams(); if (values.search) params.set("q", values.search); if (values.category) params.set("category", values.category); if (values.sort && values.sort !== "newest") params.set("sort", values.sort); if (values.page && values.page > 1) params.set("page", String(values.page)); const query = params.toString(); return query ? `/shop?${query}` : "/shop"; }
 
-  let stateClass =
-    "border-border text-muted-foreground bg-background hover:border-foreground/30 hover:text-foreground";
-  if (isActive) {
-    stateClass = "border-brand-accent bg-brand-accent text-white";
-  } else if (isChildActive) {
-    stateClass = "border-brand-accent-ink bg-brand-accent-ink/5 text-brand-accent-ink";
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={isActive || isChildActive}
-      className={`${base} ${size} ${stateClass}`}
-    >
-      {children}
-    </button>
-  );
-}
+function CategoryLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) { return <Link href={href} aria-current={active ? "page" : undefined} className={`inline-flex min-h-11 shrink-0 items-center rounded-lg border px-4 text-sm font-medium transition-colors ${active ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}>{children}</Link>; }
+function MerchLink({ href, title, body }: { href: string; title: string; body: string }) { return <Link href={href} className="group border-b border-border px-4 py-6 sm:border-b-0 sm:border-r sm:px-6 lg:px-8"><span className="text-base font-semibold group-hover:text-brand-accent-ink">{title}</span><span className="mt-1 block text-sm text-muted-foreground">{body}</span></Link>; }

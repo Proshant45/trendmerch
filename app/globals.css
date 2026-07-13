@@ -144,7 +144,7 @@
     @apply font-sans;
   }
   .font-sans table th {
-    @apply text-[10.5px] font-black uppercase tracking-wider text-muted-foreground/80 py-3;
+    @apply text-xs font-bold text-muted-foreground py-3;
   }
   .font-sans table td {
     @apply py-3.5 text-sm;

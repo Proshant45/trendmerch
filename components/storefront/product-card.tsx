@@ -17,6 +17,8 @@ interface ProductCardProps {
   badgeText?: string;
   description?: string;
   variants?: StorefrontVariant[];
+  purchasable?: boolean;
+  unavailableLabel?: string;
 }
 
 const DEFAULT_SIZES = ["M", "L", "XL", "XXL"];
@@ -31,6 +33,8 @@ export default function ProductCard({
   badgeText,
   description,
   variants,
+  purchasable = true,
+  unavailableLabel = "Unavailable",
 }: ProductCardProps) {
   const { addToCart } = useCart();
   const [isHovered, setIsHovered] = useState(false);
@@ -41,6 +45,12 @@ export default function ProductCard({
       ? Array.from(new Set(variants.map((v) => v.size).filter((s) => s !== "")))
       : DEFAULT_SIZES;
 
+  const availableSizes = new Set(
+    (variants ?? []).filter((variant) => variant.availableStock > 0).map((variant) => variant.size)
+  );
+  const soldOut = variants !== undefined && variants.length > 0 && availableSizes.size === 0;
+  const purchaseDisabled = soldOut || !purchasable;
+
 
   const [selectedSize, setSelectedSize] = useState<string>(
     () => sizes[0] ?? "L"
@@ -49,6 +59,7 @@ export default function ProductCard({
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (purchaseDisabled) return;
 
     // Resolve the selected size to a concrete, preferably in-stock, variant so
     // the cart carries a real variant_id for checkout.
@@ -74,7 +85,7 @@ export default function ProductCard({
 
   return (
     <div
-      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card hover:border-brand-accent-ink/30 hover:shadow-md transition-all duration-500 ease-out"
+      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-300 hover:border-brand-accent-ink/40"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -110,7 +121,7 @@ export default function ProductCard({
         {/* Badge */}
         {badgeText && (
           <span
-            className={`absolute top-3 left-3 z-10 rounded px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${
+            className={`absolute top-3 left-3 z-10 rounded px-2.5 py-1 text-xs font-bold ${
               type === "preorder"
                 ? "bg-brand-accent text-white"
                 : "border border-border bg-card text-foreground"
@@ -125,7 +136,7 @@ export default function ProductCard({
           {/* Size Selector */}
           {sizes.length > 0 && (
             <div className="mb-3">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block mb-1.5">
+              <span className="mb-1.5 block text-xs font-semibold text-zinc-300">
                 Select Size
               </span>
               <div className="flex space-x-1.5">
@@ -139,12 +150,13 @@ export default function ProductCard({
                     }}
                     aria-pressed={selectedSize === size}
                     aria-label={`Select size ${size}`}
+                    disabled={!purchasable || (variants !== undefined && variants.length > 0 && !availableSizes.has(size))}
                     className={`size-11 text-xs font-black rounded flex items-center justify-center transition-all ${
                       selectedSize === size
                         ? type === "preorder"
                           ? "bg-brand-accent text-white"
                           : "bg-white text-black"
-                        : "bg-white/10 text-zinc-300 hover:bg-white/20 hover:text-white"
+                        : "bg-white/10 text-zinc-300 hover:bg-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
                     }`}
                   >
                     {size}
@@ -158,14 +170,15 @@ export default function ProductCard({
           {/* Action Button */}
           <button
             onClick={handleAddToCart}
-            className={`w-full py-2.5 px-4 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 transition-all ${
+            disabled={purchaseDisabled}
+            className={`flex min-h-11 w-full items-center justify-center space-x-2 rounded-lg px-4 text-xs font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
               type === "preorder"
                 ? "bg-brand-accent text-white hover:bg-brand-accent-hover active:scale-[0.98]"
                 : "bg-white text-black hover:bg-zinc-200 active:scale-[0.98]"
             }`}
           >
             <ShoppingCart className="h-4 w-4" />
-            <span>{type === "preorder" ? "Preorder Now" : "Add to Cart"}</span>
+            <span>{!purchasable ? unavailableLabel : soldOut ? "Sold out" : type === "preorder" ? "Preorder now" : "Add to cart"}</span>
           </button>
         </div>
       </div>
@@ -182,8 +195,8 @@ export default function ProductCard({
           <span className="font-mono text-sm font-bold tabular-nums text-foreground">
             {price.toLocaleString()} BDT
           </span>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            {type === "preorder" ? "Est. dispatch 14 days" : "Instant ship"}
+          <span className="text-xs font-medium text-muted-foreground">
+            {!purchasable ? unavailableLabel : type === "preorder" ? "Est. dispatch 14 days" : "Dispatch in 24h"}
           </span>
         </div>
       </Link>
@@ -193,7 +206,7 @@ export default function ProductCard({
         <div className="h-px bg-border w-full mb-2" />
         {sizes.length > 0 && (
           <div>
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1.5">
+            <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
               Select Size
             </span>
             <div className="flex space-x-1.5">
@@ -207,12 +220,13 @@ export default function ProductCard({
                   }}
                   aria-pressed={selectedSize === size}
                   aria-label={`Select size ${size}`}
+                  disabled={!purchasable || (variants !== undefined && variants.length > 0 && !availableSizes.has(size))}
                   className={`size-11 text-xs font-black rounded flex items-center justify-center transition-all ${
                     selectedSize === size
                       ? type === "preorder"
                         ? "bg-brand-accent text-white"
                         : "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground hover:bg-zinc-200 active:scale-95"
+                      : "bg-muted text-muted-foreground hover:bg-zinc-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
                   }`}
                 >
                   {size}
@@ -225,14 +239,15 @@ export default function ProductCard({
 
         <button
           onClick={handleAddToCart}
-          className={`w-full py-2.5 px-4 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 active:scale-[0.98] transition-all ${
+          disabled={purchaseDisabled}
+          className={`flex min-h-11 w-full items-center justify-center space-x-2 rounded-lg px-4 text-xs font-bold transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
             type === "preorder"
               ? "bg-brand-accent text-white hover:bg-brand-accent-hover"
               : "bg-primary text-primary-foreground hover:bg-primary/90"
           }`}
         >
           <ShoppingCart className="h-4 w-4" />
-          <span>{type === "preorder" ? "Preorder Now" : "Add to Cart"}</span>
+          <span>{!purchasable ? unavailableLabel : soldOut ? "Sold out" : type === "preorder" ? "Preorder now" : "Add to cart"}</span>
         </button>
       </div>
     </div>

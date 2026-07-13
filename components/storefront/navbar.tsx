@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ShoppingBag, Search, Menu, X } from "lucide-react";
 import { useCart } from "./cart-context";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
-import { preorders, readyStock } from "@/lib/mock-data";
 
 export default function Navbar() {
   const { setIsCartOpen, cartCount } = useCart();
@@ -16,21 +15,14 @@ export default function Navbar() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [announcementIndex, setAnnouncementIndex] = useState(0);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const searchDialogRef = useRef<HTMLDivElement>(null);
 
   const announcements = React.useMemo(() => [
-    "Preorder Drop 01 is live — closing in 4 days",
+    "Drop 01 — check the current campaign status",
     "Free delivery across Bangladesh on orders above 2,000 BDT",
     "Cash on delivery available for all ready-stock items"
   ], []);
-
-  const allProducts = [...preorders, ...readyStock];
-  const searchResults = searchQuery.trim()
-    ? allProducts.filter(
-        (product) =>
-          product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          product.category.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : [];
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -51,10 +43,51 @@ export default function Navbar() {
     return () => clearInterval(timer);
   }, [announcements.length]);
 
+  useEffect(() => {
+    if (!isSearchOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    const searchTrigger = searchTriggerRef.current;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      searchTrigger?.focus();
+    };
+  }, [isSearchOpen]);
+
+  const closeSearch = () => {
+    setIsSearchOpen(false);
+    setSearchQuery("");
+  };
+
+  const handleSearchDialogKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSearch();
+      return;
+    }
+
+    if (event.key !== "Tab") return;
+    const focusable = searchDialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    );
+    if (!focusable?.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <>
       {/* Announcement Bar — Working Ink (cobalt reserved for selection / next step) */}
-      <div className="bg-primary text-primary-foreground text-[11px] font-medium tracking-wide py-2 text-center relative overflow-hidden select-none border-b border-border">
+      <div className="bg-primary text-primary-foreground text-xs font-medium py-2 text-center relative overflow-hidden select-none border-b border-border">
         <div key={announcementIndex} className="inline-block px-4 transition-opacity duration-300">
           {announcements[announcementIndex]}
         </div>
@@ -107,9 +140,10 @@ export default function Navbar() {
             <div className="flex items-center space-x-4">
               {/* Search */}
               <button
+                ref={searchTriggerRef}
                 onClick={() => setIsSearchOpen(true)}
                 type="button"
-                className="rounded-full p-2 text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
+                className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
                 aria-label="Search"
               >
                 <Search className="h-5 w-5" />
@@ -119,12 +153,12 @@ export default function Navbar() {
               <button
                 onClick={() => setIsCartOpen(true)}
                 type="button"
-                className="relative rounded-full p-2 text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
+                className="relative flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
                 aria-label="Cart"
               >
                 <ShoppingBag className="h-5 w-5" />
                 {mounted && cartCount > 0 && (
-                  <span className="absolute top-0 right-0 flex h-4 w-4 items-center justify-center rounded-full bg-brand-accent text-[10px] font-black text-white ring-2 ring-background">
+                  <span className="absolute right-0 top-0 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-brand-accent px-1 text-xs font-bold text-white ring-2 ring-background">
                     {cartCount}
                   </span>
                 )}
@@ -134,7 +168,10 @@ export default function Navbar() {
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                 type="button"
-                className="md:hidden rounded-full p-2 text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
+                className="md:hidden flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
+                aria-label={isMobileMenuOpen ? "Close navigation" : "Open navigation"}
+                aria-expanded={isMobileMenuOpen}
+                aria-controls="mobile-navigation"
               >
                 {isMobileMenuOpen ? (
                   <X className="h-5 w-5" />
@@ -148,7 +185,7 @@ export default function Navbar() {
 
         {/* Mobile Navigation Drawer */}
         {isMobileMenuOpen && (
-          <div className="md:hidden border-t border-border bg-card px-4 py-4 space-y-3">
+          <div id="mobile-navigation" className="md:hidden border-t border-border bg-card px-4 py-4 space-y-3">
             <Link
               href="/shop"
               onClick={() => setIsMobileMenuOpen(false)}
@@ -176,15 +213,18 @@ export default function Navbar() {
 
       {/* Search Overlay Modal */}
       {isSearchOpen && (
-        <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-md flex items-start justify-center pt-20 sm:pt-24 px-4 overflow-y-auto">
-          <div className="w-full max-w-2xl bg-card border border-border rounded-2xl p-6 relative my-8 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 bg-background/95 backdrop-blur-md flex items-start justify-center pt-20 sm:pt-24 px-4 overflow-y-auto"
+          onKeyDown={handleSearchDialogKeyDown}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeSearch();
+          }}
+        >
+          <div ref={searchDialogRef} role="dialog" aria-modal="true" aria-labelledby="storefront-search-title" className="relative my-8 w-full max-w-2xl rounded-xl border border-border bg-card p-6">
             {/* Close Button */}
             <button
-              onClick={() => {
-                setIsSearchOpen(false);
-                setSearchQuery("");
-              }}
-              className="absolute right-6 top-6 text-muted-foreground hover:text-brand-accent-ink active:scale-95 transition-all p-1"
+              onClick={closeSearch}
+                className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-brand-accent-ink active:scale-95 transition-all"
               aria-label="Close search"
             >
               <X className="h-5 w-5" />
@@ -192,7 +232,7 @@ export default function Navbar() {
 
 {/* Title */}
             <div className="mb-6">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+              <h2 id="storefront-search-title" className="text-lg font-semibold tracking-tight text-foreground">
                 Search products
               </h2>
               <p className="mt-1 text-xs text-muted-foreground text-pretty">
@@ -200,12 +240,14 @@ export default function Navbar() {
               </p>
             </div>
 
-            {/* Input field */}
+            <form action="/shop" onSubmit={closeSearch}>
             <div className="relative mb-6">
               <Search className="absolute left-4 top-3.5 h-5 w-5 text-muted-foreground" />
               <input
                 type="text"
+                name="q"
                 autoFocus
+                aria-label="Search products"
                 placeholder="Try a T-shirt name or category (e.g. Cyberpunk)"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -215,75 +257,27 @@ export default function Navbar() {
 
             {/* Popular Tags / Quick Filter Shortcuts */}
             <div className="mb-6">
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em] block mb-2.5">
+              <span className="mb-2.5 block text-xs font-semibold text-muted-foreground">
                 Popular searches
               </span>
               <div className="flex flex-wrap gap-2">
-                {["Cyberpunk", "Minimalist", "Ready Stock", "Preorder"].map((tag) => (
-                  <button
+                {["Cyberpunk", "Minimalist", "Culture"].map((tag) => (
+                  <Link
                     key={tag}
-                    onClick={() => {
-                      if (tag === "Ready Stock") {
-                        setSearchQuery("stock");
-                      } else if (tag === "Preorder") {
-                        setSearchQuery("pre");
-                      } else {
-                        setSearchQuery(tag);
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-muted text-[11px] font-medium text-muted-foreground border border-border hover:border-brand-accent-ink/30 hover:text-foreground transition-all active:scale-95"
+                    href={"/shop?q=" + encodeURIComponent(tag)}
+                    onClick={closeSearch}
+                    className="inline-flex min-h-11 items-center rounded-lg border border-border bg-muted px-3 text-xs font-medium text-muted-foreground hover:border-brand-accent-ink/30 hover:text-foreground transition-all active:scale-95"
                   >
                     {tag}
-                  </button>
+                  </Link>
                 ))}
               </div>
             </div>
 
-            {/* Live Search Results */}
-            {searchQuery.trim() && (
-              <div className="border-t border-border pt-6 space-y-4">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em] block">
-                  Results ({searchResults.length})
-                </span>
-
-                {searchResults.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[300px] overflow-y-auto pr-1">
-                    {searchResults.map((product) => (
-                      <Link
-                        key={product.id}
-                        href={`/products/${product.id}`}
-                        onClick={() => {
-                          setIsSearchOpen(false);
-                          setSearchQuery("");
-                        }}
-                        className="flex items-center space-x-3.5 p-2.5 rounded-xl border border-border bg-muted/20 hover:border-brand-accent-ink/30 hover:bg-muted/40 transition-all group"
-                      >
-                        <div className="relative h-14 w-10 bg-secondary rounded overflow-hidden flex-shrink-0 border border-border">
-                          <Image src={product.image} alt={product.name} fill className="object-cover" />
-                        </div>
-                        <div className="flex-grow min-w-0">
-                          <span className="block text-xs font-semibold text-foreground group-hover:text-brand-accent-ink transition-colors truncate">
-                            {product.name}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground block mt-0.5">
-                            {product.category}
-                          </span>
-                          <span className="text-[11px] font-semibold text-foreground block mt-1 font-mono tabular-nums">
-                            {product.price.toLocaleString()} BDT
-                          </span>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-10 border border-dashed border-border rounded-xl">
-                    <p className="text-muted-foreground text-xs font-medium">
-                      No products match your search.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
+            <button type="submit" className="flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
+              Search the catalogue
+            </button>
+            </form>
           </div>
         </div>
       )}

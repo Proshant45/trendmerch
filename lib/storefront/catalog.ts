@@ -1,0 +1,61 @@
+import {
+  listPublicCategories,
+  listPublicProducts,
+  toStorefrontProduct,
+  type PublicCategory,
+  type PublicProductFilters,
+  type StorefrontProduct,
+} from "@/lib/api/public-catalog";
+import { readyStock } from "@/lib/mock-data";
+
+export type StorefrontCatalogResult = {
+  categories: PublicCategory[];
+  products: StorefrontProduct[];
+  total: number;
+  available: boolean;
+  isPreview: boolean;
+};
+
+export async function getStorefrontCatalog(
+  filters: PublicProductFilters = {},
+  options: { includeCategories?: boolean } = {}
+): Promise<StorefrontCatalogResult> {
+  try {
+    const [response, categories] = await Promise.all([
+      listPublicProducts(filters),
+      options.includeCategories ? listPublicCategories() : Promise.resolve([]),
+    ]);
+
+    return {
+      categories: categories.filter((category) => !category.parent_category_id),
+      products: response.data.map(toStorefrontProduct),
+      total: response.total,
+      available: true,
+      isPreview: false,
+    };
+  } catch {
+    if (process.env.NODE_ENV !== "production") {
+      const search = filters.search?.toLowerCase();
+      let preview = readyStock.filter((product) => {
+        const matchesCategory = !filters.category_slug || product.category === filters.category_slug;
+        const matchesSearch = !search || `${product.name} ${product.description} ${product.category}`.toLowerCase().includes(search);
+        return matchesCategory && matchesSearch;
+      });
+
+      preview = [...preview].sort((a, b) => {
+        if (filters.sort === "price_asc") return a.price - b.price;
+        if (filters.sort === "price_desc") return b.price - a.price;
+        if (filters.sort === "name_asc") return a.name.localeCompare(b.name);
+        return 0;
+      });
+
+      const categories: PublicCategory[] = options.includeCategories
+        ? Array.from(new Set(readyStock.map((product) => product.category))).map((name, index) => ({ id: `preview-${index}`, name, slug: name, sort_order: index, status: "active" }))
+        : [];
+      const products = preview.map<StorefrontProduct>((product) => ({ ...product, variants: [] }));
+      return { categories, products, total: products.length, available: true, isPreview: true };
+    }
+
+    return { categories: [], products: [], total: 0, available: false, isPreview: false };
+  }
+}

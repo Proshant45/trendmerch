@@ -80,7 +80,7 @@ func (s *SQLStore) ApplyMovement(ctx context.Context, cmd MovementCommand) (*Bal
 		}
 
 		movementID := mustUUID()
-		movement := Movement{ID: movementID, VariantID: cmd.VariantID, LocationID: cmd.LocationID, QuantityDelta: cmd.QuantityDelta, Reason: cmd.Reason, Note: cmd.Note, SourceType: cmd.SourceType, ActorType: cmd.Actor.Type, IdempotencyKey: cmd.IdempotencyKey}
+		movement := Movement{ID: movementID, VariantID: cmd.VariantID, LocationID: cmd.LocationID, QuantityDelta: cmd.QuantityDelta, ResultingOnHandQuantity: result.OnHandQuantity, Reason: cmd.Reason, Note: cmd.Note, SourceType: cmd.SourceType, ActorType: cmd.Actor.Type, IdempotencyKey: cmd.IdempotencyKey}
 		if cmd.SourceID != "" {
 			movement.SourceID = &cmd.SourceID
 		}
@@ -198,7 +198,7 @@ func (s *SQLStore) transitionReservation(ctx context.Context, cmd ReservationCom
 			}
 			balance.OnHandQuantity -= reservation.Quantity
 			reservation.ConsumedAt = &now
-			movement := Movement{ID: mustUUID(), VariantID: reservation.VariantID, LocationID: reservation.LocationID, QuantityDelta: -reservation.Quantity, Reason: MovementDispatch, SourceType: "stock_reservation", SourceID: &reservation.ID, ActorType: cmd.Actor.Type, IdempotencyKey: cmd.IdempotencyKey + ":movement"}
+			movement := Movement{ID: mustUUID(), VariantID: reservation.VariantID, LocationID: reservation.LocationID, QuantityDelta: -reservation.Quantity, ResultingOnHandQuantity: balance.OnHandQuantity, Reason: MovementDispatch, SourceType: "stock_reservation", SourceID: &reservation.ID, ActorType: cmd.Actor.Type, IdempotencyKey: cmd.IdempotencyKey + ":movement"}
 			if cmd.Actor.ID != "" {
 				movement.ActorID = &cmd.Actor.ID
 			}

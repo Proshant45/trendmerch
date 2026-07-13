@@ -109,6 +109,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	catalogAdmin.PUT("/images/:id", s.catalogHandler.UpdateProductImage)
 	catalogAdmin.DELETE("/images/:id", s.catalogHandler.DeleteProductImage)
 	catalogAdmin.GET("/inventory/variants", s.inventoryVariants)
+	catalogAdmin.GET("/inventory/movements", s.inventoryMovements)
+	catalogAdmin.GET("/inventory/reservations", s.inventoryReservations)
 
 	// Drops
 	adminRoutes.POST("/drops", s.dropsHandler.CreateDrop)
@@ -149,8 +151,6 @@ func (s *Server) RegisterRoutes() http.Handler {
 	inventoryAdmin := adminRoutes.Group("/inventory", s.requirePermission(admin.PermissionInventoryAdjust))
 	inventoryAdmin.POST("/adjustments", s.adjustInventory)
 	inventoryAdmin.GET("/reconciliation", s.inventoryReconciliation)
-	inventoryAdmin.GET("/movements", s.inventoryMovements)
-	inventoryAdmin.GET("/reservations", s.inventoryReservations)
 
 	// Customer Reviews Moderation
 	adminRoutes.GET("/product-reviews", s.reviewsHandler.ListAdminProductReviews)

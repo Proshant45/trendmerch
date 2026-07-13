@@ -20,7 +20,13 @@ import (
 	postgresgorm "gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
+	"trendmerch-api/internal/admin"
+	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/catalog"
+	"trendmerch-api/internal/customer"
+	"trendmerch-api/internal/drops"
+	"trendmerch-api/internal/orders"
+	"trendmerch-api/internal/reviews"
 )
 
 type integrationDatabase struct{ db *gorm.DB }
@@ -40,6 +46,9 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	productID := "01980b53-aeaa-7000-8000-000000000072"
 	adminID := "01980b53-aeaa-7000-8000-000000000073"
 	if err := db.Exec("INSERT INTO users(id,name,email,password_hash,role,status) VALUES (?,'Inventory Admin','inventory-admin@example.com','test','admin','active')", adminID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO admin_permissions(user_id,permission) VALUES (?,'catalog.manage')", adminID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Exec("INSERT INTO categories(id,name,slug,status) VALUES (?,'HTTP Catalog','http-catalog','active')", categoryID).Error; err != nil {
@@ -118,6 +127,11 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	if listedMovement.ProductName != "HTTP Product" || listedMovement.SKU == "" || listedMovement.LocationName != "Main" || listedMovement.QuantityDelta != -1 || listedMovement.ResultingOnHandQuantity != 6 || listedMovement.Reason != "damage" || listedMovement.ActorName != "Inventory Admin" || listedMovement.Note != "Print defect" {
 		t.Fatalf("unexpected movement: %#v", listedMovement)
 	}
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/inventory/movements?reason=made_up", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid movement reason: status=%d body=%s", response.Code, response.Body.String())
+	}
 
 	orderID := "01980b53-aeaa-7000-8000-000000000074"
 	orderItemID := "01980b53-aeaa-7000-8000-000000000075"
@@ -158,6 +172,31 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	listedReservation := reservations.Data[0]
 	if listedReservation.OrderID != orderID || listedReservation.OrderNumber != "TM-INV-0001" || listedReservation.ProductName != "HTTP Product" || listedReservation.SKU == "" || listedReservation.LocationName != "Main" || listedReservation.Quantity != 2 || listedReservation.State != "active" {
 		t.Fatalf("unexpected reservation: %#v", listedReservation)
+	}
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/inventory/reservations?state=made_up", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid reservation state: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	publicServer, token := newInventoryIntegrationServer(t, db, adminID)
+	publicRouter := publicServer.RegisterRoutes()
+	req = httptest.NewRequest(http.MethodGet, "/v1/admin/inventory/movements?limit=1", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	publicRouter.ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("protected inventory movement route: status=%d body=%s", response.Code, response.Body.String())
+	}
+	if err := db.Exec("DELETE FROM admin_permissions WHERE user_id=? AND permission='catalog.manage'", adminID).Error; err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/v1/admin/inventory/reservations", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	publicRouter.ServeHTTP(response, req)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("inventory read without catalog permission: status=%d body=%s", response.Code, response.Body.String())
 	}
 	if err := db.Exec("UPDATE stock_reservations SET state='released',released_at=now() WHERE id=?", reservationID).Error; err != nil {
 		t.Fatal(err)
@@ -205,6 +244,43 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), variantID) {
 		t.Fatalf("missing-cache reconciliation: status=%d body=%s", response.Code, response.Body.String())
 	}
+}
+
+func newInventoryIntegrationServer(t *testing.T, db *gorm.DB, adminID string) (*Server, string) {
+	t.Helper()
+	jwtManager, err := auth.NewJWTManager("inventory-integration-secret", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminRepo := admin.NewRepository(db)
+	adminService := admin.NewService(adminRepo)
+	authService := auth.NewService(admin.NewAuthUserStore(adminRepo), jwtManager)
+	customerRepo := customer.NewRepository(db)
+	customerService := customer.NewService(customerRepo, customer.NewConsoleSender(), jwtManager)
+	catalogRepo := catalog.NewRepository(db)
+	catalogService := catalog.NewService(catalogRepo)
+	dropsRepo := drops.NewRepository(db)
+	dropsService := drops.NewService(dropsRepo, drops.NewCatalogProductReader(catalogRepo))
+	ordersService := orders.NewService(orders.NewRepository(db), orders.NewCatalogProductReader(catalogRepo), orders.NewDropCampaignReader(dropsRepo), orders.NewCustomerReader(customerService), orders.NewPostgresTransactionRunner(db))
+	ordersHandler := orders.NewCompleteReadyStockHandler(ordersService, orders.NewReadyStockLifecycle(db), orders.NewReadyStockFinancial(db), orders.NewReadyStockReturns(db))
+	reviewsService := reviews.NewService(reviews.NewRepository(db), reviews.NewDbOrderVerifier(db), reviews.NewCustomerServiceProfileReader(customerService))
+	token, err := jwtManager.Generate(auth.Principal{UserID: adminID, Email: "inventory-admin@example.com", Role: admin.UserRoleAdmin, Type: auth.PrincipalTypeAdmin, AuthVersion: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Server{
+		db:              integrationDatabase{db: db},
+		corsOrigins:     []string{"http://localhost"},
+		authHandler:     auth.NewHandler(authService),
+		adminHandler:    admin.NewHandler(adminService),
+		catalogHandler:  catalog.NewHandler(catalogService),
+		dropsHandler:    drops.NewHandler(dropsService),
+		ordersHandler:   ordersHandler,
+		customerHandler: customer.NewHandler(customerService),
+		reviewsHandler:  reviews.NewHandler(reviewsService),
+		jwtManager:      jwtManager,
+		authService:     authService,
+	}, token
 }
 
 func startServerIntegrationDatabase(t *testing.T) *gorm.DB {

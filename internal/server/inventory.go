@@ -207,6 +207,10 @@ func (s *Server) inventoryMovements(c *gin.Context) {
 		args = append(args, pattern, pattern, pattern, pattern, pattern)
 	}
 	if reason := c.Query("reason"); reason != "" {
+		if !validMovementReason(reason) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid inventory movement reason"})
+			return
+		}
 		where = append(where, "reason = ?")
 		args = append(args, reason)
 	}
@@ -215,6 +219,10 @@ func (s *Server) inventoryMovements(c *gin.Context) {
 		where = append(where, "quantity_delta > 0")
 	case "out":
 		where = append(where, "quantity_delta < 0")
+	case "":
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid inventory movement direction"})
+		return
 	}
 
 	const ledger = `WITH ledger AS (
@@ -222,12 +230,12 @@ func (s *Server) inventoryMovements(c *gin.Context) {
 		COALESCE((SELECT string_agg(po.name || ': ' || pov.label, ' · ' ORDER BY po.sort_order,pov.sort_order)
 		FROM variant_option_values vov JOIN product_option_values pov ON pov.id=vov.option_value_id
 		JOIN product_options po ON po.id=pov.product_option_id WHERE vov.variant_id=v.id),'Default') combination,
-		m.location_id,l.name location_name,m.quantity_delta,
-		SUM(m.quantity_delta) OVER (PARTITION BY m.variant_id,m.location_id ORDER BY m.created_at,m.id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) resulting_on_hand_quantity,
+		m.location_id,l.name location_name,m.quantity_delta,m.resulting_on_hand_quantity,
 		m.reason,m.note,m.source_type,m.source_id,
 		CASE WHEN m.source_type='stock_reservation' THEN source_order.order_number
 			 WHEN m.source_type='return_item' THEN return_order.order_number END source_reference,
-		m.actor_type,m.actor_id,COALESCE(actor_user.name,actor_customer.name) actor_name,m.created_at
+		m.actor_type,m.actor_id,COALESCE(actor_user.name,actor_customer.name,
+			CASE m.actor_type WHEN 'system' THEN 'TrendMerch system' WHEN 'courier' THEN 'Courier' END) actor_name,m.created_at
 		FROM inventory_movements m
 		JOIN product_variants v ON v.id=m.variant_id JOIN products p ON p.id=v.product_id
 		JOIN inventory_locations l ON l.id=m.location_id
@@ -271,6 +279,10 @@ func (s *Server) inventoryReservations(c *gin.Context) {
 		base = base.Where("o.order_number ILIKE ? OR p.name ILIKE ? OR v.sku ILIKE ? OR EXISTS (SELECT 1 FROM variant_option_values vov JOIN product_option_values pov ON pov.id=vov.option_value_id WHERE vov.variant_id=v.id AND pov.label ILIKE ?)", pattern, pattern, pattern, pattern)
 	}
 	if state := c.Query("state"); state != "" {
+		if state != inventory.ReservationActive && state != inventory.ReservationReleased && state != inventory.ReservationConsumed {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid stock reservation state"})
+			return
+		}
 		base = base.Where("r.state = ?", state)
 	}
 	var total int64
@@ -301,4 +313,20 @@ func inventoryPage(c *gin.Context) (int, int) {
 		limit = 50
 	}
 	return page, limit
+}
+
+func validMovementReason(reason string) bool {
+	switch reason {
+	case inventory.MovementInitialStock,
+		inventory.MovementRestock,
+		inventory.MovementCorrectionIncrease,
+		inventory.MovementCorrectionDecrease,
+		inventory.MovementDispatch,
+		inventory.MovementReturnToStock,
+		inventory.MovementDamage,
+		inventory.MovementLoss:
+		return true
+	default:
+		return false
+	}
 }

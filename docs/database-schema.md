@@ -350,6 +350,7 @@ id uuid pk
 variant_id uuid not null references product_variants(id) on delete restrict
 location_id uuid not null references inventory_locations(id) on delete restrict
 quantity_delta int not null check (quantity_delta <> 0)
+resulting_on_hand_quantity int not null check (resulting_on_hand_quantity >= 0)
 reason text not null
   -- initial_stock, restock, correction_increase, correction_decrease,
   -- dispatch, return_to_stock, damage, loss

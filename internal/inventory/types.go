@@ -44,18 +44,19 @@ func (b Balance) AvailableQuantity() int {
 func (b Balance) HasShortage() bool { return b.ReservedQuantity > b.OnHandQuantity }
 
 type Movement struct {
-	ID             string    `gorm:"type:uuid;primaryKey" json:"id"`
-	VariantID      string    `gorm:"type:uuid;not null" json:"variant_id"`
-	LocationID     string    `gorm:"type:uuid;not null" json:"location_id"`
-	QuantityDelta  int       `json:"quantity_delta"`
-	Reason         string    `json:"reason"`
-	Note           string    `json:"note,omitempty"`
-	SourceType     string    `json:"source_type,omitempty"`
-	SourceID       *string   `gorm:"type:uuid" json:"source_id,omitempty"`
-	ActorType      string    `json:"actor_type"`
-	ActorID        *string   `gorm:"type:uuid" json:"actor_id,omitempty"`
-	IdempotencyKey string    `json:"idempotency_key"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID                      string    `gorm:"type:uuid;primaryKey" json:"id"`
+	VariantID               string    `gorm:"type:uuid;not null" json:"variant_id"`
+	LocationID              string    `gorm:"type:uuid;not null" json:"location_id"`
+	QuantityDelta           int       `json:"quantity_delta"`
+	ResultingOnHandQuantity int       `json:"resulting_on_hand_quantity"`
+	Reason                  string    `json:"reason"`
+	Note                    string    `json:"note,omitempty"`
+	SourceType              string    `json:"source_type,omitempty"`
+	SourceID                *string   `gorm:"type:uuid" json:"source_id,omitempty"`
+	ActorType               string    `json:"actor_type"`
+	ActorID                 *string   `gorm:"type:uuid" json:"actor_id,omitempty"`
+	IdempotencyKey          string    `json:"idempotency_key"`
+	CreatedAt               time.Time `json:"created_at"`
 }
 
 func (Movement) TableName() string { return "inventory_movements" }

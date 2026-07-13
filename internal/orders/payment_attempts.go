@@ -16,16 +16,22 @@ var (
 	ErrPaymentAttemptNotFound         = errors.New("payment attempt not found")
 	ErrPaymentAttemptTransition       = errors.New("invalid payment attempt transition")
 	ErrPaymentRejectionReasonRequired = errors.New("payment rejection reason is required")
+	ErrPaymentRejectionReasonInvalid  = errors.New("payment rejection reason is not a recognised code")
+	ErrPaymentRejectionNoteTooLong    = errors.New("payment rejection note exceeds maximum length")
 )
 
+// PaymentAttemptActionRequest is the admin payload for verify/reject. For
+// reject, Reason must be one of the PaymentRejectionReason* constants and
+// Note is optional free text capped at PaymentRejectionNoteMaxLength.
 type PaymentAttemptActionRequest struct {
 	Reason string `json:"reason"`
+	Note   string `json:"note,omitempty"`
 }
 
 type ReadyStockPaymentAttempts interface {
 	Submit(context.Context, string, string, string, ManualPaymentAttemptRequest) (*PaymentAttemptResponse, error)
 	Verify(context.Context, string, string, LifecycleActor) (*PaymentAttemptResponse, error)
-	Reject(context.Context, string, string, string, LifecycleActor) (*PaymentAttemptResponse, error)
+	Reject(context.Context, string, string, string, string, LifecycleActor) (*PaymentAttemptResponse, error)
 	ListPending(context.Context, int) ([]PaymentAttemptResponse, error)
 }
 
@@ -184,17 +190,26 @@ func (s *readyStockPaymentAttempts) Verify(ctx context.Context, attemptID, key s
 	return &response, nil
 }
 
-func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, reason string, actor LifecycleActor) (*PaymentAttemptResponse, error) {
+func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, reason, note string, actor LifecycleActor) (*PaymentAttemptResponse, error) {
 	if key == "" {
 		return nil, ErrIdempotencyKeyRequired
 	}
-	if strings.TrimSpace(reason) == "" {
+	reason = strings.TrimSpace(reason)
+	note = strings.TrimSpace(note)
+	if reason == "" {
 		return nil, ErrPaymentRejectionReasonRequired
+	}
+	if !ValidPaymentRejectionReason(reason) {
+		return nil, ErrPaymentRejectionReasonInvalid
+	}
+	if len(note) > PaymentRejectionNoteMaxLength {
+		return nil, ErrPaymentRejectionNoteTooLong
 	}
 	hash := operationRequestHash("payment_attempt_reject", struct {
 		AttemptID string `json:"attempt_id"`
 		Reason    string `json:"reason"`
-	}{AttemptID: attemptID, Reason: strings.TrimSpace(reason)})
+		Note      string `json:"note"`
+	}{AttemptID: attemptID, Reason: reason, Note: note})
 	var result PaymentAttempt
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var command paymentAttemptCommand
@@ -216,7 +231,8 @@ func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, 
 			return ErrPaymentAttemptTransition
 		}
 		result.Status = PaymentAttemptRejected
-		result.RejectionReason = strings.TrimSpace(reason)
+		result.RejectionReason = reason
+		result.RejectionNote = note
 		result.ActorType = actor.Type
 		if actor.ID != "" {
 			result.ActorID = &actor.ID
@@ -255,5 +271,5 @@ func (s *readyStockPaymentAttempts) ListPending(ctx context.Context, limit int) 
 }
 
 func toPaymentAttemptResponse(attempt *PaymentAttempt) PaymentAttemptResponse {
-	return PaymentAttemptResponse{ID: attempt.ID, OrderID: attempt.OrderID, Method: attempt.Method, Amount: attempt.Amount, SenderPhone: attempt.SenderPhone, Status: attempt.Status, ExternalReference: attempt.ExternalReference, RejectionReason: attempt.RejectionReason}
+	return PaymentAttemptResponse{ID: attempt.ID, OrderID: attempt.OrderID, Method: attempt.Method, Amount: attempt.Amount, SenderPhone: attempt.SenderPhone, Status: attempt.Status, ExternalReference: attempt.ExternalReference, RejectionReason: attempt.RejectionReason, RejectionNote: attempt.RejectionNote}
 }

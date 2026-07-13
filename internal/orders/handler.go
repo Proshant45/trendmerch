@@ -405,7 +405,7 @@ func (h *Handler) RejectPaymentAttempt(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
 	}
-	result, err := h.attempts.Reject(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), req.Reason, LifecycleActor{Type: "admin", ID: actorID})
+	result, err := h.attempts.Reject(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), req.Reason, req.Note, LifecycleActor{Type: "admin", ID: actorID})
 	if err != nil {
 		h.writeError(c, err)
 		return
@@ -621,6 +621,8 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrPaymentAttemptNotFound),
 		errors.Is(err, ErrPaymentAttemptTransition),
 		errors.Is(err, ErrPaymentRejectionReasonRequired),
+		errors.Is(err, ErrPaymentRejectionReasonInvalid),
+		errors.Is(err, ErrPaymentRejectionNoteTooLong),
 		errors.Is(err, ErrDeliveryAttempt),
 		errors.Is(err, ErrDeliveryFailureReason),
 		errors.Is(err, ErrRefundExceedsPayment),

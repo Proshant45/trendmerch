@@ -95,6 +95,40 @@ const (
 	PaymentAttemptCancelled      = "cancelled"
 )
 
+// Canonical rejection-reason codes for a manual payment attempt. Free-text
+// rejection is no longer accepted; admins pick one of these codes and may add
+// an optional note. Persisted in payment_attempts.rejection_reason.
+const (
+	PaymentRejectionReasonWrongAmount         = "wrong_amount"
+	PaymentRejectionReasonTransactionNotFound = "transaction_not_found"
+	PaymentRejectionReasonSenderPhoneMismatch = "sender_phone_mismatch"
+	PaymentRejectionReasonDuplicatePayment    = "duplicate_payment"
+	PaymentRejectionReasonSuspectedFraud      = "suspected_fraud"
+	PaymentRejectionReasonExpiredWindow       = "expired_window"
+	PaymentRejectionReasonOther               = "other"
+
+	// PaymentRejectionReasonMaxLength bounds the optional human note stored
+	// alongside the rejection code (payment_attempts.rejection_note).
+	PaymentRejectionNoteMaxLength = 500
+)
+
+// ValidPaymentRejectionReason reports whether reason is one of the canonical
+// rejection codes. Used by the service layer to validate admin input before
+// persisting a rejection.
+func ValidPaymentRejectionReason(reason string) bool {
+	switch reason {
+	case PaymentRejectionReasonWrongAmount,
+		PaymentRejectionReasonTransactionNotFound,
+		PaymentRejectionReasonSenderPhoneMismatch,
+		PaymentRejectionReasonDuplicatePayment,
+		PaymentRejectionReasonSuspectedFraud,
+		PaymentRejectionReasonExpiredWindow,
+		PaymentRejectionReasonOther:
+		return true
+	}
+	return false
+}
+
 // --- Allowed Status Transition Maps ---
 
 var allowedOrderStatusTransitions = map[string]map[string]bool{
@@ -376,7 +410,8 @@ type PaymentAttempt struct {
 	SenderPhone       string    `json:"sender_phone,omitempty"`
 	ExternalReference string    `json:"external_reference,omitempty"`
 	Status            string    `json:"status"`
-	RejectionReason   string    `json:"rejection_reason,omitempty"`
+	RejectionReason   string    `gorm:"column:rejection_reason;type:text;omitempty" json:"rejection_reason,omitempty"`
+	RejectionNote     string    `gorm:"column:rejection_note;type:text;omitempty" json:"rejection_note,omitempty"`
 	VerifiedPaymentID *string   `gorm:"type:uuid" json:"verified_payment_id,omitempty"`
 	IdempotencyKey    string    `json:"-"`
 	RequestHash       string    `json:"-"`
@@ -652,6 +687,7 @@ type PaymentAttemptResponse struct {
 	Status            string `json:"status"`
 	ExternalReference string `json:"external_reference,omitempty"`
 	RejectionReason   string `json:"rejection_reason,omitempty"`
+	RejectionNote     string `json:"rejection_note,omitempty"`
 }
 
 // --- Conversion Helpers ---

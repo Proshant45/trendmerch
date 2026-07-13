@@ -3,6 +3,8 @@ package database
 import (
 	"context"
 	"fmt"
+	"log"
+	"os"
 	"strconv"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // Service represents the database connection used by repositories.
@@ -38,7 +41,16 @@ func New(cfg config.DatabaseConfig) (Service, error) {
 		)
 	}
 
-	db, err := gorm.Open(postgres.Open(connStr), &gorm.Config{})
+	gormLogger := logger.New(
+		log.New(os.Stdout, "\r\n", log.LstdFlags),
+		logger.Config{
+			SlowThreshold:             200 * time.Millisecond,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
+			Colorful:                  true,
+		},
+	)
+	db, err := gorm.Open(postgres.Open(connStr), &gorm.Config{Logger: gormLogger})
 	if err != nil {
 		return nil, fmt.Errorf("connect database: %w", err)
 	}

@@ -71,8 +71,8 @@ func CanTransition(from, to string) bool {
 // --- Payment Rule Constants ---
 
 const (
-	PaymentRuleFullPayment        = "full_payment"
-	PaymentRuleAdvanceRequired    = "advance_required"
+	PaymentRuleFullPayment         = "full_payment"
+	PaymentRuleAdvanceRequired     = "advance_required"
 	PaymentRuleCODRemainingAllowed = "cod_remaining_allowed"
 )
 
@@ -97,10 +97,10 @@ func canAddRemoveProducts(status string) bool {
 	return status == DropStatusDraft || status == DropStatusScheduled
 }
 
-// canEditDropProduct returns true if drop product metadata (sort_order, featured, drop_price) can be edited.
+// canEditDropProduct returns true while commercial terms are still editable.
 func canEditDropProduct(status string) bool {
 	switch status {
-	case DropStatusDraft, DropStatusScheduled, DropStatusLive, DropStatusClosingSoon:
+	case DropStatusDraft, DropStatusScheduled:
 		return true
 	}
 	return false
@@ -117,11 +117,21 @@ type ProductSummary struct {
 	Status    string
 }
 
+// VariantSummary is the catalog information needed to validate and describe a
+// selected preorder variant without exposing catalog persistence to callers.
+type VariantSummary struct {
+	ID        string
+	ProductID string
+	SKU       string
+	Active    bool
+}
+
 // ProductReader is the cross-module interface used by the drops service
 // to validate product existence and read display fields. It is implemented
 // by the catalog adapter in catalog_adapter.go.
 type ProductReader interface {
 	FindProductByID(ctx context.Context, id string) (*ProductSummary, error)
+	FindVariantByID(ctx context.Context, id string) (*VariantSummary, error)
 }
 
 // --- GORM Models ---
@@ -168,13 +178,37 @@ func (d *Drop) BeforeCreate(tx *gorm.DB) error {
 }
 
 type DropProduct struct {
-	ID           string    `gorm:"type:uuid;primaryKey" json:"id"`
-	DropID       string    `gorm:"type:uuid;not null" json:"drop_id"`
-	ProductID    string    `gorm:"type:uuid;not null" json:"product_id"`
-	SortOrder    int       `gorm:"not null;default:0" json:"sort_order"`
-	Featured     bool      `gorm:"not null;default:false" json:"featured"`
-	DropPrice    *int      `gorm:"column:drop_price" json:"drop_price,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID                string    `gorm:"type:uuid;primaryKey" json:"id"`
+	DropID            string    `gorm:"type:uuid;not null" json:"drop_id"`
+	ProductID         string    `gorm:"type:uuid;not null" json:"product_id"`
+	SortOrder         int       `gorm:"not null;default:0" json:"sort_order"`
+	Featured          bool      `gorm:"not null;default:false" json:"featured"`
+	DropPrice         *int      `gorm:"column:drop_price" json:"drop_price,omitempty"`
+	ProductionMinimum *int      `gorm:"column:production_minimum" json:"production_minimum,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
+type DropVariant struct {
+	ID              string    `gorm:"type:uuid;primaryKey" json:"id"`
+	DropProductID   string    `gorm:"type:uuid;not null" json:"drop_product_id"`
+	VariantID       string    `gorm:"type:uuid;not null" json:"variant_id"`
+	PreorderPrice   int       `gorm:"not null" json:"preorder_price"`
+	RequiredAdvance int       `gorm:"not null" json:"required_advance"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+func (DropVariant) TableName() string { return "drop_variants" }
+
+func (dv *DropVariant) BeforeCreate(tx *gorm.DB) error {
+	if dv.ID == "" {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		dv.ID = id.String()
+	}
+	return nil
 }
 
 func (DropProduct) TableName() string { return "drop_products" }
@@ -230,16 +264,29 @@ type UpdateDropStatusRequest struct {
 }
 
 type AddDropProductRequest struct {
-	ProductID    string `json:"product_id" binding:"required"`
-	SortOrder    int    `json:"sort_order"`
-	Featured     bool   `json:"featured"`
-	DropPrice    *int   `json:"drop_price"`
+	ProductID         string `json:"product_id" binding:"required"`
+	SortOrder         int    `json:"sort_order"`
+	Featured          bool   `json:"featured"`
+	DropPrice         *int   `json:"drop_price"`
+	ProductionMinimum *int   `json:"production_minimum"`
 }
 
 type UpdateDropProductRequest struct {
-	SortOrder    *int  `json:"sort_order"`
-	Featured     *bool `json:"featured"`
-	DropPrice    *int  `json:"drop_price"`
+	SortOrder         *int  `json:"sort_order"`
+	Featured          *bool `json:"featured"`
+	DropPrice         *int  `json:"drop_price"`
+	ProductionMinimum *int  `json:"production_minimum"`
+}
+
+type AddDropVariantRequest struct {
+	VariantID       string `json:"variant_id" binding:"required"`
+	PreorderPrice   int    `json:"preorder_price" binding:"required"`
+	RequiredAdvance int    `json:"required_advance" binding:"required"`
+}
+
+type UpdateDropVariantRequest struct {
+	PreorderPrice   *int `json:"preorder_price"`
+	RequiredAdvance *int `json:"required_advance"`
 }
 
 type DropFilter struct {
@@ -276,16 +323,29 @@ type DropDetailResponse struct {
 }
 
 type DropProductResponse struct {
-	ID           string    `json:"id"`
-	DropID       string    `json:"drop_id"`
-	ProductID    string    `json:"product_id"`
-	ProductName  string    `json:"product_name"`
-	ProductSlug  string    `json:"product_slug"`
-	BasePrice    int       `json:"base_price"`
-	SortOrder    int       `json:"sort_order"`
-	Featured     bool      `json:"featured"`
-	DropPrice    *int      `json:"drop_price,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID                string                `json:"id"`
+	DropID            string                `json:"drop_id"`
+	ProductID         string                `json:"product_id"`
+	ProductName       string                `json:"product_name"`
+	ProductSlug       string                `json:"product_slug"`
+	BasePrice         int                   `json:"base_price"`
+	SortOrder         int                   `json:"sort_order"`
+	Featured          bool                  `json:"featured"`
+	DropPrice         *int                  `json:"drop_price,omitempty"`
+	ProductionMinimum *int                  `json:"production_minimum,omitempty"`
+	Variants          []DropVariantResponse `json:"variants"`
+	CreatedAt         time.Time             `json:"created_at"`
+}
+
+type DropVariantResponse struct {
+	ID              string    `json:"id"`
+	DropProductID   string    `json:"drop_product_id"`
+	VariantID       string    `json:"variant_id"`
+	SKU             string    `json:"sku"`
+	PreorderPrice   int       `json:"preorder_price"`
+	RequiredAdvance int       `json:"required_advance"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // --- Converters ---
@@ -320,17 +380,27 @@ func ToDropDetailResponse(d *Drop, products []DropProductResponse) DropDetailRes
 	}
 }
 
-func ToDropProductResponse(dp *DropProduct, ps *ProductSummary) DropProductResponse {
+func ToDropProductResponse(dp *DropProduct, ps *ProductSummary, variants []DropVariantResponse) DropProductResponse {
 	return DropProductResponse{
-		ID:           dp.ID,
-		DropID:       dp.DropID,
-		ProductID:    dp.ProductID,
-		ProductName:  ps.Name,
-		ProductSlug:  ps.Slug,
-		BasePrice:    ps.BasePrice,
-		SortOrder:    dp.SortOrder,
-		Featured:     dp.Featured,
-		DropPrice:    dp.DropPrice,
-		CreatedAt:    dp.CreatedAt,
+		ID:                dp.ID,
+		DropID:            dp.DropID,
+		ProductID:         dp.ProductID,
+		ProductName:       ps.Name,
+		ProductSlug:       ps.Slug,
+		BasePrice:         ps.BasePrice,
+		SortOrder:         dp.SortOrder,
+		Featured:          dp.Featured,
+		DropPrice:         dp.DropPrice,
+		ProductionMinimum: dp.ProductionMinimum,
+		Variants:          variants,
+		CreatedAt:         dp.CreatedAt,
+	}
+}
+
+func ToDropVariantResponse(dv *DropVariant, vs *VariantSummary) DropVariantResponse {
+	return DropVariantResponse{
+		ID: dv.ID, DropProductID: dv.DropProductID, VariantID: dv.VariantID,
+		SKU: vs.SKU, PreorderPrice: dv.PreorderPrice, RequiredAdvance: dv.RequiredAdvance,
+		CreatedAt: dv.CreatedAt, UpdatedAt: dv.UpdatedAt,
 	}
 }

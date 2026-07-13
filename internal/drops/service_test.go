@@ -12,6 +12,7 @@ import (
 type fakeRepository struct {
 	drops        map[string]*Drop
 	dropProducts map[string]*DropProduct
+	dropVariants map[string]*DropVariant
 	dropCount    int64
 }
 
@@ -19,6 +20,7 @@ func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
 		drops:        make(map[string]*Drop),
 		dropProducts: make(map[string]*DropProduct),
+		dropVariants: make(map[string]*DropVariant),
 	}
 }
 
@@ -136,16 +138,96 @@ func (r *fakeRepository) DeleteDropProduct(ctx context.Context, id string) error
 	return nil
 }
 
+func (r *fakeRepository) CreateDropVariant(ctx context.Context, dv *DropVariant) error {
+	if dv.ID == "" {
+		dv.ID = "dv-" + dv.DropProductID + "-" + dv.VariantID
+	}
+	for _, existing := range r.dropVariants {
+		if existing.DropProductID == dv.DropProductID && existing.VariantID == dv.VariantID {
+			return ErrDuplicateDropVariant
+		}
+	}
+	r.dropVariants[dv.ID] = dv
+	return nil
+}
+
+func (r *fakeRepository) FindDropVariantByID(ctx context.Context, id string) (*DropVariant, error) {
+	dv, ok := r.dropVariants[id]
+	if !ok {
+		return nil, ErrDropVariantNotFound
+	}
+	return dv, nil
+}
+
+func (r *fakeRepository) ListDropVariantsByDropProduct(ctx context.Context, dropProductID string) ([]DropVariant, error) {
+	result := []DropVariant{}
+	for _, dv := range r.dropVariants {
+		if dv.DropProductID == dropProductID {
+			result = append(result, *dv)
+		}
+	}
+	return result, nil
+}
+
+func (r *fakeRepository) CountDropVariantsByDropProduct(ctx context.Context, dropProductID string) (int64, error) {
+	var count int64
+	for _, dv := range r.dropVariants {
+		if dv.DropProductID == dropProductID {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (r *fakeRepository) UpdateDropVariant(ctx context.Context, dv *DropVariant) error {
+	r.dropVariants[dv.ID] = dv
+	return nil
+}
+
+func (r *fakeRepository) DeleteDropVariant(ctx context.Context, id string) error {
+	if _, ok := r.dropVariants[id]; !ok {
+		return ErrDropVariantNotFound
+	}
+	delete(r.dropVariants, id)
+	return nil
+}
+
+func (r *fakeRepository) HasOverlappingProductWindow(ctx context.Context, productID, excludingDropID string, startsAt, closesAt time.Time) (bool, error) {
+	for _, dp := range r.dropProducts {
+		if dp.ProductID != productID || dp.DropID == excludingDropID {
+			continue
+		}
+		d := r.drops[dp.DropID]
+		if d == nil || (d.Status != DropStatusScheduled && d.Status != DropStatusLive) || d.StartsAt == nil || d.ClosesAt == nil {
+			continue
+		}
+		if d.StartsAt.Before(closesAt) && d.ClosesAt.After(startsAt) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // --- Fake Product Reader ---
 
 type fakeProductReader struct {
 	products map[string]*ProductSummary
+	variants map[string]*VariantSummary
 }
 
 func newFakeProductReader() *fakeProductReader {
 	return &fakeProductReader{
 		products: make(map[string]*ProductSummary),
+		variants: make(map[string]*VariantSummary),
 	}
+}
+
+func (r *fakeProductReader) FindVariantByID(ctx context.Context, id string) (*VariantSummary, error) {
+	v, ok := r.variants[id]
+	if !ok {
+		return nil, ErrDropVariantNotFound
+	}
+	return v, nil
 }
 
 func (r *fakeProductReader) FindProductByID(ctx context.Context, id string) (*ProductSummary, error) {
@@ -154,6 +236,10 @@ func (r *fakeProductReader) FindProductByID(ctx context.Context, id string) (*Pr
 		return nil, ErrProductNotFound
 	}
 	return ps, nil
+}
+
+func (r *fakeProductReader) addVariant(id, productID, sku string, active bool) {
+	r.variants[id] = &VariantSummary{ID: id, ProductID: productID, SKU: sku, Active: active}
 }
 
 func (r *fakeProductReader) addProduct(id, name, slug string, basePrice int) {
@@ -317,23 +403,24 @@ func TestUpdateDropBlocksCancelledDrop(t *testing.T) {
 
 func TestUpdateDropStatusValidForwardTransitions(t *testing.T) {
 	cases := []struct {
-		name     string
-		from     string
-		to       string
-		needDates bool
-		needProducts bool
+		name          string
+		from          string
+		to            string
+		needDates     bool
+		needProducts  bool
+		needReadiness bool
 	}{
-		{"draft to live", DropStatusDraft, DropStatusLive, true, false},
-		{"draft to scheduled", DropStatusDraft, DropStatusScheduled, true, false},
-		{"draft to cancelled", DropStatusDraft, DropStatusCancelled, false, false},
-		{"scheduled to live", DropStatusScheduled, DropStatusLive, true, false},
-		{"live to closing_soon", DropStatusLive, DropStatusClosingSoon, false, false},
-		{"live to closed", DropStatusLive, DropStatusClosed, false, true},
-		{"closing_soon to closed", DropStatusClosingSoon, DropStatusClosed, false, true},
-		{"closed to production_pending", DropStatusClosed, DropStatusProductionPending, false, false},
-		{"production_pending to in_production", DropStatusProductionPending, DropStatusInProduction, false, false},
-		{"in_production to fulfilled", DropStatusInProduction, DropStatusFulfilled, false, false},
-		{"fulfilled to archived", DropStatusFulfilled, DropStatusArchived, false, false},
+		{"draft to live", DropStatusDraft, DropStatusLive, true, false, true},
+		{"draft to scheduled", DropStatusDraft, DropStatusScheduled, true, false, true},
+		{"draft to cancelled", DropStatusDraft, DropStatusCancelled, false, false, false},
+		{"scheduled to live", DropStatusScheduled, DropStatusLive, true, false, true},
+		{"live to closing_soon", DropStatusLive, DropStatusClosingSoon, false, false, false},
+		{"live to closed", DropStatusLive, DropStatusClosed, false, true, false},
+		{"closing_soon to closed", DropStatusClosingSoon, DropStatusClosed, false, true, false},
+		{"closed to production_pending", DropStatusClosed, DropStatusProductionPending, false, false, false},
+		{"production_pending to in_production", DropStatusProductionPending, DropStatusInProduction, false, false, false},
+		{"in_production to fulfilled", DropStatusInProduction, DropStatusFulfilled, false, false, false},
+		{"fulfilled to archived", DropStatusFulfilled, DropStatusArchived, false, false, false},
 	}
 
 	for _, tc := range cases {
@@ -350,6 +437,16 @@ func TestUpdateDropStatusValidForwardTransitions(t *testing.T) {
 				later := now.Add(48 * time.Hour)
 				d.StartsAt = &now
 				d.ClosesAt = &later
+				d.EstimatedDeliveryStart = &later
+				deliveryEnd := later.Add(24 * time.Hour)
+				d.EstimatedDeliveryEnd = &deliveryEnd
+			}
+			if tc.needReadiness {
+				pr.addProduct("prod-1", "Product 1", "product-1", 500)
+				pr.addVariant("variant-1", "prod-1", "SKU-1", true)
+				minimum := 1
+				repo.dropProducts["dp-1"] = &DropProduct{ID: "dp-1", DropID: created.ID, ProductID: "prod-1", ProductionMinimum: &minimum}
+				repo.dropVariants["dv-1"] = &DropVariant{ID: "dv-1", DropProductID: "dp-1", VariantID: "variant-1", PreorderPrice: 500, RequiredAdvance: 500}
 			}
 			if tc.needProducts {
 				pr.addProduct("prod-1", "Product 1", "product-1", 500)
@@ -456,6 +553,98 @@ func TestUpdateDropStatusEnforcesProductRequirement(t *testing.T) {
 	}
 }
 
+func TestSchedulingRequiresSelectedVariantsAndCompleteTerms(t *testing.T) {
+	repo := newFakeRepository()
+	pr := newFakeProductReader()
+	pr.addProduct("prod-1", "Product 1", "product-1", 500)
+	svc := NewService(repo, pr)
+	now := time.Now()
+	closes := now.Add(48 * time.Hour)
+	deliveryEnd := closes.Add(24 * time.Hour)
+	minimum := 10
+	created, _ := svc.CreateDrop(t.Context(), CreateDropRequest{
+		Name: "Ready check", StartsAt: &now, ClosesAt: &closes,
+		EstimatedDeliveryStart: &closes, EstimatedDeliveryEnd: &deliveryEnd,
+	})
+	_, err := svc.AddDropProduct(t.Context(), created.ID, AddDropProductRequest{ProductID: "prod-1", ProductionMinimum: &minimum})
+	if err != nil {
+		t.Fatalf("adding product: %v", err)
+	}
+
+	_, err = svc.UpdateDropStatus(t.Context(), created.ID, UpdateDropStatusRequest{Status: DropStatusScheduled})
+	if err != ErrTransitionRequiresVariants {
+		t.Fatalf("expected selected variants requirement, got %v", err)
+	}
+
+	pr.addVariant("variant-1", "prod-1", "SKU-1", true)
+	products, _ := svc.ListDropProducts(t.Context(), created.ID)
+	_, err = svc.AddDropVariant(t.Context(), products[0].ID, AddDropVariantRequest{VariantID: "variant-1", PreorderPrice: 500, RequiredAdvance: 500})
+	if err != nil {
+		t.Fatalf("adding selected variant: %v", err)
+	}
+
+	resp, err := svc.UpdateDropStatus(t.Context(), created.ID, UpdateDropStatusRequest{Status: DropStatusScheduled})
+	if err != nil {
+		t.Fatalf("scheduling ready drop: %v", err)
+	}
+	if resp.Status != DropStatusScheduled {
+		t.Fatalf("expected scheduled, got %s", resp.Status)
+	}
+}
+
+func TestAddDropVariantRejectsWrongProductOrInvalidAdvance(t *testing.T) {
+	repo := newFakeRepository()
+	pr := newFakeProductReader()
+	pr.addProduct("prod-1", "Product 1", "product-1", 500)
+	pr.addProduct("prod-2", "Product 2", "product-2", 600)
+	pr.addVariant("variant-2", "prod-2", "SKU-2", true)
+	svc := NewService(repo, pr)
+	created, _ := svc.CreateDrop(t.Context(), CreateDropRequest{Name: "Variants"})
+	dp, err := svc.AddDropProduct(t.Context(), created.ID, AddDropProductRequest{ProductID: "prod-1"})
+	if err != nil {
+		t.Fatalf("adding product: %v", err)
+	}
+	_, err = svc.AddDropVariant(t.Context(), dp.ID, AddDropVariantRequest{VariantID: "variant-2", PreorderPrice: 500, RequiredAdvance: 100})
+	if err != ErrVariantNotInProduct {
+		t.Fatalf("expected product mismatch, got %v", err)
+	}
+
+	pr.addVariant("variant-1", "prod-1", "SKU-1", true)
+	_, err = svc.AddDropVariant(t.Context(), dp.ID, AddDropVariantRequest{VariantID: "variant-1", PreorderPrice: 500, RequiredAdvance: 501})
+	if err != ErrInvalidRequiredAdvance {
+		t.Fatalf("expected invalid advance, got %v", err)
+	}
+}
+
+func TestSchedulingRejectsOverlappingProductWindows(t *testing.T) {
+	repo := newFakeRepository()
+	pr := newFakeProductReader()
+	pr.addProduct("prod-1", "Product 1", "product-1", 500)
+	pr.addVariant("variant-1", "prod-1", "SKU-1", true)
+	svc := NewService(repo, pr)
+	now := time.Now()
+	firstClose := now.Add(48 * time.Hour)
+	deliveryEnd := firstClose.Add(24 * time.Hour)
+	minimum := 1
+	first, _ := svc.CreateDrop(t.Context(), CreateDropRequest{Name: "First", StartsAt: &now, ClosesAt: &firstClose, EstimatedDeliveryStart: &firstClose, EstimatedDeliveryEnd: &deliveryEnd})
+	dp, _ := svc.AddDropProduct(t.Context(), first.ID, AddDropProductRequest{ProductID: "prod-1", ProductionMinimum: &minimum})
+	_, _ = svc.AddDropVariant(t.Context(), dp.ID, AddDropVariantRequest{VariantID: "variant-1", PreorderPrice: 500, RequiredAdvance: 500})
+	if _, err := svc.UpdateDropStatus(t.Context(), first.ID, UpdateDropStatusRequest{Status: DropStatusScheduled}); err != nil {
+		t.Fatalf("scheduling first drop: %v", err)
+	}
+
+	secondStart := now.Add(24 * time.Hour)
+	secondClose := now.Add(72 * time.Hour)
+	secondEnd := secondClose.Add(24 * time.Hour)
+	second, _ := svc.CreateDrop(t.Context(), CreateDropRequest{Code: "DROP-002", Name: "Second", StartsAt: &secondStart, ClosesAt: &secondClose, EstimatedDeliveryStart: &secondClose, EstimatedDeliveryEnd: &secondEnd})
+	dp, _ = svc.AddDropProduct(t.Context(), second.ID, AddDropProductRequest{ProductID: "prod-1", ProductionMinimum: &minimum})
+	_, _ = svc.AddDropVariant(t.Context(), dp.ID, AddDropVariantRequest{VariantID: "variant-1", PreorderPrice: 500, RequiredAdvance: 500})
+	_, err := svc.UpdateDropStatus(t.Context(), second.ID, UpdateDropStatusRequest{Status: DropStatusScheduled})
+	if err != ErrOverlappingDropWindow {
+		t.Fatalf("expected overlapping window error, got %v", err)
+	}
+}
+
 func TestAddDropProductValidatesProductExists(t *testing.T) {
 	repo := newFakeRepository()
 	pr := newFakeProductReader()
@@ -534,7 +723,7 @@ func TestRemoveDropProductBlocksWhenLive(t *testing.T) {
 	}
 }
 
-func TestUpdateDropProductAllowsEditWhileLive(t *testing.T) {
+func TestUpdateDropProductBlocksEditWhileLive(t *testing.T) {
 	repo := newFakeRepository()
 	pr := newFakeProductReader()
 	pr.addProduct("prod-1", "Product 1", "product-1", 500)
@@ -550,18 +739,12 @@ func TestUpdateDropProductAllowsEditWhileLive(t *testing.T) {
 	d := repo.drops[created.ID]
 	d.Status = DropStatusLive
 
-	updated, err := svc.UpdateDropProduct(t.Context(), dpResp.ID, UpdateDropProductRequest{
-		Featured: boolPtr(true),
+	_, err := svc.UpdateDropProduct(t.Context(), dpResp.ID, UpdateDropProductRequest{
+		Featured:  boolPtr(true),
 		SortOrder: intPtr(5),
 	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !updated.Featured {
-		t.Error("expected featured to be true")
-	}
-	if updated.SortOrder != 5 {
-		t.Errorf("expected sort order 5, got %d", updated.SortOrder)
+	if err != ErrDropProductNotModifiable {
+		t.Errorf("expected ErrDropProductNotModifiable, got %v", err)
 	}
 }
 
@@ -730,4 +913,3 @@ func TestUpdateDropRejectsInvalidDates(t *testing.T) {
 		t.Errorf("expected ErrClosesAtBeforeStartsAt, got %v", err)
 	}
 }
-

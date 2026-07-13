@@ -20,6 +20,10 @@ type Service interface {
 	ListDropProducts(ctx context.Context, dropID string) ([]DropProductResponse, error)
 	UpdateDropProduct(ctx context.Context, id string, req UpdateDropProductRequest) (*DropProductResponse, error)
 	RemoveDropProduct(ctx context.Context, id string) error
+	AddDropVariant(ctx context.Context, dropProductID string, req AddDropVariantRequest) (*DropVariantResponse, error)
+	ListDropVariants(ctx context.Context, dropProductID string) ([]DropVariantResponse, error)
+	UpdateDropVariant(ctx context.Context, id string, req UpdateDropVariantRequest) (*DropVariantResponse, error)
+	RemoveDropVariant(ctx context.Context, id string) error
 }
 
 type service struct {
@@ -111,7 +115,11 @@ func (s *service) GetDrop(ctx context.Context, id string) (*DropDetailResponse, 
 				Name: "(deleted product)",
 			}
 		}
-		productResps = append(productResps, ToDropProductResponse(&dps[i], ps))
+		resp, err := s.dropProductResponse(ctx, &dps[i], ps)
+		if err != nil {
+			return nil, err
+		}
+		productResps = append(productResps, resp)
 	}
 
 	resp := ToDropDetailResponse(d, productResps)
@@ -232,15 +240,10 @@ func (s *service) UpdateDropStatus(ctx context.Context, id string, req UpdateDro
 		return nil, ErrInvalidStatusTransition
 	}
 
-	// Validate transition requirements.
-	if newStatus == DropStatusScheduled {
-		if d.StartsAt == nil || d.ClosesAt == nil {
-			return nil, ErrTransitionRequiresDates
-		}
-	}
-	if newStatus == DropStatusLive {
-		if d.ClosesAt == nil {
-			return nil, ErrTransitionRequiresDates
+	// Scheduling and opening both commit a customer-facing preorder offer.
+	if newStatus == DropStatusScheduled || newStatus == DropStatusLive {
+		if err := s.validateReadiness(ctx, d); err != nil {
+			return nil, err
 		}
 	}
 	if newStatus == DropStatusClosed {
@@ -283,20 +286,24 @@ func (s *service) AddDropProduct(ctx context.Context, dropID string, req AddDrop
 	if req.DropPrice != nil && *req.DropPrice < 0 {
 		return nil, ErrInvalidPrice
 	}
+	if req.ProductionMinimum != nil && *req.ProductionMinimum <= 0 {
+		return nil, ErrTransitionRequiresProductionMinimum
+	}
 
 	dp := &DropProduct{
-		DropID:    dropID,
-		ProductID: req.ProductID,
-		SortOrder: req.SortOrder,
-		Featured:  req.Featured,
-		DropPrice: req.DropPrice,
+		DropID:            dropID,
+		ProductID:         req.ProductID,
+		SortOrder:         req.SortOrder,
+		Featured:          req.Featured,
+		DropPrice:         req.DropPrice,
+		ProductionMinimum: req.ProductionMinimum,
 	}
 
 	if err := s.repo.CreateDropProduct(ctx, dp); err != nil {
 		return nil, err
 	}
 
-	resp := ToDropProductResponse(dp, ps)
+	resp := ToDropProductResponse(dp, ps, []DropVariantResponse{})
 	return &resp, nil
 }
 
@@ -319,7 +326,11 @@ func (s *service) ListDropProducts(ctx context.Context, dropID string) ([]DropPr
 				Name: "(deleted product)",
 			}
 		}
-		resps = append(resps, ToDropProductResponse(&dps[i], ps))
+		resp, err := s.dropProductResponse(ctx, &dps[i], ps)
+		if err != nil {
+			return nil, err
+		}
+		resps = append(resps, resp)
 	}
 	return resps, nil
 }
@@ -351,6 +362,12 @@ func (s *service) UpdateDropProduct(ctx context.Context, id string, req UpdateDr
 		}
 		dp.DropPrice = req.DropPrice
 	}
+	if req.ProductionMinimum != nil {
+		if *req.ProductionMinimum <= 0 {
+			return nil, ErrTransitionRequiresProductionMinimum
+		}
+		dp.ProductionMinimum = req.ProductionMinimum
+	}
 
 	if err := s.repo.UpdateDropProduct(ctx, dp); err != nil {
 		return nil, err
@@ -364,7 +381,10 @@ func (s *service) UpdateDropProduct(ctx context.Context, id string, req UpdateDr
 		}
 	}
 
-	resp := ToDropProductResponse(dp, ps)
+	resp, err := s.dropProductResponse(ctx, dp, ps)
+	if err != nil {
+		return nil, err
+	}
 	return &resp, nil
 }
 
@@ -384,6 +404,109 @@ func (s *service) RemoveDropProduct(ctx context.Context, id string) error {
 	}
 
 	return s.repo.DeleteDropProduct(ctx, id)
+}
+
+// --- Drop Variants ---
+
+func (s *service) AddDropVariant(ctx context.Context, dropProductID string, req AddDropVariantRequest) (*DropVariantResponse, error) {
+	dp, err := s.repo.FindDropProductByID(ctx, dropProductID)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.repo.FindDropByID(ctx, dp.DropID)
+	if err != nil {
+		return nil, err
+	}
+	if !canAddRemoveProducts(d.Status) {
+		return nil, ErrDropNotModifiable
+	}
+	vs, err := s.productReader.FindVariantByID(ctx, req.VariantID)
+	if err != nil {
+		return nil, err
+	}
+	if vs.ProductID != dp.ProductID {
+		return nil, ErrVariantNotInProduct
+	}
+	if !vs.Active {
+		return nil, ErrVariantNotActive
+	}
+	if err := validateVariantTerms(req.PreorderPrice, req.RequiredAdvance); err != nil {
+		return nil, err
+	}
+	dv := &DropVariant{DropProductID: dp.ID, VariantID: vs.ID, PreorderPrice: req.PreorderPrice, RequiredAdvance: req.RequiredAdvance}
+	if err := s.repo.CreateDropVariant(ctx, dv); err != nil {
+		return nil, err
+	}
+	resp := ToDropVariantResponse(dv, vs)
+	return &resp, nil
+}
+
+func (s *service) ListDropVariants(ctx context.Context, dropProductID string) ([]DropVariantResponse, error) {
+	if _, err := s.repo.FindDropProductByID(ctx, dropProductID); err != nil {
+		return nil, err
+	}
+	variants, err := s.repo.ListDropVariantsByDropProduct(ctx, dropProductID)
+	if err != nil {
+		return nil, err
+	}
+	return s.dropVariantResponses(ctx, variants)
+}
+
+func (s *service) UpdateDropVariant(ctx context.Context, id string, req UpdateDropVariantRequest) (*DropVariantResponse, error) {
+	dv, err := s.repo.FindDropVariantByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	dp, err := s.repo.FindDropProductByID(ctx, dv.DropProductID)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.repo.FindDropByID(ctx, dp.DropID)
+	if err != nil {
+		return nil, err
+	}
+	if !canEditDropProduct(d.Status) {
+		return nil, ErrDropProductNotModifiable
+	}
+	price, advance := dv.PreorderPrice, dv.RequiredAdvance
+	if req.PreorderPrice != nil {
+		price = *req.PreorderPrice
+	}
+	if req.RequiredAdvance != nil {
+		advance = *req.RequiredAdvance
+	}
+	if err := validateVariantTerms(price, advance); err != nil {
+		return nil, err
+	}
+	dv.PreorderPrice, dv.RequiredAdvance = price, advance
+	if err := s.repo.UpdateDropVariant(ctx, dv); err != nil {
+		return nil, err
+	}
+	vs, err := s.productReader.FindVariantByID(ctx, dv.VariantID)
+	if err != nil {
+		return nil, err
+	}
+	resp := ToDropVariantResponse(dv, vs)
+	return &resp, nil
+}
+
+func (s *service) RemoveDropVariant(ctx context.Context, id string) error {
+	dv, err := s.repo.FindDropVariantByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	dp, err := s.repo.FindDropProductByID(ctx, dv.DropProductID)
+	if err != nil {
+		return err
+	}
+	d, err := s.repo.FindDropByID(ctx, dp.DropID)
+	if err != nil {
+		return err
+	}
+	if !canAddRemoveProducts(d.Status) {
+		return ErrDropNotModifiable
+	}
+	return s.repo.DeleteDropVariant(ctx, id)
 }
 
 // --- Helper Functions ---
@@ -409,6 +532,105 @@ func validateDropDates(startsAt, closesAt *time.Time, estDelivStart, estDelivEnd
 	if estDelivStart != nil && estDelivEnd != nil {
 		if estDelivEnd.Before(*estDelivStart) {
 			return ErrEstimatedDeliveryEndBeforeStart
+		}
+	}
+	return nil
+}
+
+func validateVariantTerms(price, advance int) error {
+	if price < 0 {
+		return ErrInvalidPrice
+	}
+	if advance < 0 || advance > price {
+		return ErrInvalidRequiredAdvance
+	}
+	return nil
+}
+
+func (s *service) dropProductResponse(ctx context.Context, dp *DropProduct, ps *ProductSummary) (DropProductResponse, error) {
+	variants, err := s.repo.ListDropVariantsByDropProduct(ctx, dp.ID)
+	if err != nil {
+		return DropProductResponse{}, err
+	}
+	variantResponses, err := s.dropVariantResponses(ctx, variants)
+	if err != nil {
+		return DropProductResponse{}, err
+	}
+	return ToDropProductResponse(dp, ps, variantResponses), nil
+}
+
+func (s *service) dropVariantResponses(ctx context.Context, variants []DropVariant) ([]DropVariantResponse, error) {
+	responses := make([]DropVariantResponse, 0, len(variants))
+	for i := range variants {
+		vs, err := s.productReader.FindVariantByID(ctx, variants[i].VariantID)
+		if err != nil {
+			return nil, err
+		}
+		responses = append(responses, ToDropVariantResponse(&variants[i], vs))
+	}
+	return responses, nil
+}
+
+func (s *service) validateReadiness(ctx context.Context, d *Drop) error {
+	if d.StartsAt == nil || d.ClosesAt == nil {
+		return ErrTransitionRequiresDates
+	}
+	if d.EstimatedDeliveryStart == nil || d.EstimatedDeliveryEnd == nil {
+		return ErrTransitionRequiresDeliveryWindow
+	}
+	if err := validateDropDates(d.StartsAt, d.ClosesAt, d.EstimatedDeliveryStart, d.EstimatedDeliveryEnd); err != nil {
+		return err
+	}
+	products, err := s.repo.ListDropProductsByDrop(ctx, d.ID)
+	if err != nil {
+		return err
+	}
+	if len(products) == 0 {
+		return ErrTransitionRequiresProducts
+	}
+	for i := range products {
+		dp := &products[i]
+		if dp.ProductionMinimum == nil || *dp.ProductionMinimum <= 0 {
+			return ErrTransitionRequiresProductionMinimum
+		}
+		product, err := s.productReader.FindProductByID(ctx, dp.ProductID)
+		if err != nil {
+			return err
+		}
+		if product.Status != "active" {
+			return ErrProductNotStorefrontReady
+		}
+		overlaps, err := s.repo.HasOverlappingProductWindow(ctx, dp.ProductID, d.ID, *d.StartsAt, *d.ClosesAt)
+		if err != nil {
+			return err
+		}
+		if overlaps {
+			return ErrOverlappingDropWindow
+		}
+		variants, err := s.repo.ListDropVariantsByDropProduct(ctx, dp.ID)
+		if err != nil {
+			return err
+		}
+		if len(variants) == 0 {
+			return ErrTransitionRequiresVariants
+		}
+		for j := range variants {
+			vs, err := s.productReader.FindVariantByID(ctx, variants[j].VariantID)
+			if err != nil {
+				return err
+			}
+			if vs.ProductID != dp.ProductID {
+				return ErrVariantNotInProduct
+			}
+			if !vs.Active {
+				return ErrVariantNotActive
+			}
+			if err := validateVariantTerms(variants[j].PreorderPrice, variants[j].RequiredAdvance); err != nil {
+				return err
+			}
+			if d.PaymentRule == PaymentRuleFullPayment && variants[j].RequiredAdvance != variants[j].PreorderPrice {
+				return ErrInvalidRequiredAdvance
+			}
 		}
 	}
 	return nil

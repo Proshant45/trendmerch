@@ -185,13 +185,80 @@ func (h *Handler) RemoveDropProduct(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// --- Drop Variants ---
+
+func (h *Handler) AddDropVariant(c *gin.Context) {
+	dropProductID := c.Param("id")
+	if dropProductID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing drop product id"})
+		return
+	}
+	var req AddDropVariantRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.AddDropVariant(c.Request.Context(), dropProductID, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) ListDropVariants(c *gin.Context) {
+	dropProductID := c.Param("id")
+	if dropProductID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing drop product id"})
+		return
+	}
+	resp, err := h.svc.ListDropVariants(c.Request.Context(), dropProductID)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) UpdateDropVariant(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing drop variant id"})
+		return
+	}
+	var req UpdateDropVariantRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.UpdateDropVariant(c.Request.Context(), id, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) RemoveDropVariant(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing drop variant id"})
+		return
+	}
+	if err := h.svc.RemoveDropVariant(c.Request.Context(), id); err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 // --- Error Helper ---
 
 func (h *Handler) writeError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrDropNotFound), errors.Is(err, ErrDropProductNotFound), errors.Is(err, ErrProductNotFound):
+	case errors.Is(err, ErrDropNotFound), errors.Is(err, ErrDropProductNotFound), errors.Is(err, ErrDropVariantNotFound), errors.Is(err, ErrProductNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrDuplicateDropCode), errors.Is(err, ErrDuplicateDropSlug), errors.Is(err, ErrDuplicateDropProduct):
+	case errors.Is(err, ErrDuplicateDropCode), errors.Is(err, ErrDuplicateDropSlug), errors.Is(err, ErrDuplicateDropProduct), errors.Is(err, ErrDuplicateDropVariant):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrInvalidDropStatus),
 		errors.Is(err, ErrInvalidStatusTransition),
@@ -202,7 +269,15 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrTransitionRequiresDates),
 		errors.Is(err, ErrTransitionRequiresProducts),
 		errors.Is(err, ErrClosesAtBeforeStartsAt),
-		errors.Is(err, ErrEstimatedDeliveryEndBeforeStart):
+		errors.Is(err, ErrEstimatedDeliveryEndBeforeStart),
+		errors.Is(err, ErrTransitionRequiresDeliveryWindow),
+		errors.Is(err, ErrTransitionRequiresVariants),
+		errors.Is(err, ErrTransitionRequiresProductionMinimum),
+		errors.Is(err, ErrProductNotStorefrontReady),
+		errors.Is(err, ErrVariantNotInProduct),
+		errors.Is(err, ErrVariantNotActive),
+		errors.Is(err, ErrInvalidRequiredAdvance),
+		errors.Is(err, ErrOverlappingDropWindow):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})

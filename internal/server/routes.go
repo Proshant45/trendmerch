@@ -122,6 +122,10 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.GET("/drops/:id/products", s.dropsHandler.ListDropProducts)
 	adminRoutes.PUT("/drop-products/:id", s.dropsHandler.UpdateDropProduct)
 	adminRoutes.DELETE("/drop-products/:id", s.dropsHandler.RemoveDropProduct)
+	adminRoutes.POST("/drop-products/:id/variants", s.dropsHandler.AddDropVariant)
+	adminRoutes.GET("/drop-products/:id/variants", s.dropsHandler.ListDropVariants)
+	adminRoutes.PUT("/drop-variants/:id", s.dropsHandler.UpdateDropVariant)
+	adminRoutes.DELETE("/drop-variants/:id", s.dropsHandler.RemoveDropVariant)
 
 	// Orders
 	orderAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionOrdersManage))

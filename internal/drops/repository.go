@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -25,6 +26,15 @@ type Repository interface {
 	CountDropProductsByDrop(ctx context.Context, dropID string) (int64, error)
 	UpdateDropProduct(ctx context.Context, dp *DropProduct) error
 	DeleteDropProduct(ctx context.Context, id string) error
+
+	// Drop Variants
+	CreateDropVariant(ctx context.Context, dv *DropVariant) error
+	FindDropVariantByID(ctx context.Context, id string) (*DropVariant, error)
+	ListDropVariantsByDropProduct(ctx context.Context, dropProductID string) ([]DropVariant, error)
+	CountDropVariantsByDropProduct(ctx context.Context, dropProductID string) (int64, error)
+	UpdateDropVariant(ctx context.Context, dv *DropVariant) error
+	DeleteDropVariant(ctx context.Context, id string) error
+	HasOverlappingProductWindow(ctx context.Context, productID, excludingDropID string, startsAt, closesAt time.Time) (bool, error)
 }
 
 type SQLRepository struct {
@@ -161,6 +171,78 @@ func (r *SQLRepository) DeleteDropProduct(ctx context.Context, id string) error 
 		return ErrDropProductNotFound
 	}
 	return nil
+}
+
+// --- Drop Variants ---
+
+func (r *SQLRepository) CreateDropVariant(ctx context.Context, dv *DropVariant) error {
+	if err := r.db.WithContext(ctx).Create(dv).Error; err != nil {
+		if isUniqueViolation(err, "") {
+			return ErrDuplicateDropVariant
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *SQLRepository) FindDropVariantByID(ctx context.Context, id string) (*DropVariant, error) {
+	var dv DropVariant
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&dv).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrDropVariantNotFound
+		}
+		return nil, err
+	}
+	return &dv, nil
+}
+
+func (r *SQLRepository) ListDropVariantsByDropProduct(ctx context.Context, dropProductID string) ([]DropVariant, error) {
+	var variants []DropVariant
+	if err := r.db.WithContext(ctx).Where("drop_product_id = ?", dropProductID).Order("created_at asc").Find(&variants).Error; err != nil {
+		return nil, err
+	}
+	return variants, nil
+}
+
+func (r *SQLRepository) CountDropVariantsByDropProduct(ctx context.Context, dropProductID string) (int64, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&DropVariant{}).Where("drop_product_id = ?", dropProductID).Count(&count).Error; err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+func (r *SQLRepository) UpdateDropVariant(ctx context.Context, dv *DropVariant) error {
+	return r.db.WithContext(ctx).Save(dv).Error
+}
+
+func (r *SQLRepository) DeleteDropVariant(ctx context.Context, id string) error {
+	result := r.db.WithContext(ctx).Delete(&DropVariant{}, "id = ?", id)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrDropVariantNotFound
+	}
+	return nil
+}
+
+func (r *SQLRepository) HasOverlappingProductWindow(ctx context.Context, productID, excludingDropID string, startsAt, closesAt time.Time) (bool, error) {
+	const query = `SELECT EXISTS (
+		SELECT 1
+		FROM drop_products dp
+		JOIN drops d ON d.id = dp.drop_id
+		WHERE dp.product_id = ?
+		  AND d.id <> ?
+		  AND d.status IN ('scheduled', 'live')
+		  AND d.starts_at < ?
+		  AND d.closes_at > ?
+	)`
+	var overlaps bool
+	if err := r.db.WithContext(ctx).Raw(query, productID, excludingDropID, closesAt, startsAt).Scan(&overlaps).Error; err != nil {
+		return false, err
+	}
+	return overlaps, nil
 }
 
 // --- Helpers ---

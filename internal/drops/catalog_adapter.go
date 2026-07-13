@@ -31,3 +31,14 @@ func (r *CatalogProductReader) FindProductByID(ctx context.Context, id string) (
 		Status:    p.Status,
 	}, nil
 }
+
+func (r *CatalogProductReader) FindVariantByID(ctx context.Context, id string) (*VariantSummary, error) {
+	v, err := r.catalogRepo.FindVariantByID(ctx, id)
+	if err != nil {
+		return nil, ErrDropVariantNotFound
+	}
+
+	return &VariantSummary{
+		ID: v.ID, ProductID: v.ProductID, SKU: v.SKU, Active: v.Active,
+	}, nil
+}

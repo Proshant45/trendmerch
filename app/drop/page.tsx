@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Space_Grotesk } from "next/font/google";
-import { Plus, Minus } from "lucide-react";
+import Image from "next/image";
+import { Plus, Minus, Truck, Layers, Banknote } from "lucide-react";
 
 import { CartProvider } from "@/components/storefront/cart-context";
 import Navbar from "@/components/storefront/navbar";
@@ -12,31 +12,30 @@ import CountdownTimer from "@/components/storefront/countdown-timer";
 import ProductCard from "@/components/storefront/product-card";
 import { preorders } from "@/lib/mock-data";
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space-grotesk",
-});
-
 const faqs = [
   {
     id: 1,
-    question: "WHAT IS THE PREORDER / DROP MODEL?",
-    answer: "Our preorder drop model focuses on sustainable, small-batch streetwear runs. Instead of keeping excess inventory, we manufacture garments exactly in the quantities ordered during the campaign. This eliminates textile waste and ensures each drop remains highly exclusive.",
+    question: "What is the preorder / drop model?",
+    answer:
+      "Our preorder drop model focuses on sustainable, small-batch streetwear runs. Instead of keeping excess inventory, we manufacture garments exactly in the quantities ordered during the campaign. This eliminates textile waste and ensures each drop remains highly exclusive.",
   },
   {
     id: 2,
-    question: "WHEN DOES PRODUCTION AND SHIPPING START?",
-    answer: "Production starts immediately after the preorder window closes (typically 4-5 days from launch). Sourcing raw heavyweight cotton, custom dyeing, and screen-printing takes about 7-10 days, followed by quality inspection. Local Bangladesh courier dispatch begins within 12-14 days.",
+    question: "When does production and shipping start?",
+    answer:
+      "Production starts immediately after the preorder window closes (typically 4–5 days from launch). Sourcing raw heavyweight cotton, custom dyeing, and screen-printing takes about 7–10 days, followed by quality inspection. Local Bangladesh courier dispatch begins within 12–14 days.",
   },
   {
     id: 3,
-    question: "WHAT ARE THE FABRIC & FIT SPECIFICATIONS?",
-    answer: "Our preorders feature premium 240 GSM heavy combed cotton. Preshrunk, double-needle stitched, and structured for a perfect oversized boxy drape. Fits wider at the chest and shoulders for a relaxed modern streetwear aesthetic.",
+    question: "What are the fabric and fit specifications?",
+    answer:
+      "Our preorders feature premium 240 GSM heavy combed cotton. Preshrunk, double-needle stitched, and structured for a perfect oversized boxy drape. Fits wider at the chest and shoulders for a relaxed modern streetwear aesthetic.",
   },
   {
     id: 4,
-    question: "HOW DO I PAY FOR MY PREORDER?",
-    answer: "Preorders require manual payment verification. During checkout, you can select bKash or Nagad payment. You will send the BDT amount and input your transaction details. Admin users verify the transaction on our dashboard within 12 hours, confirming your item for production.",
+    question: "How do I pay for my preorder?",
+    answer:
+      "Preorders require manual payment verification. During checkout, you can select bKash or Nagad payment. You will send the BDT amount and input your transaction details. Admin users verify the transaction on our dashboard within 12 hours, confirming your item for production.",
   },
 ];
 
@@ -47,23 +46,28 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
     <div className="border-b border-border last:border-b-0">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full py-5 flex items-center justify-between text-left focus:outline-none group"
+        className="w-full py-5 flex items-center justify-between text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded group"
+        aria-expanded={isOpen}
       >
-        <span className="font-mono text-xs sm:text-sm font-black tracking-wider text-foreground group-hover:text-brand-accent-ink transition-colors uppercase">
+        <span className="text-sm sm:text-base font-semibold text-foreground pr-4 text-balance">
           {question}
         </span>
-        {isOpen ? (
-          <Minus className="h-4 w-4 text-muted-foreground group-hover:text-brand-accent-ink transition-colors" />
-        ) : (
-          <Plus className="h-4 w-4 text-muted-foreground group-hover:text-brand-accent-ink transition-colors" />
-        )}
+        <span
+          className={`flex-shrink-0 flex h-6 w-6 items-center justify-center rounded-full border border-border text-muted-foreground transition-all duration-300 ${
+            isOpen ? "rotate-180 border-brand-accent-ink text-brand-accent-ink" : "group-hover:border-foreground/40 group-hover:text-foreground"
+          }`}
+          aria-hidden
+        >
+          {isOpen ? <Minus className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+        </span>
       </button>
       <div
-        className={`overflow-hidden transition-all duration-300 ease-in-out ${
-          isOpen ? "max-h-48 pb-5" : "max-h-0"
+        className={`overflow-hidden transition-all duration-300 ease-out ${
+          isOpen ? "max-h-64 pb-5" : "max-h-0"
         }`}
+        style={isOpen ? { transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)" } : undefined}
       >
-        <p className="text-xs sm:text-sm text-muted-foreground font-medium leading-relaxed">
+        <p className="text-sm text-muted-foreground leading-relaxed max-w-2xl text-pretty">
           {answer}
         </p>
       </div>
@@ -71,120 +75,132 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
   );
 }
 
+const timeline = [
+  {
+    step: "1",
+    title: "Preorder window open",
+    detail: "Place your order and verify payment.",
+    state: "active" as const,
+  },
+  {
+    step: "2",
+    title: "Production phase",
+    detail: "7–10 days · sourcing, dyeing, screen-printing.",
+    state: "pending" as const,
+  },
+  {
+    step: "3",
+    title: "Courier dispatch",
+    detail: "Expected Jul 22–25 across Bangladesh.",
+    state: "pending" as const,
+  },
+];
+
 export default function Drop() {
   return (
     <CartProvider>
-      <div
-        className={`${spaceGrotesk.variable} bg-background text-foreground min-h-screen flex flex-col font-sans antialiased`}
-      >
+      <div className="min-h-screen flex flex-col font-sans antialiased bg-background text-foreground">
         {/* Navigation */}
         <Navbar />
 
-        {/* Drop Campaign Hero */}
-        <section className="relative overflow-hidden border-b border-border bg-muted/20 py-12 md:py-20">
+        {/* Drop campaign hero */}
+        <section className="relative border-b border-border overflow-hidden bg-background">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-              {/* Left Details Column */}
-              <div className="lg:col-span-7 flex flex-col space-y-6 md:space-y-8">
-                <div className="inline-flex">
-                  <span className="inline-flex items-center rounded-full border border-brand-accent-ink/30 bg-brand-accent-ink/10 px-3 py-1 text-xs font-black uppercase tracking-widest text-brand-accent-ink">
-                    ● Preorder Drop Active
-                  </span>
-                </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center py-14 md:py-20">
+              {/* Left — campaign details */}
+              <div className="lg:col-span-7 flex flex-col space-y-5 sm:space-y-6">
+                <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-brand-accent-ink/25 bg-brand-accent-ink/5 px-3 py-1 text-[11px] font-semibold text-brand-accent-ink">
+                  <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" aria-hidden />
+                  Preorder drop active
+                </span>
 
-                <h1 className="font-[family-name:var(--font-space-grotesk)] text-4xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight leading-none text-foreground">
-                  DHAKA CYBERPUNK <br />
-                  <span className="text-brand-accent-ink">{"// DROP 01"}</span>
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.025em] leading-[1.12] text-foreground text-balance">
+                  Dhaka Cyberpunk — Drop 01
                 </h1>
 
-                <p className="text-muted-foreground text-sm sm:text-base max-w-xl font-medium leading-relaxed">
-                  Our inaugural collection is inspired by Dhaka&apos;s neon nights—street vendor bulbs, midnight rickshaw rides, and local tea joints. Heavy cotton structures paired with cultural graphics.
+                <p className="text-sm sm:text-base max-w-xl leading-relaxed text-muted-foreground text-pretty">
+                  Our inaugural collection draws on Dhaka&rsquo;s neon nights —
+                  street-vendor bulbs, midnight rickshaw rides, and local tea
+                  joints. Heavyweight cotton, screen-printed in limited runs.
                 </p>
 
-                {/* Countdown timer wrapper */}
-                <div className="flex flex-col space-y-3">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                    Preorder closes in:
+                {/* Countdown */}
+                <div className="flex flex-col space-y-2.5 pt-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                    Preorder closes in
                   </span>
                   <CountdownTimer />
                 </div>
 
-                {/* Technical specifications */}
-                <div className="grid grid-cols-3 gap-6 border-t border-border pt-6 max-w-xl">
-                  <div>
-                    <span className="block text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
-                      FABRIC WEIGHT
-                    </span>
-                    <span className="text-xs sm:text-sm font-black text-foreground font-mono">
-                      240 GSM
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
-                      FABRIC TYPE
-                    </span>
-                    <span className="text-xs sm:text-sm font-black text-foreground uppercase">
-                      Combed Cotton
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
-                      FIT PROFILE
-                    </span>
-                    <span className="text-xs sm:text-sm font-black text-foreground uppercase">
-                      Oversized Boxy
-                    </span>
-                  </div>
+                {/* Fabric / fit spec rail */}
+                <div className="flex flex-wrap items-center gap-x-6 sm:gap-x-8 gap-y-4 border-t border-border pt-6 max-w-xl">
+                  <Spec label="Fabric weight" value="240 GSM" mono />
+                  <Divider />
+                  <Spec label="Fabric type" value="Combed cotton" />
+                  <Divider />
+                  <Spec label="Fit profile" value="Oversized boxy" />
                 </div>
               </div>
 
-              {/* Right Drop Banner Card */}
-              <div className="lg:col-span-5 flex justify-center">
-                <div className="w-full max-w-[380px] p-6 sm:p-8 rounded-2xl border border-border bg-card shadow-md relative">
-                  <span className="text-[9px] font-mono font-black text-brand-accent-ink tracking-widest block mb-2 uppercase">
-                    Drop Schedule
+              {/* Right — campaign image + schedule panel */}
+              <div className="lg:col-span-5 flex flex-col gap-5">
+                <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-border bg-card">
+                  <Image
+                    src="https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=1200&q=80"
+                    alt="Heavyweight cotton T-shirts from the Dhaka Cyberpunk drop campaign"
+                    fill
+                    priority
+                    sizes="(min-width: 1024px) 42vw, (min-width: 640px) 70vw, 90vw"
+                    className="object-cover"
+                  />
+                </div>
+
+                {/* Schedule panel */}
+                <div className="rounded-2xl border border-border bg-card p-6">
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                    Drop schedule
                   </span>
-                  <h3 className="font-[family-name:var(--font-space-grotesk)] text-lg font-black uppercase tracking-tight text-foreground mb-4">
-                    Dhaka Cyberpunk Series
-                  </h3>
+                  <h2 className="mt-2 text-lg font-semibold tracking-tight text-foreground">
+                    How this drop ships
+                  </h2>
 
-                  {/* Timeline steps */}
-                  <div className="space-y-4">
-                    <div className="flex items-start space-x-3.5">
-                      <div className="h-5 w-5 rounded-full border border-brand-accent-ink bg-brand-accent-ink/10 flex items-center justify-center font-mono text-[10px] font-black text-brand-accent-ink flex-shrink-0">
-                        1
-                      </div>
-                      <div>
-                        <span className="block text-xs font-black uppercase text-foreground">Preorder Window Open</span>
-                        <span className="text-[10px] text-muted-foreground font-bold block">Closing soon</span>
-                      </div>
-                    </div>
+                  <ol className="mt-5 space-y-5">
+                    {timeline.map((item) => {
+                      const isActive = item.state === "active";
+                      return (
+                        <li key={item.step} className="flex items-start gap-3.5">
+                          <span
+                            className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                              isActive
+                                ? "border border-brand-accent-ink bg-brand-accent-ink/10 text-brand-accent-ink"
+                                : "border border-border bg-muted text-muted-foreground"
+                            }`}
+                            aria-hidden
+                          >
+                            {item.step}
+                          </span>
+                          <div className="min-w-0">
+                            <span
+                              className={`block text-sm font-semibold ${
+                                isActive ? "text-foreground" : "text-muted-foreground"
+                              }`}
+                            >
+                              {item.title}
+                            </span>
+                            <span className="text-xs text-muted-foreground block mt-0.5">
+                              {item.detail}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
 
-                    <div className="flex items-start space-x-3.5">
-                      <div className="h-5 w-5 rounded-full border border-border bg-muted flex items-center justify-center font-mono text-[10px] font-black text-muted-foreground flex-shrink-0">
-                        2
-                      </div>
-                      <div>
-                        <span className="block text-xs font-black uppercase text-muted-foreground">Production Phase</span>
-                        <span className="text-[10px] text-muted-foreground font-bold block">Duration: 7-10 days</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start space-x-3.5">
-                      <div className="h-5 w-5 rounded-full border border-border bg-muted flex items-center justify-center font-mono text-[10px] font-black text-muted-foreground flex-shrink-0">
-                        3
-                      </div>
-                      <div>
-                        <span className="block text-xs font-black uppercase text-muted-foreground">Courier Dispatch</span>
-                        <span className="text-[10px] text-muted-foreground font-bold block">Expected: July 22-25</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Preorder Policy Warning banner */}
-                  <div className="mt-6 p-4 rounded-lg bg-muted border border-border">
-                    <p className="text-[9px] text-muted-foreground font-medium leading-relaxed">
-                      * Preorder items require manual payment verification. COD is not available for custom production drops.
+                  {/* Payment verification note — quiet trust surface, not a footnote */}
+                  <div className="mt-6 rounded-lg border border-border bg-muted/40 p-3.5">
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Preorders require manual payment verification (bKash or
+                      Nagad). COD is not available for custom production drops.
                     </p>
                   </div>
                 </div>
@@ -193,16 +209,17 @@ export default function Drop() {
           </div>
         </section>
 
-        {/* Drop Products Grid Section */}
-        <section id="campaign-products" className="py-16">
+        {/* Drop products */}
+        <section id="campaign-products" className="py-14 md:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-12">
-              <span className="text-[10px] font-black uppercase tracking-widest text-brand-accent-ink block mb-2">
-                {"// Limited Preorder Collection"}
-              </span>
-              <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase tracking-tight text-foreground">
-                Available Products
+            <div className="mb-10 sm:mb-12">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-foreground text-balance">
+                Available products
               </h2>
+              <p className="mt-2 text-sm text-muted-foreground max-w-lg text-pretty">
+                Limited preorder collection. Each piece is produced only in the
+                quantity ordered during this window.
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 md:gap-8 max-w-4xl mx-auto">
@@ -213,16 +230,39 @@ export default function Drop() {
           </div>
         </section>
 
-        {/* FAQs & Preorder Details */}
-        <section className="py-16 border-t border-border bg-muted/10">
+        {/* Fulfilment transparency strip */}
+        <section className="border-t border-border bg-muted/10">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 md:py-16">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8">
+              <FulfilmentPoint
+                icon={<Banknote className="h-4 w-4" aria-hidden />}
+                title="Manual payment verification"
+                body="Pay via bKash or Nagad and submit your transaction ID. Verified within 12 hours."
+              />
+              <FulfilmentPoint
+                icon={<Layers className="h-4 w-4" aria-hidden />}
+                title="Made to order in 7–10 days"
+                body="Heavy combed cotton is sourced, dyed, and screen-printed only after the preorder closes."
+              />
+              <FulfilmentPoint
+                icon={<Truck className="h-4 w-4" aria-hidden />}
+                title="Courier dispatch in 12–14 days"
+                body="Local Bangladesh courier delivery once production and quality inspection finish."
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section className="py-14 md:py-20 border-t border-border">
           <div className="mx-auto max-w-3xl px-4 sm:px-6">
-            <div className="text-center mb-10">
-              <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground block mb-2">
-                {"// Need Help?"}
-              </span>
-              <h2 className="font-[family-name:var(--font-space-grotesk)] text-xl sm:text-2xl font-black uppercase tracking-tight text-foreground">
-                Preorder Campaign FAQ
+            <div className="mb-8 sm:mb-10">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-foreground text-balance">
+                Preorder campaign FAQ
               </h2>
+              <p className="mt-2 text-sm text-muted-foreground text-pretty">
+                Common questions about how drops, production, and payment work.
+              </p>
             </div>
 
             <div className="border-t border-border">
@@ -240,5 +280,58 @@ export default function Drop() {
         <CartDrawer />
       </div>
     </CartProvider>
+  );
+}
+
+function Spec({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div>
+      <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        {label}
+      </span>
+      <span
+        className={`mt-1 block text-sm font-semibold text-foreground ${
+          mono ? "font-mono tabular-nums" : ""
+        }`}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function Divider() {
+  return <span className="hidden sm:block h-8 w-px bg-border" aria-hidden />;
+}
+
+function FulfilmentPoint({
+  icon,
+  title,
+  body,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  body: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-brand-accent-ink">
+          {icon}
+        </span>
+        {title}
+      </span>
+      <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-sm text-pretty">
+        {body}
+      </p>
+    </div>
   );
 }

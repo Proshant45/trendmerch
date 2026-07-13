@@ -41,7 +41,7 @@ export type FilterRowProps = {
 }
 
 const inputClassName =
-  "h-8 rounded-lg border border-input bg-background px-3 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+  "h-11 rounded-lg border border-input bg-background px-3 py-1 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-brand-accent-ink focus-visible:ring-2 focus-visible:ring-brand-accent-ink/20 sm:h-8"
 
 export function FilterRow({
   action = "",
@@ -56,15 +56,15 @@ export function FilterRow({
   )
 
   return (
-    <div className={`flex flex-col gap-4 bg-card p-4 rounded-xl border border-border/60 shadow-xs ${className}`}>
-      <form method="GET" action={action} className="flex flex-wrap items-end gap-3 w-full">
+    <div className={`flex flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 ${className}`}>
+      <form method="GET" action={action} className="grid w-full gap-3 sm:flex sm:flex-wrap sm:items-end">
         {fields.map((field) => {
           const key = field.name
 
           return (
-            <div key={key} className="flex flex-col gap-1 text-sm min-w-[120px]">
+            <div key={key} className="flex min-w-[120px] flex-col gap-1.5 text-sm">
               {field.label && (
-                <label htmlFor={`filter-${field.name}`} className="font-semibold text-muted-foreground/90 text-xs">
+                <label htmlFor={`filter-${field.name}`} className="text-xs font-semibold text-foreground/80">
                   {field.label}
                 </label>
               )}
@@ -99,7 +99,7 @@ export function FilterRow({
                       defaultValue={field.defaultValue ?? ""}
                       items={selectItems}
                     >
-                      <SelectTrigger className={`w-fit min-w-[160px] ${field.className ?? ""}`}>
+                      <SelectTrigger className={`h-11 w-full min-w-[160px] sm:h-8 sm:w-fit ${field.className ?? ""}`}>
                         <SelectValue placeholder={field.placeholder} />
                       </SelectTrigger>
                       <SelectContent align="start">
@@ -123,7 +123,7 @@ export function FilterRow({
         })}
 
         <div className="flex items-center gap-2">
-          <Button type="submit" size="sm" className="h-8 font-semibold">
+          <Button type="submit" size="sm" className="h-11 flex-1 font-semibold sm:h-8 sm:flex-none">
             {submitLabel}
           </Button>
 
@@ -131,7 +131,7 @@ export function FilterRow({
             <Button
               variant="ghost"
               size="sm"
-              className="h-8 px-2.5 font-medium cursor-pointer text-muted-foreground hover:text-foreground"
+              className="h-11 px-3 font-medium text-muted-foreground hover:text-foreground sm:h-8"
               render={<Link href={resetUrl} />}
             >
               <RotateCcwIcon className="size-4 mr-1.5" />

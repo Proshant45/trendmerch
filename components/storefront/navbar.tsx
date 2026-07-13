@@ -70,26 +70,14 @@ export default function Navbar() {
                 className="flex items-center h-8"
                 aria-label="TrendMerch"
               >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="455 100 920 160"
+                <Image
+                  src="/brand/trendmerch-logo.svg"
+                  alt="TrendMerch"
+                  width={1350}
+                  height={320}
                   className="h-8 w-auto"
-                  fill="none"
-                >
-                  {/* Wordmark */}
-                  <text
-                    x="915"
-                    y="240"
-                    textAnchor="middle"
-                    fontFamily="var(--font-sans), Arial, sans-serif"
-                    fontSize="150"
-                    fontWeight="900"
-                    letterSpacing="-6"
-                  >
-                    <tspan fill="#09090b">Trend</tspan>
-                    <tspan fill="var(--brand-accent)">Merch</tspan>
-                  </text>
-                </svg>
+                  priority
+                />
               </Link>
             </div>
 

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { MapPin } from "lucide-react";
 
 export default function Footer() {
@@ -14,40 +15,13 @@ export default function Footer() {
           {/* Branding column */}
           <div className="md:col-span-5 flex flex-col space-y-4">
             <Link href="/" className="w-fit block" aria-label="TrendMerch">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="455 80 920 280"
-                className="h-14 w-auto"
-                fill="none"
-              >
-                {/* Wordmark */}
-                <text
-                  x="915"
-                  y="240"
-                  textAnchor="middle"
-                  fontFamily="var(--font-sans), Arial, sans-serif"
-                  fontSize="150"
-                  fontWeight="900"
-                  letterSpacing="-6"
-                >
-                  <tspan fill="#09090b">Trend</tspan>
-                  <tspan fill="var(--brand-accent)">Merch</tspan>
-                </text>
-
-                {/* Descriptor */}
-                <text
-                  x="915"
-                  y="330"
-                  textAnchor="middle"
-                  fill="#71717A"
-                  fontFamily="var(--font-sans), Arial, sans-serif"
-                  fontSize="48"
-                  fontWeight="800"
-                  letterSpacing="6"
-                >
-                  {"WEAR WHAT'S TRENDING"}
-                </text>
-              </svg>
+              <Image
+                src="/brand/trendmerch-logo.svg"
+                alt="TrendMerch"
+                width={1350}
+                height={320}
+                className="h-12 w-auto"
+              />
             </Link>
             <p className="text-xs text-muted-foreground max-w-xs leading-relaxed font-medium">
               Bangladesh-focused social-commerce streetwear label. Re-imagining cultural symbols through heavy cotton aesthetics.

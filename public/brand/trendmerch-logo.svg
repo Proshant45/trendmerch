@@ -1,0 +1,32 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1350 320"
+  role="img"
+  aria-labelledby="title description"
+>
+  <title id="title">TrendMerch</title>
+  <desc id="description">
+    The TrendMerch geometric folded garment mark and wordmark.
+  </desc>
+
+  <g transform="translate(8 50) scale(.55)">
+    <path
+      fill="#17191C"
+      d="M48 86 328 20l224 68-414 116 78 29v76L48 252Z"
+    />
+    <path
+      fill="#17191C"
+      d="m302 220 218-62v164l-218 70Z"
+    />
+  </g>
+
+  <text
+    x="326"
+    y="222"
+    font-family="Geist, Inter, Arial, sans-serif"
+    font-size="176"
+    font-weight="800"
+    font-kerning="normal"
+    letter-spacing="-8"
+  ><tspan fill="#17191C">Trend</tspan><tspan fill="#2563C7">Merch</tspan></text>
+</svg>

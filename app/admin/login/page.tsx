@@ -27,10 +27,10 @@ export default function AdminLoginPage() {
       <section className="grid w-full max-w-sm gap-6">
         <div className="flex items-center justify-center">
           <Image
-            src="/logo.svg"
+            src="/brand/trendmerch-logo.svg"
             alt="TrendMerch"
-            width={220}
-            height={83}
+            width={270}
+            height={64}
             priority
           />
         </div>

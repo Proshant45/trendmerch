@@ -55,7 +55,7 @@ function SidebarBrand({ collapsed = false }: { collapsed?: boolean }) {
     >
       {collapsed ? (
         <Image
-          src="/icon.svg"
+          src="/brand/trendmerch-mark.svg"
           alt="TrendMerch"
           width={32}
           height={32}
@@ -63,10 +63,10 @@ function SidebarBrand({ collapsed = false }: { collapsed?: boolean }) {
         />
       ) : (
         <Image
-          src="/logo.svg"
+          src="/brand/trendmerch-logo.svg"
           alt="TrendMerch"
-          width={152}
-          height={56}
+          width={169}
+          height={40}
           priority
         />
       )}
@@ -280,10 +280,10 @@ function Topbar({
           <SidebarToggleIcon aria-hidden />
         </Button>
         <Image
-          src="/logo.svg"
+          src="/brand/trendmerch-logo.svg"
           alt="TrendMerch"
-          width={132}
-          height={50}
+          width={152}
+          height={36}
           className="lg:hidden"
           priority
         />

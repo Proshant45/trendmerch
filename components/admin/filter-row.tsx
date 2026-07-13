@@ -38,6 +38,7 @@ export type FilterRowProps = {
   resetUrl: string
   submitLabel?: string // Defaults to "Apply filters"
   className?: string
+  hiddenFields?: Record<string, string>
 }
 
 const inputClassName =
@@ -49,6 +50,7 @@ export function FilterRow({
   resetUrl,
   submitLabel = "Apply filters",
   className = "",
+  hiddenFields,
 }: FilterRowProps) {
   // Check if any filter has a value set other than empty string
   const hasActiveFilters = fields.some(
@@ -58,6 +60,9 @@ export function FilterRow({
   return (
     <div className={`flex flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 ${className}`}>
       <form method="GET" action={action} className="grid w-full gap-3 sm:flex sm:flex-wrap sm:items-end">
+        {Object.entries(hiddenFields ?? {}).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
         {fields.map((field) => {
           const key = field.name
 

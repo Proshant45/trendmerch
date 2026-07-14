@@ -16,6 +16,7 @@ import (
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/customer"
 	"trendmerch-api/internal/database"
+	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/drops"
 	"trendmerch-api/internal/orders"
 	"trendmerch-api/internal/reviews"
@@ -118,6 +119,7 @@ func main() {
 	ordersHandler.SetReadyStockCheckout(orders.NewReadyStockCheckout(db.DB(), ordersCatalogReader, ordersCustomerReader))
 	ordersHandler.SetReadyStockPaymentAttempts(orders.NewReadyStockPaymentAttempts(db.DB()))
 	ordersHandler.SetCouponAdminService(orders.NewCouponAdminService(db.DB()))
+	documentsHandler := documents.NewHandler(documents.NewService(db.DB()))
 	stopExpiryWorker := orders.StartReadyStockExpiryWorker(db.DB(), 24*time.Hour, 15*time.Minute)
 	defer stopExpiryWorker()
 
@@ -128,7 +130,7 @@ func main() {
 	reviewsSvc := reviews.NewService(reviewsRepo, reviewsVerifier, reviewsProfileReader)
 	reviewsHandler := reviews.NewHandler(reviewsSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, reviewsHandler, jwtManager, authSvc)
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, reviewsHandler, documentsHandler, jwtManager, authSvc)
 	if err != nil {
 		slog.Error("configure server", "error", err)
 		os.Exit(1)

@@ -9,6 +9,7 @@ import (
 
 	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/customer"
+	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -109,6 +110,51 @@ func (h *Handler) lifecycleCommand(c *gin.Context, command string) {
 
 func (h *Handler) RecordPayment(c *gin.Context) { h.financialCommand(c, false) }
 func (h *Handler) RecordRefund(c *gin.Context)  { h.financialCommand(c, true) }
+func (h *Handler) RecordCODCollection(c *gin.Context) {
+	if h.financial == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "financial lifecycle unavailable"})
+		return
+	}
+	actorID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var req CODCollectionCommand
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	response, err := h.financial.RecordCODCollection(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), req, LifecycleActor{Type: "admin", ID: actorID})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+func (h *Handler) RecordCourierPayout(c *gin.Context) {
+	if h.financial == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "financial lifecycle unavailable"})
+		return
+	}
+	actorID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var req CourierPayoutCommand
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	response, err := h.financial.RecordCourierPayout(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), req, LifecycleActor{Type: "admin", ID: actorID})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
 func (h *Handler) financialCommand(c *gin.Context, refund bool) {
 	if h.financial == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "financial lifecycle unavailable"})
@@ -611,6 +657,8 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
 	case errors.Is(err, ErrDuplicateOrderNum):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	case errors.Is(err, documents.ErrBusinessProfileIncomplete):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrInvalidOrderStatus),
 		errors.Is(err, ErrInvalidPaymentStatus),
 		errors.Is(err, ErrInvalidOrderTransition),
@@ -651,6 +699,7 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrRefundExceedsPayment),
 		errors.Is(err, ErrInvalidParentPayment),
 		errors.Is(err, ErrPaymentExceedsAmountDue),
+		errors.Is(err, ErrInvalidCODTransition),
 		errors.Is(err, ErrInvalidReturnQuantity),
 		errors.Is(err, ErrInvalidReturnDisposition),
 		errors.Is(err, ErrInvalidExchange),

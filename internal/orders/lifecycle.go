@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"trendmerch-api/internal/catalog"
+	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -232,6 +233,9 @@ func (s *readyStockLifecycle) Confirm(ctx context.Context, orderID, key string, 
 		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "order_id"}}, DoNothing: true}).Create(&delivery).Error; err != nil {
 			return err
 		}
+		if _, err := documents.NewService(tx).IssueInvoice(ctx, order.ID, key+":invoice", documents.Actor{Type: actor.Type, ID: actor.ID}); err != nil {
+			return err
+		}
 		return recordLifecycle(tx, order.ID, from, OrderStatusConfirmed, "", key, requestHash, actor, "OrderConfirmed")
 	})
 }
@@ -264,6 +268,9 @@ func (s *readyStockLifecycle) Cancel(ctx context.Context, orderID, reason, key s
 		now := time.Now().UTC()
 		order.OrderStatus, order.CancelledAt = OrderStatusCancelled, &now
 		if err := tx.Save(order).Error; err != nil {
+			return err
+		}
+		if err := documents.NewService(tx).HandleCancellation(ctx, order.ID, reason, key, documents.Actor{Type: actor.Type, ID: actor.ID}); err != nil {
 			return err
 		}
 		return recordLifecycle(tx, order.ID, from, OrderStatusCancelled, reason, key, requestHash, actor, "OrderCancelled")

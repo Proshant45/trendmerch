@@ -1,0 +1,267 @@
+package documents
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type repository struct{ db *gorm.DB }
+
+func newRepository(db *gorm.DB) *repository { return &repository{db: db} }
+
+func (r *repository) profile(ctx context.Context) (*BusinessProfile, error) {
+	var profile BusinessProfile
+	err := r.db.WithContext(ctx).First(&profile).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrBusinessProfileIncomplete
+	}
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(profile.TradingName) == "" || strings.TrimSpace(profile.Address) == "" || strings.TrimSpace(profile.Phone) == "" || profile.Currency != "BDT" || profile.Timezone != "Asia/Dhaka" {
+		return nil, ErrBusinessProfileIncomplete
+	}
+	return &profile, nil
+}
+
+func (r *repository) upsertProfile(ctx context.Context, input BusinessProfileInput) (*BusinessProfile, error) {
+	input.TradingName = strings.TrimSpace(input.TradingName)
+	input.Address = strings.TrimSpace(input.Address)
+	input.Phone = strings.TrimSpace(input.Phone)
+	if input.TradingName == "" || input.Address == "" || input.Phone == "" {
+		return nil, ErrBusinessProfileIncomplete
+	}
+	var existing BusinessProfile
+	err := r.db.WithContext(ctx).First(&existing).Error
+	now := time.Now().UTC()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		existing = BusinessProfile{ID: newID(), Currency: "BDT", Timezone: "Asia/Dhaka", CreatedAt: now}
+	} else if err != nil {
+		return nil, err
+	}
+	existing.TradingName = input.TradingName
+	existing.LegalName = strings.TrimSpace(input.LegalName)
+	existing.Address = input.Address
+	existing.Phone = input.Phone
+	existing.Email = strings.TrimSpace(input.Email)
+	existing.LogoURL = strings.TrimSpace(input.LogoURL)
+	existing.TaxIdentifier = strings.TrimSpace(input.TaxIdentifier)
+	existing.TaxInvoiceEnabled = false
+	existing.Currency = "BDT"
+	existing.Timezone = "Asia/Dhaka"
+	existing.UpdatedAt = now
+	if err := r.db.WithContext(ctx).Save(&existing).Error; err != nil {
+		return nil, err
+	}
+	return &existing, nil
+}
+
+func (r *repository) nextNumber(ctx context.Context, documentType string, issuedAt time.Time) (string, error) {
+	location, _ := time.LoadLocation("Asia/Dhaka")
+	year := issuedAt.In(location).Year()
+	var value int64
+	err := r.db.WithContext(ctx).Raw(`
+		INSERT INTO financial_document_counters (document_type, document_year, last_value)
+		VALUES (?, ?, 1)
+		ON CONFLICT (document_type, document_year) DO UPDATE
+		SET last_value = financial_document_counters.last_value + 1
+		RETURNING last_value
+	`, documentType, year).Scan(&value).Error
+	if err != nil {
+		return "", err
+	}
+	prefixes := map[string]string{TypeInvoice: "INV", TypeReceipt: "RCP", TypeCreditNote: "CRN", TypeRefundReceipt: "RFR"}
+	prefix, ok := prefixes[documentType]
+	if !ok {
+		return "", ErrDocumentConflict
+	}
+	return fmt.Sprintf("TM-%s-%d-%06d", prefix, year, value), nil
+}
+
+func (r *repository) create(ctx context.Context, document *Document, actor Actor) error {
+	if err := r.db.WithContext(ctx).Create(document).Error; err != nil {
+		return err
+	}
+	event := documentEvent{ID: newID(), DocumentID: document.ID, EventType: "issued", ToStatus: document.Status, ActorType: actorType(actor.Type), OccurredAt: document.IssuedAt}
+	if actor.ID != "" {
+		event.ActorID = &actor.ID
+	}
+	if err := r.db.WithContext(ctx).Create(&event).Error; err != nil {
+		return err
+	}
+	return r.publish(ctx, issuedEventType(document.DocumentType), document, "issued", actor)
+}
+
+func (r *repository) byIdempotencyKey(ctx context.Context, key string) (*Document, error) {
+	var document Document
+	err := r.db.WithContext(ctx).Where("idempotency_key = ?", key).First(&document).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &document, err
+}
+
+func (r *repository) invoiceForOrder(ctx context.Context, orderID string) (*Document, error) {
+	var document Document
+	err := r.db.WithContext(ctx).Where("order_id = ? AND document_type = ?", orderID, TypeInvoice).First(&document).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrInvoiceNotFound
+	}
+	return &document, err
+}
+
+func (r *repository) updateStatus(ctx context.Context, document *Document, status, eventType, reason string, actor Actor) error {
+	if document.Status == status {
+		return nil
+	}
+	from := document.Status
+	document.Status = status
+	document.UpdatedAt = time.Now().UTC()
+	if status == StatusVoid {
+		now := document.UpdatedAt
+		document.VoidedAt = &now
+	}
+	if status == StatusReversed {
+		now := document.UpdatedAt
+		document.ReversedAt = &now
+	}
+	if err := r.db.WithContext(ctx).Save(document).Error; err != nil {
+		return err
+	}
+	event := documentEvent{ID: newID(), DocumentID: document.ID, EventType: eventType, FromStatus: from, ToStatus: status, Reason: reason, ActorType: actorType(actor.Type), OccurredAt: document.UpdatedAt}
+	if actor.ID != "" {
+		event.ActorID = &actor.ID
+	}
+	if err := r.db.WithContext(ctx).Create(&event).Error; err != nil {
+		return err
+	}
+	return r.publish(ctx, "FinancialDocumentStatusChanged", document, eventType, actor)
+}
+
+func (r *repository) publish(ctx context.Context, eventType string, document *Document, action string, actor Actor) error {
+	payload, err := json.Marshal(map[string]any{
+		"document_id":     document.ID,
+		"document_number": document.DocumentNumber,
+		"document_type":   document.DocumentType,
+		"order_id":        document.OrderID,
+		"payment_id":      document.PaymentID,
+		"status":          document.Status,
+		"action":          action,
+		"actor_type":      actorType(actor.Type),
+	})
+	if err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Create(&documentOutboxEvent{
+		ID:            newID(),
+		EventType:     eventType,
+		AggregateType: "financial_document",
+		AggregateID:   document.ID,
+		Payload:       payload,
+		OccurredAt:    time.Now().UTC(),
+	}).Error
+}
+
+func issuedEventType(documentType string) string {
+	switch documentType {
+	case TypeInvoice:
+		return "InvoiceIssued"
+	case TypeReceipt:
+		return "ReceiptIssued"
+	case TypeCreditNote:
+		return "CreditNoteIssued"
+	case TypeRefundReceipt:
+		return "RefundReceiptIssued"
+	default:
+		return "FinancialDocumentIssued"
+	}
+}
+
+func (r *repository) listForOrder(ctx context.Context, orderID string) ([]Document, error) {
+	var documents []Document
+	err := r.db.WithContext(ctx).Where("order_id = ?", orderID).Order("issued_at, id").Find(&documents).Error
+	return documents, err
+}
+
+func (r *repository) get(ctx context.Context, id string) (*Document, error) {
+	var document Document
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&document).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrDocumentNotFound
+	}
+	return &document, err
+}
+
+func (r *repository) getForCustomer(ctx context.Context, id, customerID string) (*Document, error) {
+	var document Document
+	err := r.db.WithContext(ctx).Table("financial_documents fd").Select("fd.*").Joins("JOIN orders o ON o.id = fd.order_id").Where("fd.id = ? AND o.customer_id = ?", id, customerID).First(&document).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrDocumentNotFound
+	}
+	return &document, err
+}
+
+func (r *repository) customerOwnsOrder(ctx context.Context, orderID, customerID string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Table("orders").Where("id = ? AND customer_id = ?", orderID, customerID).Count(&count).Error
+	return count == 1, err
+}
+
+func (r *repository) lockInvoice(ctx context.Context, orderID string) (*Document, error) {
+	var invoice Document
+	err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("order_id = ? AND document_type = ?", orderID, TypeInvoice).First(&invoice).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrInvoiceNotFound
+	}
+	return &invoice, err
+}
+
+type documentEvent struct {
+	ID         string `gorm:"type:uuid;primaryKey"`
+	DocumentID string `gorm:"type:uuid;not null"`
+	EventType  string
+	FromStatus string
+	ToStatus   string
+	Reason     string
+	ActorType  string
+	ActorID    *string `gorm:"type:uuid"`
+	OccurredAt time.Time
+}
+
+func (documentEvent) TableName() string { return "financial_document_events" }
+
+type documentOutboxEvent struct {
+	ID            string `gorm:"type:uuid;primaryKey"`
+	EventType     string
+	AggregateType string
+	AggregateID   string `gorm:"type:uuid"`
+	Payload       []byte `gorm:"type:jsonb"`
+	OccurredAt    time.Time
+}
+
+func (documentOutboxEvent) TableName() string { return "outbox_events" }
+
+func newID() string {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.NewString()
+	}
+	return id.String()
+}
+
+func actorType(value string) string {
+	switch value {
+	case "customer", "admin", "courier", "system":
+		return value
+	default:
+		return "system"
+	}
+}

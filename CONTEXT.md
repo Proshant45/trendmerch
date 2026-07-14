@@ -100,6 +100,22 @@ _Avoid_: Warehouse field, stock source
 
 ### Drops and Orders
 
+**Invoice**:
+An immutable numbered statement of an Order's full commercial value and amount due. A Preorder Invoice is issued on submission; a Ready Stock Invoice is issued on admin confirmation. It is not proof of payment.
+_Avoid_: Receipt, payment confirmation, due receipt
+
+**Receipt**:
+An immutable numbered acknowledgement of one verified customer payment or COD collection. Courier payout is settlement with TrendMerch and does not create a customer Receipt.
+_Avoid_: Invoice, payment request, courier settlement receipt
+
+**Credit Note**:
+An immutable numbered document that reduces or reverses a previously issued Invoice after a confirmed or paid Order is cancelled or adjusted.
+_Avoid_: Edited invoice, refund receipt
+
+**Refund Receipt**:
+An immutable numbered acknowledgement that a verified refund payment was made to the customer. It is distinct from the Credit Note that corrects the invoiced amount.
+_Avoid_: Credit note, cancelled invoice
+
 **Drop**:
 A limited preorder campaign with its own products, close date, payment rule, and production timeline.
 _Avoid_: Campaign, launch

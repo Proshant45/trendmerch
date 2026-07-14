@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"trendmerch-api/internal/customer"
+	"trendmerch-api/internal/documents"
 )
 
 // --- Fake Customer Reader ---
@@ -70,8 +71,14 @@ type fakeTransactionRunner struct {
 	catalogReader CatalogReader
 }
 
-func (r *fakeTransactionRunner) Run(ctx context.Context, fn func(Repository, CatalogReader) error) error {
-	return fn(r.repo, r.catalogReader)
+type fakeDocumentIssuer struct{}
+
+func (fakeDocumentIssuer) IssueInvoice(context.Context, string, string, documents.Actor) (*documents.Document, error) {
+	return &documents.Document{}, nil
+}
+
+func (r *fakeTransactionRunner) Run(ctx context.Context, fn func(Repository, CatalogReader, OrderDocumentIssuer) error) error {
+	return fn(r.repo, r.catalogReader, fakeDocumentIssuer{})
 }
 
 // --- Fake Repository ---

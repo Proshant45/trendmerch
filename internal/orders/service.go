@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"trendmerch-api/internal/customer"
+	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -250,6 +251,8 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 		CustomerPhoneRaw:        custInfo.PhoneRaw,
 		CustomerPhoneNormalized: custInfo.PhoneNormalized,
 		CustomerEmail:           firstNonEmpty(strings.TrimSpace(req.CustomerEmail), custInfo.Email),
+		BillingName:             strings.TrimSpace(req.BillingName),
+		BillingAddress:          strings.TrimSpace(req.BillingAddress),
 		DeliveryAddress:         strings.TrimSpace(req.DeliveryAddress),
 		District:                strings.TrimSpace(req.District),
 		Area:                    strings.TrimSpace(req.Area),
@@ -321,6 +324,8 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		CustomerName:           customerName,
 		CustomerPhoneRaw:       customerInfo.PhoneRaw,
 		CustomerEmail:          customerEmail,
+		BillingName:            req.BillingName,
+		BillingAddress:         req.BillingAddress,
 		DeliveryAddress:        req.DeliveryAddress,
 		District:               req.District,
 		Area:                   req.Area,
@@ -338,7 +343,7 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		Request    CreatePreorderCheckoutRequest
 	}{CustomerID: customerID, Request: req})
 	var result *OrderResponse
-	err = s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader) error {
+	err = s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader, documentService OrderDocumentIssuer) error {
 		prior, err := repo.FindCheckoutIdempotency(ctx, idempotencyKey)
 		if err != nil {
 			return err
@@ -357,6 +362,9 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		}
 		created, err := s.createOrder(ctx, orderRequest, repo, catalogReader)
 		if err != nil {
+			return err
+		}
+		if _, err := documentService.IssueInvoice(ctx, created.ID, idempotencyKey+":invoice", documents.Actor{Type: "customer", ID: customerID}); err != nil {
 			return err
 		}
 		resourceID := created.ID
@@ -453,6 +461,12 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 	}
 	if req.CustomerEmail != nil {
 		o.CustomerEmail = *req.CustomerEmail
+	}
+	if req.BillingName != nil {
+		o.BillingName = strings.TrimSpace(*req.BillingName)
+	}
+	if req.BillingAddress != nil {
+		o.BillingAddress = strings.TrimSpace(*req.BillingAddress)
 	}
 	if req.DeliveryAddress != nil {
 		o.DeliveryAddress = *req.DeliveryAddress
@@ -630,6 +644,8 @@ func (s *service) CreateReadyStockCheckout(ctx context.Context, customerID strin
 		CustomerName:         custInfo.Name,
 		CustomerPhoneRaw:     custInfo.PhoneRaw,
 		CustomerEmail:        custInfo.Email,
+		BillingName:          req.BillingName,
+		BillingAddress:       req.BillingAddress,
 		DeliveryAddress:      req.DeliveryAddress,
 		District:             req.District,
 		Area:                 req.Area,

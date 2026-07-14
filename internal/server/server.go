@@ -13,6 +13,7 @@ import (
 	"trendmerch-api/internal/config"
 	"trendmerch-api/internal/customer"
 	"trendmerch-api/internal/database"
+	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/drops"
 	"trendmerch-api/internal/orders"
 	"trendmerch-api/internal/reviews"
@@ -22,16 +23,17 @@ type Server struct {
 	port        int
 	corsOrigins []string
 
-	db              database.Service
-	authHandler     *auth.Handler
-	adminHandler    *admin.Handler
-	catalogHandler  *catalog.Handler
-	dropsHandler    *drops.Handler
-	ordersHandler   *orders.Handler
-	customerHandler *customer.Handler
-	reviewsHandler  *reviews.Handler
-	jwtManager      *auth.JWTManager
-	authService     auth.Service
+	db               database.Service
+	authHandler      *auth.Handler
+	adminHandler     *admin.Handler
+	catalogHandler   *catalog.Handler
+	dropsHandler     *drops.Handler
+	ordersHandler    *orders.Handler
+	customerHandler  *customer.Handler
+	reviewsHandler   *reviews.Handler
+	documentsHandler *documents.Handler
+	jwtManager       *auth.JWTManager
+	authService      auth.Service
 }
 
 func (s *Server) requirePermission(permission string) gin.HandlerFunc {
@@ -50,7 +52,7 @@ func (s *Server) requirePermission(permission string) gin.HandlerFunc {
 	}
 }
 
-func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, customerHandler *customer.Handler, reviewsHandler *reviews.Handler, jwtManager *auth.JWTManager, authService auth.Service) (*http.Server, error) {
+func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, customerHandler *customer.Handler, reviewsHandler *reviews.Handler, documentsHandler *documents.Handler, jwtManager *auth.JWTManager, authService auth.Service) (*http.Server, error) {
 	if cfg.Port <= 0 {
 		return nil, fmt.Errorf("server port must be positive: %d", cfg.Port)
 	}
@@ -78,6 +80,9 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 	if reviewsHandler == nil {
 		return nil, errors.New("reviews handler is required")
 	}
+	if documentsHandler == nil {
+		return nil, errors.New("documents handler is required")
+	}
 	if jwtManager == nil {
 		return nil, errors.New("jwt manager is required")
 	}
@@ -86,18 +91,19 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 	}
 
 	api := &Server{
-		port:            cfg.Port,
-		corsOrigins:     cfg.CORSAllowedOrigins,
-		db:              db,
-		authHandler:     authHandler,
-		adminHandler:    adminHandler,
-		catalogHandler:  catalogHandler,
-		dropsHandler:    dropsHandler,
-		ordersHandler:   ordersHandler,
-		customerHandler: customerHandler,
-		reviewsHandler:  reviewsHandler,
-		jwtManager:      jwtManager,
-		authService:     authService,
+		port:             cfg.Port,
+		corsOrigins:      cfg.CORSAllowedOrigins,
+		db:               db,
+		authHandler:      authHandler,
+		adminHandler:     adminHandler,
+		catalogHandler:   catalogHandler,
+		dropsHandler:     dropsHandler,
+		ordersHandler:    ordersHandler,
+		customerHandler:  customerHandler,
+		reviewsHandler:   reviewsHandler,
+		documentsHandler: documentsHandler,
+		jwtManager:       jwtManager,
+		authService:      authService,
 	}
 
 	server := &http.Server{

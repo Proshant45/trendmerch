@@ -59,6 +59,10 @@ func (s *Server) RegisterRoutes() http.Handler {
 	customerRoutes.GET("/me/orders", s.ordersHandler.ListMyOrders)
 	customerRoutes.GET("/me/orders/:id", s.ordersHandler.GetMyOrder)
 	customerRoutes.POST("/me/orders/:id/cancel", s.ordersHandler.CancelMyOrder)
+	customerRoutes.GET("/me/orders/:id/documents", s.documentsHandler.ListCustomerOrderDocuments)
+	customerRoutes.GET("/me/documents/:documentID", s.documentsHandler.GetCustomerDocument)
+	customerRoutes.GET("/me/documents/:documentID/html", s.documentsHandler.GetCustomerDocumentHTML)
+	customerRoutes.GET("/me/documents/:documentID/pdf", s.documentsHandler.GetCustomerDocumentPDF)
 
 	// Customer Checkout (authenticated)
 	v1.POST("/checkout/ready-stock/quote", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.QuoteReadyStock)
@@ -69,6 +73,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 	// --- Admin Routes (admin JWT required) ---
 	adminRoutes := v1.Group("/admin", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeAdmin))
 	adminRoutes.GET("/me", s.adminHandler.Me)
+	businessProfileRoutes := adminRoutes.Group("/business-profile", auth.RequireRoles(admin.UserRoleAdmin))
+	businessProfileRoutes.GET("", s.documentsHandler.GetBusinessProfile)
+	businessProfileRoutes.PUT("", s.documentsHandler.UpdateBusinessProfile)
 
 	// Admin Users
 	adminUserRoutes := adminRoutes.Group("/users", auth.RequireRoles(admin.UserRoleAdmin))
@@ -144,9 +151,15 @@ func (s *Server) RegisterRoutes() http.Handler {
 	orderAdmin.POST("/orders/:id/returns", s.ordersHandler.RequestReturn)
 	orderAdmin.POST("/returns/:id/inspect", s.ordersHandler.InspectReturn)
 	orderAdmin.POST("/returns/:id/exchange", s.ordersHandler.LinkExchange)
+	orderAdmin.GET("/orders/:id/documents", s.documentsHandler.ListAdminOrderDocuments)
+	orderAdmin.GET("/documents/:documentID", s.documentsHandler.GetAdminDocument)
+	orderAdmin.GET("/documents/:documentID/html", s.documentsHandler.GetAdminDocumentHTML)
+	orderAdmin.GET("/documents/:documentID/pdf", s.documentsHandler.GetAdminDocumentPDF)
 	paymentAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionPaymentsManage))
 	paymentAdmin.POST("/orders/:id/payments", s.ordersHandler.RecordPayment)
 	paymentAdmin.POST("/orders/:id/refunds", s.ordersHandler.RecordRefund)
+	paymentAdmin.POST("/orders/:id/cod-collections", s.ordersHandler.RecordCODCollection)
+	paymentAdmin.POST("/orders/:id/courier-payouts", s.ordersHandler.RecordCourierPayout)
 	paymentAdmin.POST("/payment-attempts/:id/verify", s.ordersHandler.VerifyPaymentAttempt)
 	paymentAdmin.POST("/payment-attempts/:id/reject", s.ordersHandler.RejectPaymentAttempt)
 	paymentAdmin.GET("/payment-attempts", s.ordersHandler.ListPendingPaymentAttempts)

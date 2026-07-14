@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -178,6 +179,13 @@ func (s *readyStockPaymentAttempts) Verify(ctx context.Context, attemptID, key s
 			return err
 		}
 		if err := recalculatePaymentSummary(tx, &order, actor, key, "PaymentAttemptVerified"); err != nil {
+			return err
+		}
+		purpose := "full payment"
+		if order.OrderType == OrderTypePreorder && order.AdvanceRequired > 0 && attempt.Amount == order.AdvanceRequired {
+			purpose = "preorder advance"
+		}
+		if _, err := documents.NewService(tx).IssueReceipt(ctx, order.ID, payment.ID, purpose, key+":receipt", documents.Actor{Type: actor.Type, ID: actor.ID}); err != nil {
 			return err
 		}
 		result = attempt

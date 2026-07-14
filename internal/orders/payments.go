@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -19,6 +20,7 @@ var (
 	ErrRefundExceedsPayment    = errors.New("refund exceeds verified payments")
 	ErrInvalidParentPayment    = errors.New("parent payment is not a verified payment for this order")
 	ErrPaymentExceedsAmountDue = errors.New("payment exceeds order amount due")
+	ErrInvalidCODTransition    = errors.New("invalid COD settlement transition")
 )
 
 type PaymentRecord struct {
@@ -34,6 +36,7 @@ type PaymentRecord struct {
 	ActorID                              *string `gorm:"type:uuid"`
 	IdempotencyKey                       string
 	RequestHash                          string
+	SettlementStage                      *string
 	CreatedAt, UpdatedAt                 time.Time
 }
 
@@ -53,9 +56,21 @@ type RefundCommand struct {
 	DeliveryChargeOverrideReason string `json:"delivery_charge_override_reason,omitempty"`
 }
 
+type CODCollectionCommand struct {
+	Amount            int    `json:"amount"`
+	ExternalReference string `json:"external_reference"`
+}
+
+type CourierPayoutCommand struct {
+	CollectionPaymentID string `json:"collection_payment_id"`
+	ExternalReference   string `json:"external_reference"`
+}
+
 type ReadyStockFinancial interface {
 	RecordPayment(context.Context, string, string, PaymentCommand, LifecycleActor) (*OrderResponse, error)
 	RecordRefund(context.Context, string, string, RefundCommand, LifecycleActor) (*OrderResponse, error)
+	RecordCODCollection(context.Context, string, string, CODCollectionCommand, LifecycleActor) (*OrderResponse, error)
+	RecordCourierPayout(context.Context, string, string, CourierPayoutCommand, LifecycleActor) (*OrderResponse, error)
 }
 
 type readyStockFinancial struct{ db *gorm.DB }
@@ -66,7 +81,7 @@ func (s *readyStockFinancial) RecordPayment(ctx context.Context, orderID, key st
 	if key == "" {
 		return nil, ErrIdempotencyKeyRequired
 	}
-	if cmd.Amount <= 0 || cmd.Method == "" {
+	if cmd.Amount <= 0 || cmd.Method == "" || cmd.Method == PaymentMethodCOD {
 		return nil, ErrInvalidPaymentAmount
 	}
 	requestHash := operationRequestHash("payment", cmd)
@@ -74,12 +89,17 @@ func (s *readyStockFinancial) RecordPayment(ctx context.Context, orderID, key st
 		if cmd.Amount > order.AmountDue {
 			return ErrPaymentExceedsAmountDue
 		}
+		purpose := paymentPurpose(order, cmd.Amount)
 		payment := PaymentRecord{ID: newLifecycleID(), OrderID: order.ID, Kind: "payment", Amount: cmd.Amount, Currency: "BDT", Method: cmd.Method, Status: "verified", ExternalReference: cmd.ExternalReference, ActorType: actor.Type, IdempotencyKey: key, RequestHash: requestHash}
 		payment.ActorID = &actor.ID
 		if err := tx.Create(&payment).Error; err != nil {
 			return err
 		}
-		return recalculatePaymentSummary(tx, order, actor, key, "PaymentSettled")
+		if err := recalculatePaymentSummary(tx, order, actor, key, "PaymentSettled"); err != nil {
+			return err
+		}
+		_, err := documents.NewService(tx).IssueReceipt(ctx, order.ID, payment.ID, purpose, key+":receipt", documents.Actor{Type: actor.Type, ID: actor.ID})
+		return err
 	})
 }
 
@@ -161,7 +181,72 @@ func (s *readyStockFinancial) RecordRefund(ctx context.Context, orderID, key str
 		if err := tx.Create(&refund).Error; err != nil {
 			return err
 		}
-		return recalculatePaymentSummary(tx, order, actor, key, "RefundCompleted")
+		if err := documents.NewService(tx).EnsureCredit(ctx, order.ID, refunded+cmd.Amount, reason, key, documents.Actor{Type: actor.Type, ID: actor.ID}); err != nil {
+			return err
+		}
+		if err := recalculatePaymentSummary(tx, order, actor, key, "RefundCompleted"); err != nil {
+			return err
+		}
+		_, err = documents.NewService(tx).IssueRefundReceipt(ctx, order.ID, refund.ID, "refund", key+":refund-receipt", documents.Actor{Type: actor.Type, ID: actor.ID})
+		return err
+	})
+}
+
+func (s *readyStockFinancial) RecordCODCollection(ctx context.Context, orderID, key string, cmd CODCollectionCommand, actor LifecycleActor) (*OrderResponse, error) {
+	if key == "" {
+		return nil, ErrIdempotencyKeyRequired
+	}
+	if cmd.Amount <= 0 {
+		return nil, ErrInvalidPaymentAmount
+	}
+	hash := operationRequestHash("cod_collection", cmd)
+	return s.record(ctx, orderID, key, "payment", hash, actor, func(tx *gorm.DB, order *Order) error {
+		deliveryCompleted := order.DeliveryStatus == DeliveryStatusDelivered || order.DeliveryStatus == DeliveryStatusReturned
+		if !isCODPlan(order.PaymentPlan) || !deliveryCompleted || cmd.Amount != order.AmountDue {
+			return ErrInvalidCODTransition
+		}
+		settlementStage := "customer_collected"
+		payment := PaymentRecord{ID: newLifecycleID(), OrderID: order.ID, Kind: "payment", Amount: cmd.Amount, Currency: "BDT", Method: PaymentMethodCOD, Status: "verified", ExternalReference: strings.TrimSpace(cmd.ExternalReference), ActorType: actor.Type, IdempotencyKey: key, RequestHash: hash, SettlementStage: &settlementStage}
+		if actor.ID != "" {
+			payment.ActorID = &actor.ID
+		}
+		if err := tx.Create(&payment).Error; err != nil {
+			return err
+		}
+		if err := recalculatePaymentSummary(tx, order, actor, key, "CODCollected"); err != nil {
+			return err
+		}
+		_, err := documents.NewService(tx).IssueReceipt(ctx, order.ID, payment.ID, "cash on delivery", key+":receipt", documents.Actor{Type: actor.Type, ID: actor.ID})
+		return err
+	})
+}
+
+func (s *readyStockFinancial) RecordCourierPayout(ctx context.Context, orderID, key string, cmd CourierPayoutCommand, actor LifecycleActor) (*OrderResponse, error) {
+	if key == "" {
+		return nil, ErrIdempotencyKeyRequired
+	}
+	hash := operationRequestHash("courier_payout", cmd)
+	return s.record(ctx, orderID, key, "courier_payout", hash, actor, func(tx *gorm.DB, order *Order) error {
+		if !isCODPlan(order.PaymentPlan) || order.PaymentStatus != PaymentStatusCODPayoutPending {
+			return ErrInvalidCODTransition
+		}
+		var collection PaymentRecord
+		query := tx.Where("order_id = ? AND kind = 'payment' AND method = ? AND settlement_stage = 'customer_collected'", order.ID, PaymentMethodCOD)
+		if strings.TrimSpace(cmd.CollectionPaymentID) != "" {
+			query = query.Where("id = ?", cmd.CollectionPaymentID)
+		}
+		if err := query.Order("created_at DESC").First(&collection).Error; err != nil {
+			return ErrInvalidCODTransition
+		}
+		settlementStage := "courier_paid_out"
+		payout := PaymentRecord{ID: newLifecycleID(), OrderID: order.ID, ParentPaymentID: &collection.ID, Kind: "courier_payout", Amount: collection.Amount, Currency: "BDT", Method: PaymentMethodCOD, Status: "completed", ExternalReference: strings.TrimSpace(cmd.ExternalReference), ActorType: actor.Type, IdempotencyKey: key, RequestHash: hash, SettlementStage: &settlementStage}
+		if actor.ID != "" {
+			payout.ActorID = &actor.ID
+		}
+		if err := tx.Create(&payout).Error; err != nil {
+			return err
+		}
+		return recalculatePaymentSummary(tx, order, actor, key, "CourierPayoutReceived")
 	})
 }
 
@@ -234,8 +319,16 @@ func recalculatePaymentSummary(tx *gorm.DB, order *Order, actor LifecycleActor, 
 		}
 	} else if due == 0 {
 		order.AmountDue = 0
-		if order.PaymentPlan == PaymentPlanCODOnly {
-			order.PaymentStatus = PaymentStatusCODReceived
+		if isCODPlan(order.PaymentPlan) {
+			var payouts int64
+			if err := tx.Model(&PaymentRecord{}).Where("order_id = ? AND kind = 'courier_payout' AND status = 'completed'", order.ID).Count(&payouts).Error; err != nil {
+				return err
+			}
+			if payouts > 0 {
+				order.PaymentStatus = PaymentStatusCODReceived
+			} else {
+				order.PaymentStatus = PaymentStatusCODPayoutPending
+			}
 		} else {
 			order.PaymentStatus = PaymentStatusPaid
 		}
@@ -253,6 +346,20 @@ func recalculatePaymentSummary(tx *gorm.DB, order *Order, actor LifecycleActor, 
 	}
 	payload := []byte(`{"order_id":"` + order.ID + `"}`)
 	return tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: event, AggregateType: "order", AggregateID: order.ID, Payload: payload}).Error
+}
+
+func isCODPlan(plan string) bool {
+	return plan == PaymentPlanCODOnly || plan == PaymentPlanAdvanceThenCOD
+}
+
+func paymentPurpose(order *Order, amount int) string {
+	if order.OrderType == OrderTypePreorder && order.AdvanceRequired > 0 && amount == order.AdvanceRequired {
+		return "preorder advance"
+	}
+	if amount == order.AmountDue {
+		return "full payment"
+	}
+	return "order payment"
 }
 
 func completeIfSettled(tx *gorm.DB, order *Order) error {

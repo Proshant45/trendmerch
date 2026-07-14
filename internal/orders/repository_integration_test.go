@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm"
 
 	"trendmerch-api/internal/catalog"
+	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -69,8 +70,38 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if err := db.Model(&catalog.Category{}).Where("id = ?", categoryID).Update("status", catalog.CategoryStatusActive).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Exec("DELETE FROM business_profiles").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lifecycle.Confirm(ctx, order.ID, "confirm-missing-business-profile", actor); !errors.Is(err, documents.ErrBusinessProfileIncomplete) {
+		t.Fatalf("expected incomplete business profile to block confirmation, got %v", err)
+	}
+	var rolledBackOrder Order
+	if err := db.First(&rolledBackOrder, "id = ?", order.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var rolledBackReservations int64
+	if err := db.Table("stock_reservations").Where("order_item_id = ?", order.Items[0].ID).Count(&rolledBackReservations).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rolledBackOrder.OrderStatus != OrderStatusPendingConfirmation || rolledBackReservations != 0 {
+		t.Fatalf("document failure must roll back confirmation, status=%s reservations=%d", rolledBackOrder.OrderStatus, rolledBackReservations)
+	}
+	if _, err := documents.NewService(db).UpdateBusinessProfile(ctx, documents.BusinessProfileInput{TradingName: "TrendMerch", Address: "Dhaka, Bangladesh", Phone: "+8801700000000"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := lifecycle.Confirm(ctx, order.ID, "confirm-ledger-order", actor); err != nil {
 		t.Fatalf("confirm: %v", err)
+	}
+	var invoiceCount, invoiceEventCount int64
+	if err := db.Table("financial_documents").Where("order_id = ? AND document_type = 'invoice'", order.ID).Count(&invoiceCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("outbox_events").Where("aggregate_type = 'financial_document' AND event_type = 'InvoiceIssued'").Count(&invoiceEventCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if invoiceCount != 1 || invoiceEventCount != 1 {
+		t.Fatalf("expected transactional invoice and outbox event, invoices=%d events=%d", invoiceCount, invoiceEventCount)
 	}
 	var reservation inventory.Reservation
 	if err := db.Where("order_item_id = ? AND state = ?", order.Items[0].ID, inventory.ReservationActive).First(&reservation).Error; err != nil {
@@ -130,25 +161,42 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 		t.Fatalf("expected changed inspection replay conflict, got %v", err)
 	}
 	financial := NewReadyStockFinancial(db)
-	settled, err := financial.RecordPayment(ctx, order.ID, "payment-ledger-order", PaymentCommand{Amount: 55000, Method: "cod", ExternalReference: "courier-payout-1"}, actor)
+	collected, err := financial.RecordCODCollection(ctx, order.ID, "payment-ledger-order", CODCollectionCommand{Amount: 55000, ExternalReference: "courier-collection-1"}, actor)
 	if err != nil {
-		t.Fatalf("record payment: %v", err)
+		t.Fatalf("record COD collection: %v", err)
 	}
-	if settled.OrderStatus != OrderStatusReturned || settled.AmountDue != 0 {
-		t.Fatalf("expected returned settled order, got %s due=%d", settled.OrderStatus, settled.AmountDue)
+	if collected.PaymentStatus != PaymentStatusCODPayoutPending || collected.AmountDue != 0 {
+		t.Fatalf("expected COD payout pending, got %s due=%d", collected.PaymentStatus, collected.AmountDue)
 	}
-	if _, err := financial.RecordPayment(ctx, order.ID, "payment-ledger-order", PaymentCommand{Amount: 54000, Method: "cod", ExternalReference: "courier-payout-1"}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
+	var receiptCount int64
+	if err := db.Table("financial_documents").Where("order_id = ? AND document_type = 'receipt'", order.ID).Count(&receiptCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if receiptCount != 1 {
+		t.Fatalf("expected one customer receipt at COD collection, got %d", receiptCount)
+	}
+	if _, err := financial.RecordCODCollection(ctx, order.ID, "payment-ledger-order", CODCollectionCommand{Amount: 54000, ExternalReference: "courier-collection-1"}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
 		t.Fatalf("expected changed payment replay conflict, got %v", err)
-	}
-	if _, err := financial.RecordPayment(ctx, order.ID, "payment-over-order-due", PaymentCommand{Amount: 100, Method: "cod"}, actor); !errors.Is(err, ErrPaymentExceedsAmountDue) {
-		t.Fatalf("expected overpayment rejection, got %v", err)
-	}
-	if _, err := financial.RecordRefund(ctx, order.ID, "refund-invalid-parent", RefundCommand{Amount: 1000, ParentPaymentID: "01980b53-aeaa-7000-8000-000000000099", Reason: "approved return"}, actor); !errors.Is(err, ErrInvalidParentPayment) {
-		t.Fatalf("expected foreign parent payment rejection, got %v", err)
 	}
 	var parentPayment PaymentRecord
 	if err := db.Where("order_id = ? AND kind = 'payment'", order.ID).First(&parentPayment).Error; err != nil {
 		t.Fatal(err)
+	}
+	settled, err := financial.RecordCourierPayout(ctx, order.ID, "payout-ledger-order", CourierPayoutCommand{CollectionPaymentID: parentPayment.ID, ExternalReference: "courier-payout-1"}, actor)
+	if err != nil || settled.PaymentStatus != PaymentStatusCODReceived || settled.OrderStatus != OrderStatusReturned {
+		t.Fatalf("expected returned COD-settled order, order=%#v err=%v", settled, err)
+	}
+	if err := db.Table("financial_documents").Where("order_id = ? AND document_type = 'receipt'", order.ID).Count(&receiptCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if receiptCount != 1 {
+		t.Fatalf("courier payout must not issue another customer receipt, got %d", receiptCount)
+	}
+	if _, err := financial.RecordPayment(ctx, order.ID, "payment-over-order-due", PaymentCommand{Amount: 100, Method: "bkash_manual"}, actor); !errors.Is(err, ErrPaymentExceedsAmountDue) {
+		t.Fatalf("expected overpayment rejection, got %v", err)
+	}
+	if _, err := financial.RecordRefund(ctx, order.ID, "refund-invalid-parent", RefundCommand{Amount: 1000, ParentPaymentID: "01980b53-aeaa-7000-8000-000000000099", Reason: "approved return"}, actor); !errors.Is(err, ErrInvalidParentPayment) {
+		t.Fatalf("expected foreign parent payment rejection, got %v", err)
 	}
 	partiallyRefunded, err := financial.RecordRefund(ctx, order.ID, "refund-return-partial", RefundCommand{Amount: 10000, ParentPaymentID: parentPayment.ID, Reason: "partial accepted return", Policy: "return"}, actor)
 	if err != nil || partiallyRefunded.PaymentStatus != PaymentStatusPartiallyRefunded || partiallyRefunded.AmountDue != 0 {
@@ -157,6 +205,16 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	fullyRefunded, err := financial.RecordRefund(ctx, order.ID, "refund-return-final", RefundCommand{Amount: 45000, ParentPaymentID: parentPayment.ID, Reason: "remaining accepted return", Policy: "return"}, actor)
 	if err != nil || fullyRefunded.PaymentStatus != PaymentStatusRefunded || fullyRefunded.AmountDue != 0 {
 		t.Fatalf("expected full refund projection, order=%#v err=%v", fullyRefunded, err)
+	}
+	var creditCount, refundReceiptCount int64
+	if err := db.Table("financial_documents").Where("order_id = ? AND document_type = 'credit_note'", order.ID).Count(&creditCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("financial_documents").Where("order_id = ? AND document_type = 'refund_receipt'", order.ID).Count(&refundReceiptCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if creditCount != 2 || refundReceiptCount != 2 {
+		t.Fatalf("expected a correction and refund receipt per refund, credits=%d refund_receipts=%d", creditCount, refundReceiptCount)
 	}
 	if _, err := financial.RecordRefund(ctx, order.ID, "refund-over-parent", RefundCommand{Amount: 1, ParentPaymentID: parentPayment.ID, Reason: "too much", Policy: "correction"}, actor); !errors.Is(err, ErrRefundExceedsPayment) {
 		t.Fatalf("expected parent allocation bound, got %v", err)
@@ -522,6 +580,9 @@ func startMigratedOrdersDatabase(t *testing.T) *gorm.DB {
 		t.Fatalf("connect postgres: %v", err)
 	}
 	applyTestMigrations(t, db)
+	if _, err := documents.NewService(db).UpdateBusinessProfile(ctx, documents.BusinessProfileInput{TradingName: "TrendMerch", Address: "Dhaka, Bangladesh", Phone: "+8801700000000", Email: "hello@trendmerch.test"}); err != nil {
+		t.Fatalf("seed business profile: %v", err)
+	}
 	return db
 }
 

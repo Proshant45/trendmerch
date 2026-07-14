@@ -166,6 +166,19 @@ Rules:
 - Preorder/custom/bulk orders require advance or full payment before production.
 - Money amounts are poisha; settlement totals on orders use nearest-taka half-up rounding.
 
+## Financial Document Rules
+
+- An Invoice states the full Order value and current due amount; it is never proof of payment.
+- A Preorder Invoice is issued atomically with submission. A Ready Stock Invoice is issued atomically with admin confirmation.
+- A Receipt is issued atomically for each verified customer payment, including courier-confirmed COD collection. Courier payout is a separate settlement stage and creates no customer Receipt.
+- Cancelling an unpaid, unconfirmed Preorder voids its Invoice. Cancelling or adjusting a confirmed or paid Order preserves the Invoice and creates a Credit Note.
+- A verified refund creates both the required Invoice correction and a Refund Receipt.
+- Issued documents are immutable snapshots. Corrections use status events and linked documents rather than editing or deleting history.
+- Document numbers are independent yearly sequences: `TM-INV`, `TM-RCP`, `TM-CRN`, and `TM-RFR`.
+- Documents use BDT, English, Asia/Dhaka presentation, and VAT-inclusive prices. Tax-invoice behavior remains disabled until separately designed.
+- Issuance is blocked until the singleton Business Profile has a trading name, address, and phone.
+- Document issuance and its outbox event must commit in the same database transaction as the triggering business command.
+
 ## 8. Delivery Rules
 
 Delivery is a separate lifecycle from commercial order status. Ready-stock uses a provider-neutral delivery record.

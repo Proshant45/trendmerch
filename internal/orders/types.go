@@ -289,6 +289,8 @@ type Order struct {
 	CustomerPhoneRaw        string      `gorm:"type:text;not null" json:"customer_phone_raw"`
 	CustomerPhoneNormalized string      `gorm:"type:text;not null" json:"customer_phone_normalized"`
 	CustomerEmail           string      `gorm:"type:text" json:"customer_email,omitempty"`
+	BillingName             string      `gorm:"type:text" json:"billing_name,omitempty"`
+	BillingAddress          string      `gorm:"type:text" json:"billing_address,omitempty"`
 	DeliveryAddress         string      `gorm:"type:text;not null" json:"delivery_address"`
 	District                string      `gorm:"type:text" json:"district,omitempty"`
 	Area                    string      `gorm:"type:text" json:"area,omitempty"`
@@ -447,6 +449,8 @@ type CreateOrderRequest struct {
 	CustomerName           string                   `json:"customer_name" binding:"required"`
 	CustomerPhoneRaw       string                   `json:"customer_phone_raw" binding:"required"`
 	CustomerEmail          string                   `json:"customer_email"`
+	BillingName            string                   `json:"billing_name"`
+	BillingAddress         string                   `json:"billing_address"`
 	DeliveryAddress        string                   `json:"delivery_address" binding:"required"`
 	District               string                   `json:"district"`
 	Area                   string                   `json:"area"`
@@ -472,6 +476,8 @@ type CreateOrderRequest struct {
 type CreatePreorderCheckoutRequest struct {
 	CustomerName         string                   `json:"customer_name"`
 	CustomerEmail        string                   `json:"customer_email"`
+	BillingName          string                   `json:"billing_name"`
+	BillingAddress       string                   `json:"billing_address"`
 	DeliveryAddress      string                   `json:"delivery_address" binding:"required"`
 	District             string                   `json:"district"`
 	Area                 string                   `json:"area"`
@@ -485,6 +491,8 @@ type UpdateOrderRequest struct {
 	CustomerName           *string `json:"customer_name"`
 	CustomerPhoneRaw       *string `json:"customer_phone_raw"`
 	CustomerEmail          *string `json:"customer_email"`
+	BillingName            *string `json:"billing_name"`
+	BillingAddress         *string `json:"billing_address"`
 	DeliveryAddress        *string `json:"delivery_address"`
 	District               *string `json:"district"`
 	Area                   *string `json:"area"`
@@ -513,6 +521,8 @@ type CreateReadyStockCheckoutRequest struct {
 	CustomerName     string                          `json:"customer_name"`
 	CustomerPhoneRaw string                          `json:"customer_phone_raw"`
 	CustomerEmail    string                          `json:"customer_email"`
+	BillingName      string                          `json:"billing_name"`
+	BillingAddress   string                          `json:"billing_address"`
 	DeliveryAddress  string                          `json:"delivery_address" binding:"required"`
 	District         string                          `json:"district" binding:"required"`
 	Area             string                          `json:"area"`
@@ -577,6 +587,8 @@ type OrderResponse struct {
 	CustomerPhoneRaw        string              `json:"customer_phone_raw"`
 	CustomerPhoneNormalized string              `json:"customer_phone_normalized"`
 	CustomerEmail           string              `json:"customer_email,omitempty"`
+	BillingName             string              `json:"billing_name,omitempty"`
+	BillingAddress          string              `json:"billing_address,omitempty"`
 	DeliveryAddress         string              `json:"delivery_address"`
 	District                string              `json:"district,omitempty"`
 	Area                    string              `json:"area,omitempty"`
@@ -644,28 +656,33 @@ type CustomerOrderListResponse struct {
 }
 
 type CustomerOrderDetailResponse struct {
-	ID              string                      `json:"id"`
-	OrderNumber     string                      `json:"order_number"`
-	OrderType       string                      `json:"order_type"`
-	Subtotal        int                         `json:"subtotal"`
-	DeliveryCharge  int                         `json:"delivery_charge"`
-	Discount        int                         `json:"discount"`
-	CouponCode      string                      `json:"coupon_code,omitempty"`
-	CouponType      string                      `json:"coupon_type,omitempty"`
-	CouponDiscount  int                         `json:"coupon_discount"`
-	Total           int                         `json:"total"`
-	AmountDue       int                         `json:"amount_due"`
-	PaymentPlan     string                      `json:"payment_plan"`
-	PaymentStatus   string                      `json:"payment_status"`
-	OrderStatus     string                      `json:"order_status"`
-	DeliveryStatus  string                      `json:"delivery_status"`
-	DeliveryAddress string                      `json:"delivery_address"`
-	District        string                      `json:"district,omitempty"`
-	Area            string                      `json:"area,omitempty"`
-	DeliveryZone    string                      `json:"delivery_zone"`
-	CreatedAt       time.Time                   `json:"created_at"`
-	UpdatedAt       time.Time                   `json:"updated_at"`
-	Items           []CustomerOrderItemResponse `json:"items"`
+	ID                     string                      `json:"id"`
+	OrderNumber            string                      `json:"order_number"`
+	OrderType              string                      `json:"order_type"`
+	Subtotal               int                         `json:"subtotal"`
+	DeliveryCharge         int                         `json:"delivery_charge"`
+	Discount               int                         `json:"discount"`
+	CouponCode             string                      `json:"coupon_code,omitempty"`
+	CouponType             string                      `json:"coupon_type,omitempty"`
+	CouponDiscount         int                         `json:"coupon_discount"`
+	CouponShippingDiscount int                         `json:"coupon_shipping_discount"`
+	RoundingAdjustment     int                         `json:"rounding_adjustment"`
+	Total                  int                         `json:"total"`
+	AdvanceRequired        int                         `json:"advance_required"`
+	AmountDue              int                         `json:"amount_due"`
+	PaymentPlan            string                      `json:"payment_plan"`
+	PrimaryPaymentMethod   string                      `json:"primary_payment_method,omitempty"`
+	RemainingPaymentMethod string                      `json:"remaining_payment_method,omitempty"`
+	PaymentStatus          string                      `json:"payment_status"`
+	OrderStatus            string                      `json:"order_status"`
+	DeliveryStatus         string                      `json:"delivery_status"`
+	DeliveryAddress        string                      `json:"delivery_address"`
+	District               string                      `json:"district,omitempty"`
+	Area                   string                      `json:"area,omitempty"`
+	DeliveryZone           string                      `json:"delivery_zone"`
+	CreatedAt              time.Time                   `json:"created_at"`
+	UpdatedAt              time.Time                   `json:"updated_at"`
+	Items                  []CustomerOrderItemResponse `json:"items"`
 }
 
 type CustomerOrderItemResponse struct {
@@ -769,7 +786,9 @@ func ToCustomerOrderDetailResponse(o *Order) CustomerOrderDetailResponse {
 		ID: o.ID, OrderNumber: o.OrderNumber, OrderType: o.OrderType,
 		Subtotal: o.Subtotal, DeliveryCharge: o.DeliveryCharge, Discount: o.Discount,
 		CouponCode: o.CouponCode, CouponType: o.CouponType, CouponDiscount: o.CouponDiscount,
-		Total: o.Total, AmountDue: o.AmountDue, PaymentPlan: o.PaymentPlan,
+		CouponShippingDiscount: o.CouponShippingDiscount, RoundingAdjustment: o.RoundingAdjustment,
+		Total: o.Total, AdvanceRequired: o.AdvanceRequired, AmountDue: o.AmountDue, PaymentPlan: o.PaymentPlan,
+		PrimaryPaymentMethod: o.PrimaryPaymentMethod, RemainingPaymentMethod: o.RemainingPaymentMethod,
 		PaymentStatus: o.PaymentStatus, OrderStatus: o.OrderStatus, DeliveryStatus: o.DeliveryStatus,
 		DeliveryAddress: o.DeliveryAddress, District: o.District, Area: o.Area,
 		DeliveryZone: o.DeliveryZone, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
@@ -820,6 +839,8 @@ func ToOrderResponse(o *Order) OrderResponse {
 		CustomerPhoneRaw:        o.CustomerPhoneRaw,
 		CustomerPhoneNormalized: o.CustomerPhoneNormalized,
 		CustomerEmail:           o.CustomerEmail,
+		BillingName:             o.BillingName,
+		BillingAddress:          o.BillingAddress,
 		DeliveryAddress:         o.DeliveryAddress,
 		District:                o.District,
 		Area:                    o.Area,

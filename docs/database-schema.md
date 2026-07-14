@@ -699,6 +699,22 @@ Notes:
 - delivery charges are non-refundable after dispatch unless an admin refund includes them with policy override
 - schema still allows `submitted` for a future customer-submit → admin-verify path; current admin record-payment command writes `verified` directly
 
+### `business_profiles`
+
+Singleton issuer identity required before financial documents can be issued. Currency and timezone are fixed to `BDT` and `Asia/Dhaka`; tax-invoice mode is currently disabled.
+
+### `financial_documents`
+
+Immutable commercial snapshots for `invoice`, `receipt`, `credit_note`, and `refund_receipt`. Each row has an independent human-readable number, lifecycle status, JSON snapshot, content hash, template version, and idempotency key. There is one Invoice per Order and one Receipt or Refund Receipt per Payment.
+
+### `financial_document_counters`
+
+Concurrency-safe yearly counters by document type for `TM-INV`, `TM-RCP`, `TM-CRN`, and `TM-RFR` numbering.
+
+### `financial_document_events`
+
+Append-only audit trail for issuance, payment application, voiding, crediting, and reversal. Delivery-ready issuance/status events are also written to `outbox_events` in the same transaction.
+
 ---
 
 ### `deliveries`

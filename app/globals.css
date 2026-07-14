@@ -172,12 +172,66 @@
   }
 }
 
+@keyframes reviewMarquee {
+  to {
+    transform: translateX(calc(-50% - 0.5rem));
+  }
+}
+
 .animate-slide-in-right {
   animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-fade-in {
   animation: fadeIn 0.25s ease-out forwards;
+}
+
+.review-marquee {
+  overflow: hidden;
+  padding-block: 1px;
+}
+
+.review-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 1rem;
+  animation: reviewMarquee 52s linear infinite;
+}
+
+.review-marquee-group {
+  display: flex;
+  flex: none;
+  gap: 1rem;
+}
+
+.review-marquee-group > li {
+  width: clamp(18rem, 76vw, 23rem);
+  scroll-snap-align: start;
+}
+
+.review-marquee-group > li:nth-child(3n + 2) {
+  width: clamp(20rem, 80vw, 26rem);
+}
+
+.review-marquee:hover .review-marquee-track,
+.review-marquee:focus-within .review-marquee-track,
+.review-marquee:active .review-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (hover: none) {
+  .review-marquee {
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .review-marquee-track {
+    animation: none;
+  }
+
+  .review-marquee-copy {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -188,5 +242,64 @@
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .review-marquee {
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .review-marquee-track {
+    animation: none !important;
+  }
+
+  .review-marquee-copy {
+    display: none;
+  }
+}
+
+.hero-carousel-rail {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-inline: 0.75rem;
+  scroll-behavior: smooth;
+  scroll-padding-inline: 0.75rem;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-inline: contain;
+}
+
+.hero-carousel-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.hero-carousel-slide {
+  aspect-ratio: 1 / 1;
+  flex-basis: calc(100% - 2.75rem);
+  scroll-snap-stop: always;
+}
+
+@media (min-width: 640px) {
+  .hero-carousel-rail {
+    gap: 0.75rem;
+  }
+
+  .hero-carousel-slide {
+    aspect-ratio: 4 / 5;
+    flex-basis: calc((100% - 0.75rem) / 2);
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-carousel-slide {
+    flex-basis: calc((100% - 1.5rem) / 3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-carousel-rail {
+    scroll-behavior: auto;
   }
 }

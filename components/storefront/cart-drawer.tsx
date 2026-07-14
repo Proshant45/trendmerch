@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import Image from "next/image";
-import { X, Plus, Minus, Trash2, ShoppingBag, AlertTriangle } from "lucide-react";
+import { X, Plus, Minus, Trash2, ShoppingCart, AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { cartItemVariantLabel, cartKey, useCart } from "./cart-context";
 import { readyStock } from "@/lib/mock-data";
@@ -52,7 +52,7 @@ export default function CartDrawer() {
       {/* Backdrop */}
       <button
         type="button"
-        aria-label="Close shopping bag"
+        aria-label="Close shopping cart"
         className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in"
         onClick={() => setIsCartOpen(false)}
       />
@@ -69,16 +69,16 @@ export default function CartDrawer() {
           {/* Header */}
           <div className="px-6 py-5 border-b border-border flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
-              <ShoppingBag className="h-5 w-5 text-brand-accent-ink" aria-hidden />
+              <ShoppingCart className="h-5 w-5 text-brand-accent-ink" aria-hidden />
               <h2 id="cart-drawer-title" className="text-base font-semibold tracking-tight text-foreground">
-                Your bag
+                Your cart
               </h2>
             </div>
             <button
               ref={closeButtonRef}
               onClick={() => setIsCartOpen(false)}
-              aria-label="Close shopping bag"
-              className="rounded-full p-1.5 text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
+              aria-label="Close shopping cart"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <X className="h-5 w-5" />
             </button>
@@ -89,9 +89,9 @@ export default function CartDrawer() {
             {cart.length === 0 ? (
               <div className="h-full flex flex-col justify-between py-6">
                 <div className="flex flex-col items-center justify-center text-center py-12">
-                  <ShoppingBag className="h-16 w-16 text-muted-foreground/30 stroke-[1] mb-4" aria-hidden />
+                  <ShoppingCart className="h-16 w-16 text-muted-foreground/30 stroke-[1] mb-4" aria-hidden />
                   <p className="text-sm font-medium text-muted-foreground">
-                    Your bag is empty.
+                    Your cart is empty.
                   </p>
                   <button
                     onClick={() => setIsCartOpen(false)}
@@ -103,7 +103,7 @@ export default function CartDrawer() {
 
                 {/* Trending picks suggestions */}
                 <div className="border-t border-border pt-6 mt-auto">
-                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em] block mb-4">
+                  <span className="mb-4 block text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                     Popular now
                   </span>
                   <div className="space-y-3">
@@ -117,10 +117,10 @@ export default function CartDrawer() {
                             <Image src={item.image} alt={item.name} fill className="object-cover" />
                           </div>
                           <div className="min-w-0">
-                            <span className="block text-[11px] font-semibold text-foreground truncate max-w-[140px]">
+                            <span className="block max-w-36 truncate text-xs font-semibold text-foreground">
                               {item.name}
                             </span>
-                            <span className="text-[10px] font-mono tabular-nums text-brand-accent-ink block mt-0.5">
+                            <span className="mt-0.5 block font-mono text-xs tabular-nums text-brand-accent-ink">
                               {item.price.toLocaleString()} BDT
                             </span>
                           </div>
@@ -135,9 +135,9 @@ export default function CartDrawer() {
                               type: item.type,
                             });
                           }}
-                          className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-[10px] font-semibold uppercase tracking-[0.12em] rounded transition-all cursor-pointer active:scale-95"
+                          className="min-h-11 rounded bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                         >
-                          Add to bag
+                          Add to cart
                         </button>
                       </div>
                     ))}
@@ -162,12 +162,12 @@ export default function CartDrawer() {
 
                   {/* Item Info */}
                   <div className="ml-4 flex-1">
-                    <div className="flex justify-between">
-                      <div>
+                    <div className="flex justify-between gap-3">
+                      <div className="min-w-0">
                         <h4 className="text-xs font-semibold text-foreground">
                           {item.name}
                         </h4>
-                        <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+                        <p className="mt-0.5 text-xs font-medium text-muted-foreground">
                           {cartItemVariantLabel(item) ? `${cartItemVariantLabel(item)} · ` : ""}
                           {item.type === "preorder" ? (
                             <span className="text-brand-accent-ink font-semibold uppercase tracking-[0.12em]">
@@ -180,31 +180,31 @@ export default function CartDrawer() {
                           )}
                         </p>
                       </div>
-                      <span className="font-mono text-xs font-bold tabular-nums text-foreground">
+                      <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-foreground">
                         {(item.price * item.quantity).toLocaleString()} BDT
                       </span>
                     </div>
 
                     {/* Quantity Controls & Delete */}
                     <div className="flex items-center justify-between mt-3">
-                      <div className="flex items-center border border-border rounded-md bg-muted/50">
+                      <div className="flex items-center rounded-md bg-muted/50 ring-1 ring-border">
                         <button
                           onClick={() =>
                             updateQuantity(cartKey(item), item.quantity - 1)
                           }
-                          className="p-1 px-2 text-muted-foreground hover:text-foreground transition-colors"
+                          className="flex min-h-11 min-w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                           aria-label={`Decrease quantity of ${item.name}`}
                         >
                           <Minus className="h-3 w-3" />
                         </button>
-                        <span className="px-2.5 font-mono text-xs font-bold tabular-nums text-foreground">
+                        <span className="px-2 font-mono text-xs font-bold tabular-nums text-foreground">
                           {item.quantity}
                         </span>
                         <button
                           onClick={() =>
                             updateQuantity(cartKey(item), item.quantity + 1)
                           }
-                          className="p-1 px-2 text-muted-foreground hover:text-foreground transition-colors"
+                          className="flex min-h-11 min-w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                           aria-label={`Increase quantity of ${item.name}`}
                         >
                           <Plus className="h-3 w-3" />
@@ -213,8 +213,8 @@ export default function CartDrawer() {
 
                       <button
                         onClick={() => removeFromCart(cartKey(item))}
-                        className="text-muted-foreground hover:text-destructive transition-colors p-1"
-                        aria-label={`Remove ${item.name} from shopping bag`}
+                        className="flex min-h-11 min-w-11 items-center justify-center text-muted-foreground transition-colors hover:text-destructive"
+                        aria-label={`Remove ${item.name} from shopping cart`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -232,7 +232,7 @@ export default function CartDrawer() {
               {hasPreorders && (
                 <div className="rounded-lg bg-muted border border-border p-3 flex items-start space-x-2.5">
                   <AlertTriangle className="h-4 w-4 text-foreground flex-shrink-0 mt-0.5" aria-hidden />
-                  <p className="text-[11px] text-muted-foreground font-medium leading-relaxed text-pretty">
+                  <p className="text-pretty text-xs font-medium leading-relaxed text-muted-foreground">
                     <span className="text-foreground font-semibold block mb-0.5">
                       Preorder policy
                     </span>
@@ -243,7 +243,7 @@ export default function CartDrawer() {
 
               {/* Pricing */}
               <div className="flex justify-between items-center">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <span className="text-xs font-semibold text-muted-foreground">
                   Total
                 </span>
                 <span className="font-mono text-lg font-bold tabular-nums text-brand-accent-ink">
@@ -259,7 +259,7 @@ export default function CartDrawer() {
                 <span>Proceed to checkout</span>
               </button>
 
-              <p className="text-[10px] text-center text-muted-foreground font-medium text-pretty">
+              <p className="text-pretty text-center text-xs font-medium text-muted-foreground">
                 Tax and delivery calculated at checkout · Cash on delivery available for ready stock.
               </p>
             </div>

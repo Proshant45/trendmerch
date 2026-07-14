@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ShoppingBag, Search, Menu, X } from "lucide-react";
+import { ShoppingCart, Search, Menu, X } from "lucide-react";
 import { useCart } from "./cart-context";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
 
@@ -130,12 +130,6 @@ export default function Navbar() {
                 Drops
               </Link>
               <Link
-                href="/contact"
-                className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Custom & bulk
-              </Link>
-              <Link
                 href={isAuthenticated ? "/account" : "/login"}
                 className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
@@ -163,7 +157,7 @@ export default function Navbar() {
                 className="relative flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
                 aria-label="Cart"
               >
-                <ShoppingBag className="h-5 w-5" />
+                <ShoppingCart className="h-5 w-5" />
                 {mounted && cartCount > 0 && (
                   <span className="absolute right-0 top-0 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-brand-accent px-1 text-xs font-bold text-white ring-2 ring-background">
                     {cartCount}
@@ -206,13 +200,6 @@ export default function Navbar() {
               className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
             >
               Drops
-            </Link>
-            <Link
-              href="/contact"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
-            >
-              Custom & bulk
             </Link>
             <Link
               href={isAuthenticated ? "/account" : "/login"}

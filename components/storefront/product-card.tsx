@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowRight, ShoppingBag } from "lucide-react"
+import { ArrowRight, ShoppingCart } from "lucide-react"
 import { useMemo, useState } from "react"
 
 import { useCart } from "@/components/storefront/cart-context"
@@ -25,6 +25,10 @@ interface ProductCardProps {
   paymentRule?: "full_payment" | "advance_required" | "cod_remaining_allowed"
   purchasable?: boolean
   unavailableLabel?: string
+}
+
+function variantChoiceLabel(variant: StorefrontVariant) {
+  return variant.options.length > 0 ? variant.label : "Standard"
 }
 
 export default function ProductCard({
@@ -60,6 +64,10 @@ export default function ProductCard({
   const soldOut = hasRealVariants && availableVariants.length === 0
   const purchaseDisabled = soldOut || !purchasable
   const productHref = type === "preorder" ? "/drop#drop-products" : `/products/${id}`
+  const showsInlineVariantChoices = Boolean(
+    variants && variants.length > 1 && variants.length <= 6,
+  )
+  const requiresProductPageSelection = Boolean(variants && variants.length > 6)
 
   function handleAddToCart() {
     if (purchaseDisabled) return
@@ -156,46 +164,67 @@ export default function ProductCard({
           </Link>
         </div>
 
-        {variants && variants.length > 1 ? (
-          <label className="mt-4 block text-xs font-semibold text-muted-foreground">
-            Choose options
-            <select
-              value={selectedVariant?.id ?? ""}
-              onChange={(event) => setSelectedVariantId(event.target.value)}
-              className="mt-1.5 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
-              disabled={!purchasable}
-            >
-              {variants.map((variant) => {
+        {showsInlineVariantChoices ? (
+          <fieldset className="mt-4" disabled={!purchasable}>
+            <legend className="text-xs font-semibold text-muted-foreground">
+              Choose options
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {variants?.map((variant) => {
                 const unavailable = type === "ready_stock" && variant.availableStock <= 0
+                const selected = variant.id === selectedVariant?.id
+                const choiceLabel = variantChoiceLabel(variant)
+
                 return (
-                  <option key={variant.id} value={variant.id} disabled={unavailable}>
-                    {variant.label}{unavailable ? " — sold out" : ""}
-                  </option>
+                  <button
+                    key={variant.id}
+                    type="button"
+                    onClick={() => setSelectedVariantId(variant.id)}
+                    disabled={unavailable || !purchasable}
+                    aria-pressed={selected}
+                    aria-label={`${choiceLabel}${unavailable ? ", sold out" : ""}`}
+                    className={`min-h-11 rounded-lg px-3 text-xs font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:line-through ${
+                      selected && !unavailable
+                        ? "bg-brand-accent text-white"
+                        : "bg-muted text-foreground ring-1 ring-border hover:bg-secondary hover:ring-foreground/25"
+                    }`}
+                  >
+                    {choiceLabel}
+                  </button>
                 )
               })}
-            </select>
-          </label>
+            </div>
+          </fieldset>
         ) : null}
 
-        <button
-          type="button"
-          onClick={handleAddToCart}
-          disabled={purchaseDisabled}
-          className={`mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 text-sm font-semibold transition-[background-color,transform] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${
-            type === "preorder"
-              ? "bg-brand-accent text-white hover:bg-brand-accent-hover"
-              : "bg-primary text-primary-foreground hover:bg-primary/90"
-          }`}
-        >
-          <ShoppingBag className="mr-2 size-4" aria-hidden />
-          {!purchasable
-            ? unavailableLabel
-            : soldOut
-              ? "Sold out"
-              : type === "preorder"
-                ? "Add preorder"
-                : "Add to bag"}
-        </button>
+        {requiresProductPageSelection && purchasable && !soldOut ? (
+          <Link
+            href={productHref}
+            className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2"
+          >
+            Choose options <ArrowRight className="ml-2 size-4" aria-hidden />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={purchaseDisabled}
+            className={`mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 text-sm font-semibold transition-[background-color,transform] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${
+              type === "preorder"
+                ? "bg-brand-accent text-white hover:bg-brand-accent-hover"
+                : "bg-primary text-primary-foreground hover:bg-primary/90"
+            }`}
+          >
+            <ShoppingCart className="mr-2 size-4" aria-hidden />
+            {!purchasable
+              ? unavailableLabel
+              : soldOut
+                ? "Sold out"
+                : type === "preorder"
+                  ? "Add preorder"
+                  : "Add to cart"}
+          </button>
+        )}
       </div>
     </article>
   )

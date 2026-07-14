@@ -590,7 +590,7 @@ function CheckoutForm() {
                     ⚠️ Cash on Delivery Disabled
                   </span>
                   <p className="text-zinc-600">
-                    Your shopping bag contains <strong className="text-foreground">Preorder Drop</strong> items. Because this merchandise is produced as one made-to-order run, we require manual payment confirmation through bKash or Nagad before it enters production. COD is reserved for eligible ready-stock items.
+                    Your cart contains <strong className="text-foreground">Preorder Drop</strong> items. Because this merchandise is produced as one made-to-order run, we require manual payment confirmation through bKash or Nagad before it enters production. COD is reserved for eligible ready-stock items.
                   </p>
                 </div>
               </div>

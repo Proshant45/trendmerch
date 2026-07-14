@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowLeft, Check, Minus, Plus, ShoppingBag } from "lucide-react"
+import { ArrowLeft, Check, Minus, Plus, ShoppingCart } from "lucide-react"
 import { use, useEffect, useMemo, useState } from "react"
 
 import CartDrawer from "@/components/storefront/cart-drawer"
@@ -308,7 +308,7 @@ function ProductDetails({ id }: { id: string }) {
                 disabled={!canPurchase}
                 className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <ShoppingBag className="mr-2 size-4" aria-hidden /> Add to bag
+                <ShoppingCart className="mr-2 size-4" aria-hidden /> Add to cart
               </button>
             </div>
 

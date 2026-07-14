@@ -6,19 +6,21 @@ import { CartProvider } from "@/components/storefront/cart-context";
 import CartDrawer from "@/components/storefront/cart-drawer";
 import CustomerReviews from "@/components/storefront/customer-reviews";
 import Footer from "@/components/storefront/footer";
+import HeroCarousel from "@/components/storefront/hero-carousel";
 import Navbar from "@/components/storefront/navbar";
 import ProductCard from "@/components/storefront/product-card";
 import { getStorefrontCatalog } from "@/lib/storefront/catalog";
+import { getStorefrontHeroSlides } from "@/lib/storefront/hero";
 import type { StorefrontProduct } from "@/lib/api/public-catalog";
 import { getCurrentStorefrontDrop } from "@/lib/api/public-drops";
 import { dropStatusLabels } from "@/lib/domain/drops";
 
 export default async function Home() {
-  const [catalog, currentDrop] = await Promise.all([
+  const [catalog, currentDrop, heroSlides] = await Promise.all([
     getStorefrontCatalog({ sort: "newest", limit: 8 }),
     getCurrentStorefrontDrop().catch(() => null),
+    getStorefrontHeroSlides(),
   ]);
-  const featured = catalog.products[0];
   const bestSellers = catalog.products.slice(0, 3);
   const latestStock = catalog.products.slice(3, 6);
 
@@ -27,42 +29,7 @@ export default async function Home() {
       <div className="min-h-screen bg-background text-foreground">
         <Navbar />
         <main>
-          <section className="border-b border-border">
-            <div className="mx-auto grid max-w-7xl items-stretch lg:grid-cols-12">
-              <div className="flex flex-col justify-center px-4 py-12 sm:px-6 sm:py-16 lg:col-span-5 lg:px-8 lg:py-24">
-                <p className="text-sm font-semibold text-brand-accent-ink">Culture moves. We make it tangible.</p>
-                <h1 className="mt-4 max-w-xl text-balance text-4xl font-bold leading-[1.05] tracking-[-0.035em] sm:text-5xl lg:text-6xl">
-                  Whatever people are talking about, make it yours.
-                </h1>
-                <p className="mt-5 max-w-lg text-pretty text-base leading-7 text-muted-foreground">
-                  Memes, movies, anime, local culture, and internet moments—translated into apparel, caps, bags, accessories, and limited objects made for Bangladesh.
-                </p>
-                <div className="mt-8 flex flex-wrap gap-3">
-                  <Link href="/shop" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2">
-                    Explore merchandise <ArrowRight className="ml-2 size-4" aria-hidden />
-                  </Link>
-                  <Link href="/drop" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-6 text-sm font-semibold transition-colors hover:border-foreground/30 hover:bg-muted">
-                    Explore the drop
-                  </Link>
-                </div>
-                <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-border pt-5 text-sm">
-                  <div><dt className="text-muted-foreground">Delivery</dt><dd className="mt-1 font-semibold">2–4 days</dd></div>
-                  <div><dt className="text-muted-foreground">Payment</dt><dd className="mt-1 font-semibold">COD available</dd></div>
-                  <div><dt className="text-muted-foreground">Formats</dt><dd className="mt-1 font-semibold">Apparel + objects</dd></div>
-                </dl>
-              </div>
-              <div className="group relative min-h-[420px] overflow-hidden bg-secondary lg:col-span-7 lg:min-h-[640px]">
-                <Image src={featured?.image ?? "/images/chaos_dhaka_tee.jpg"} alt={featured ? `${featured.name}, featured TrendMerch merchandise` : "Featured TrendMerch graphic merchandise"} fill priority sizes="(min-width: 1024px) 58vw, 100vw" className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.025]" />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-6 pt-24 text-white sm:p-8">
-                  <p className="text-sm font-medium text-white/80">{featured ? "Featured ready stock" : "Heavyweight cotton, made in Bangladesh"}</p>
-                  <div className="mt-2 flex items-end justify-between gap-4">
-                    <h2 className="text-balance text-2xl font-semibold sm:text-3xl">{featured?.name ?? "The TrendMerch standard"}</h2>
-                    {featured && <Link href={`/products/${featured.id}`} className="inline-flex min-h-11 shrink-0 items-center font-semibold">View product <ArrowRight className="ml-2 size-4" aria-hidden /></Link>}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
+          <HeroCarousel slides={heroSlides} />
 
           <section className="border-b border-border" aria-labelledby="shop-by-format">
             <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">

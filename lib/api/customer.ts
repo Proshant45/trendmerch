@@ -1,6 +1,13 @@
 import { apiFetch } from "@/lib/api/client"
 import type { CustomerUser } from "@/lib/auth/customer-session"
 import type { Order } from "@/lib/domain/orders"
+import type {
+  DeliveryStatus,
+  OrderStatus,
+  OrderType,
+  PaymentPlan,
+  PaymentStatus,
+} from "@/lib/domain/orders"
 import type { SelectedProductOption } from "@/lib/domain/catalog"
 
 export type CustomerAuthResponse = {
@@ -192,7 +199,46 @@ export async function quoteReadyStock(token: string, input: ReadyStockQuoteInput
 }
 
 export async function getMyOrder(token: string, id: string) {
-  return apiFetch<Order>(`/customer/me/orders/${id}`, { token })
+  return apiFetch<CustomerOrderDetail>(`/customer/me/orders/${id}`, { token })
+}
+
+export type CustomerOrderDetail = {
+  id: string
+  order_number: string
+  order_type: OrderType
+  subtotal: number
+  delivery_charge: number
+  discount: number
+  coupon_code?: string
+  coupon_type?: string
+  coupon_discount: number
+  coupon_shipping_discount: number
+  rounding_adjustment: number
+  total: number
+  advance_required: number
+  amount_due: number
+  payment_plan: PaymentPlan
+  primary_payment_method?: string
+  remaining_payment_method?: string
+  payment_status: PaymentStatus
+  order_status: OrderStatus
+  delivery_status: DeliveryStatus
+  delivery_address: string
+  district?: string
+  area?: string
+  delivery_zone: string
+  created_at: string
+  updated_at: string
+  items: Array<{
+    product_name: string
+    variant_label?: string
+    tshirt_type?: string
+    size?: string
+    color?: string
+    unit_price: number
+    quantity: number
+    line_total: number
+  }>
 }
 
 export async function submitPaymentAttempt(token: string, orderId: string, input: CustomerCheckoutInput["payment"], idempotencyKey: string) {

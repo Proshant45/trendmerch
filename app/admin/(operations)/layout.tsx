@@ -117,6 +117,11 @@ const navSections: AdminNavSection[] = [
         label: "Customers",
         iconName: "users",
       },
+      {
+        href: "/admin/settings/business",
+        label: "Business profile",
+        iconName: "settings",
+      },
     ],
   },
 ]
@@ -131,7 +136,11 @@ export default async function AdminOperationsLayout({
   const user = await requireAdminUser()
   const visibleNavSections = navSections.map((section) => ({
     ...section,
-    items: section.items.filter((item) => user.role === "admin" || item.href !== "/admin/inventory"),
+    items: section.items.filter(
+      (item) =>
+        user.role === "admin" ||
+        !["/admin/inventory", "/admin/settings/business"].includes(item.href),
+    ),
   }))
 
   return (

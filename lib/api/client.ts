@@ -28,6 +28,10 @@ function apiBaseUrl() {
   return base.endsWith("/v1") ? base : `${base}/v1`
 }
 
+export function apiEndpoint(path: string) {
+  return `${apiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`
+}
+
 function withQuery(url: URL, query?: Record<string, string | undefined>) {
   if (!query) {
     return
@@ -57,7 +61,7 @@ export async function apiFetch<T>(
   path: string,
   { token, query, headers, ...init }: ApiFetchOptions = {}
 ): Promise<T> {
-  const url = new URL(`${apiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`)
+  const url = new URL(apiEndpoint(path))
   withQuery(url, query)
 
   const requestHeaders = new Headers(headers)

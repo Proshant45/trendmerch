@@ -7,7 +7,7 @@ import { OrderStatusBadge, PaymentStatusBadge } from "@/components/admin/status-
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { runOrderCommandAction, recordPaymentAction, recordRefundAction, requestReturnAction, inspectReturnAction, linkExchangeAction, type OrderCommand } from "@/features/orders/actions/orders-actions"
+import { runOrderCommandAction, recordPaymentAction, recordRefundAction, recordCODCollectionAction, recordCourierPayoutAction, requestReturnAction, inspectReturnAction, linkExchangeAction, type OrderCommand } from "@/features/orders/actions/orders-actions"
 import { readyStockCapabilities, type Order } from "@/lib/domain/orders"
 import { formatBDT, poishaToTaka } from "@/lib/format/money"
 import type { ReturnDisposition, ReturnRecord } from "@/lib/api/orders"
@@ -28,8 +28,10 @@ export function ReadyStockOperations({ order }: { order: Order }) {
   const [cancelReason, setCancelReason] = useState("")
   const [deliveryFailureReason, setDeliveryFailureReason] = useState("")
   const [amount, setAmount] = useState(order.amount_due ? String(poishaToTaka(order.amount_due)) : "")
-  const [method, setMethod] = useState(order.payment_plan === "cod_only" ? "cod" : "bkash_manual")
+  const [method, setMethod] = useState("bkash_manual")
   const [reference, setReference] = useState("")
+  const [codReference, setCODReference] = useState("")
+  const [payoutReference, setPayoutReference] = useState("")
   const [refundAmount, setRefundAmount] = useState("")
   const [refundReason, setRefundReason] = useState("")
   const [refundPolicy, setRefundPolicy] = useState<"return" | "cancellation" | "correction">(order.order_status === "cancelled" ? "cancellation" : "return")
@@ -45,6 +47,12 @@ export function ReadyStockOperations({ order }: { order: Order }) {
   const { canConfirm, canCancel, canDispatch, canDeliver, canReturn } = readyStockCapabilities(order)
   const canFailDelivery = order.delivery_status === "shipped"
   const canRetryDelivery = order.delivery_status === "delivery_failed"
+  const isCODPlan = order.payment_plan === "cod_only" || order.payment_plan === "advance_then_cod"
+  const canRecordCODCollection =
+    isCODPlan &&
+    order.amount_due > 0 &&
+    (order.delivery_status === "delivered" || order.delivery_status === "returned")
+  const canRecordCourierPayout = order.payment_status === "cod_payout_pending"
   const submitReturn = () => startReturnTransition(async () => {
     const result = await requestReturnAction(order.id, { reason: returnReason, items: Object.entries(returnQuantities).filter(([, quantity]) => quantity > 0).map(([order_item_id, quantity]) => ({ order_item_id, quantity })) })
     if (!result.ok) {
@@ -184,7 +192,7 @@ export function ReadyStockOperations({ order }: { order: Order }) {
           </div>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+          {!isCODPlan || order.payment_plan === "advance_then_cod" ? <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-xs font-medium" htmlFor="payment-amount">
               Amount (BDT)
               <Input
@@ -207,7 +215,6 @@ export function ReadyStockOperations({ order }: { order: Order }) {
                 <option value="bkash_manual">bKash</option>
                 <option value="nagad_manual">Nagad</option>
                 <option value="bank_transfer">Bank transfer</option>
-                <option value="cod">COD received</option>
               </select>
             </label>
             <label className="grid gap-1.5 text-xs font-medium sm:col-span-2" htmlFor="payment-reference">
@@ -219,8 +226,8 @@ export function ReadyStockOperations({ order }: { order: Order }) {
                 placeholder="bKash, Nagad, bank, or courier reference"
               />
             </label>
-          </div>
-          <Button
+          </div> : null}
+          {!isCODPlan || order.payment_plan === "advance_then_cod" ? <Button
             className="justify-self-start"
             disabled={payment.isPending || !amount}
             onClick={() =>
@@ -236,7 +243,67 @@ export function ReadyStockOperations({ order }: { order: Order }) {
             }
           >
             {payment.isPending ? "Recording…" : "Record verified payment"}
-          </Button>
+          </Button> : null}
+
+          {canRecordCODCollection ? (
+            <div className="grid gap-3 rounded-lg bg-muted/45 p-4 sm:grid-cols-[1fr_auto] sm:items-end">
+              <label className="grid gap-1.5 text-xs font-medium" htmlFor="cod-reference">
+                Courier collection reference
+                <Input
+                  id="cod-reference"
+                  value={codReference}
+                  onChange={(event) => setCODReference(event.target.value)}
+                  placeholder="Optional delivery or collection reference"
+                />
+              </label>
+              <Button
+                disabled={payment.isPending}
+                onClick={() =>
+                  payment.run(
+                    () =>
+                      recordCODCollectionAction(order.id, {
+                        amount: poishaToTaka(order.amount_due),
+                        external_reference: codReference,
+                      }),
+                    () => setCODReference(""),
+                  )
+                }
+              >
+                Record COD collection
+              </Button>
+              <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                Confirms the customer paid {formatBDT(order.amount_due)} and issues their receipt. Courier payout remains unsettled.
+              </p>
+            </div>
+          ) : null}
+
+          {canRecordCourierPayout ? (
+            <div className="grid gap-3 rounded-lg bg-muted/45 p-4 sm:grid-cols-[1fr_auto] sm:items-end">
+              <label className="grid gap-1.5 text-xs font-medium" htmlFor="payout-reference">
+                Courier payout reference
+                <Input
+                  id="payout-reference"
+                  value={payoutReference}
+                  onChange={(event) => setPayoutReference(event.target.value)}
+                  placeholder="Settlement batch or transfer reference"
+                />
+              </label>
+              <Button
+                disabled={payment.isPending}
+                onClick={() =>
+                  payment.run(
+                    () => recordCourierPayoutAction(order.id, payoutReference),
+                    () => setPayoutReference(""),
+                  )
+                }
+              >
+                Record courier payout
+              </Button>
+              <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                Internal settlement only. This does not issue another customer receipt.
+              </p>
+            </div>
+          ) : null}
 
           <details className="group border-t pt-4">
             <summary className="cursor-pointer text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink">

@@ -384,6 +384,12 @@ function AccountDashboard() {
                         Type: {order.order_type === "ready_stock" ? "Ready Stock" : "Preorder"}
                       </span>
                     </div>
+                    <Link
+                      href={`/account/orders/${order.id}`}
+                      className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[10px] font-bold uppercase tracking-wide text-primary-foreground hover:bg-primary/90"
+                    >
+                      View order and documents
+                    </Link>
                     {token && <CustomerOrderActions order={order} token={token} />}
                   </div>
                 ))}

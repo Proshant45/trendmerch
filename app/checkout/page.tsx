@@ -355,36 +355,11 @@ function CheckoutForm() {
             paymentIdempotencyKey,
           );
 
-          sessionStorage.setItem("trendmerch_last_order", JSON.stringify({
-            orderId: order.id,
-            orderNumber: order.order_number,
-            shipping: {
-              name: shippingInfo.name,
-              email: shippingInfo.email,
-              phone: order.customer_phone_normalized,
-              address: order.delivery_address,
-              district: order.district,
-              zone: shippingInfo.zone,
-            },
-            payment: {
-              method: manualPaymentMethod,
-              sender: paymentInfo.senderNumber,
-              txId: paymentInfo.txId.toUpperCase(),
-            },
-            items: cart,
-            summary: {
-              subtotal: poishaToTaka(order.subtotal),
-              shipping: poishaToTaka(order.delivery_charge),
-              discount: poishaToTaka(order.discount),
-              total: poishaToTaka(order.total),
-            },
-            createdAt: order.created_at,
-          }));
           clearCheckoutIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
           clearCheckoutIdempotencyKey(PAYMENT_IDEMPOTENCY_STORAGE_KEY);
           clearCart();
           toast.success("Preorder submitted for payment verification.");
-          router.push("/checkout/success");
+          router.push(`/checkout/success?order=${order.id}`);
         })
         .catch((err) => {
           toast.error(err instanceof Error ? err.message : "Failed to submit preorder.");
@@ -400,44 +375,16 @@ function CheckoutForm() {
 
     checkoutReadyStock(token!, checkoutInput, idempotencyKey)
       .then((res) => {
-        const finalOrderData = {
-          orderId: res.order_id,
-          orderNumber: res.order_number,
-          shipping: {
-            name: shippingInfo.name,
-            email: shippingInfo.email,
-            phone: res.customer_phone,
-            address: res.delivery_address,
-            district: res.district,
-            zone: res.delivery_zone,
-          },
-          payment: {
-            method: paymentMethod === "manual" ? manualPaymentMethod : "cod",
-            sender: paymentMethod === "manual" ? paymentInfo.senderNumber : null,
-            txId: paymentMethod === "manual" ? paymentInfo.txId.toUpperCase() : null,
-          },
-          items: cart,
-          summary: {
-            subtotal: poishaToTaka(res.subtotal),
-            shipping: poishaToTaka(res.delivery_charge - res.coupon_shipping_discount),
-            discount: poishaToTaka(res.discount),
-            total: poishaToTaka(res.total),
-          },
-          createdAt: new Date().toISOString(),
-        };
-
-        // Save order context in sessionStorage to present on Success page
-        sessionStorage.setItem("trendmerch_last_order", JSON.stringify(finalOrderData));
         clearCheckoutIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
 
         // Reset cart state
         clearCart();
 
-        toast.success("Order Placed Successfully!");
+        toast.success("Order received.");
         setIsSubmitting(false);
 
         // Route to success page
-        router.push("/checkout/success");
+        router.push(`/checkout/success?order=${res.order_id}`);
       })
       .catch((err) => {
         toast.error(err instanceof Error ? err.message : "Failed to place order.");

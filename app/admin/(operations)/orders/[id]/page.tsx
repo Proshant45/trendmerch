@@ -27,6 +27,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ReadyStockOperations } from "@/features/orders/components/ready-stock-operations"
+import { DocumentList } from "@/features/documents/components/document-list"
+import { listAdminOrderDocuments } from "@/lib/api/documents"
 import { getOrder } from "@/lib/api/orders"
 import { requireAdminToken } from "@/lib/auth/session"
 import {
@@ -63,8 +65,12 @@ export default async function AdminOrderDetailPage({
   const token = await requireAdminToken()
 
   let order
+  let documents
   try {
-    order = await getOrder(token, id)
+    ;[order, documents] = await Promise.all([
+      getOrder(token, id),
+      listAdminOrderDocuments(token, id),
+    ])
   } catch {
     notFound()
   }
@@ -257,6 +263,18 @@ export default async function AdminOrderDetailPage({
                     </ul>
                   </>
                 )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="border-b">
+                <CardTitle>Financial documents</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Immutable invoices, receipts, credit notes, and refund receipts issued from lifecycle events.
+                </p>
+              </CardHeader>
+              <CardContent>
+                <DocumentList documents={documents} scope="admin" />
               </CardContent>
             </Card>
 

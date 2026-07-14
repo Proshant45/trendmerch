@@ -173,6 +173,18 @@ export const recordOrderRefund = (
   input: { amount: number; parent_payment_id?: string; reason: string; policy?: "return" | "cancellation" | "correction"; include_delivery_charge?: boolean; delivery_charge_override_reason?: string },
 ) => command<Order>(token, `/admin/orders/${id}/refunds`, input)
 
+export const recordCODCollection = (
+  token: string,
+  id: string,
+  input: { amount: number; external_reference?: string },
+) => command<Order>(token, `/admin/orders/${id}/cod-collections`, input)
+
+export const recordCourierPayout = (
+  token: string,
+  id: string,
+  input: { collection_payment_id?: string; external_reference?: string },
+) => command<Order>(token, `/admin/orders/${id}/courier-payouts`, input)
+
 export type ReturnDisposition = "sellable" | "damaged" | "rejected"
 
 export type ReturnRecord = {

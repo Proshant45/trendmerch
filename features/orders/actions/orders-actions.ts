@@ -18,6 +18,8 @@ import {
   retryDelivery,
   recordOrderPayment,
   recordOrderRefund,
+  recordCODCollection,
+  recordCourierPayout,
   requestOrderReturn,
   inspectOrderReturn,
   linkExchangeOrder,
@@ -319,6 +321,32 @@ export async function recordRefundAction(orderId: string, input: unknown) {
     return { ok: true as const, message: "Refund recorded." }
   } catch (error) {
     return { ok: false as const, message: apiMessage(error, "Could not record refund.") }
+  }
+}
+
+export async function recordCODCollectionAction(orderId: string, input: unknown) {
+  const parsed = z.object({ amount: z.coerce.number().positive(), external_reference: z.string().trim().optional() }).safeParse(input)
+  if (!parsed.success) return { ok: false as const, message: "Enter the COD amount collected." }
+  try {
+    const token = await requireAdminToken()
+    await recordCODCollection(token, orderId, { ...parsed.data, amount: takaToPoisha(parsed.data.amount) })
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: "COD collection recorded and customer receipt issued." }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not record COD collection.") }
+  }
+}
+
+export async function recordCourierPayoutAction(orderId: string, externalReference: string) {
+  try {
+    const token = await requireAdminToken()
+    await recordCourierPayout(token, orderId, { external_reference: externalReference.trim() || undefined })
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    return { ok: true as const, message: "Courier payout recorded." }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not record courier payout.") }
   }
 }
 

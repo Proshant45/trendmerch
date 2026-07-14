@@ -81,7 +81,7 @@ export default function Contact() {
               Get in Touch
             </h1>
             <p className="mt-2 text-muted-foreground text-xs sm:text-sm max-w-xl font-medium leading-relaxed">
-              Have an issue with your order, payment verification, or looking to submit a custom/bulk streetwear design request? Reach out to our Dhaka support team.
+              Ask about an order or start a custom or bulk merchandise request. For production work, include the product type, artwork or reference, quantity, deadline, and delivery location.
             </p>
           </div>
         </section>
@@ -233,7 +233,8 @@ export default function Contact() {
                           <option value="general">GENERAL SUPPORT</option>
                           <option value="order">ORDER / SHIPMENT QUERY</option>
                           <option value="payment">MANUAL PAYMENT VERIFICATION HELP</option>
-                          <option value="custom_bulk">CUSTOM OR BULK DESIGN REQUEST</option>
+                          <option value="custom">CUSTOM MERCHANDISE REQUEST</option>
+                          <option value="bulk">BULK / TEAM MERCHANDISE REQUEST</option>
                         </select>
                       </div>
                     </div>
@@ -250,7 +251,7 @@ export default function Contact() {
                         rows={5}
                         value={formData.message}
                         onChange={handleChange}
-                        placeholder="PROVIDE ALL DETAILS (E.G. ORDER ID, BKASH TRANSACTION ID, COURIER CODE)"
+                        placeholder="FOR CUSTOM WORK: PRODUCT TYPE, ARTWORK OR REFERENCE, QUANTITY, DEADLINE, BUDGET, AND DELIVERY LOCATION"
                         className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all resize-none"
                       />
                     </div>

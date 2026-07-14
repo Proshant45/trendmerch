@@ -1,3 +1,5 @@
+import type { SelectedProductOption } from "@/lib/domain/catalog"
+
 export const ORDER_TYPES = ["ready_stock", "preorder", "custom", "bulk", "manual"] as const
 export type OrderType = (typeof ORDER_TYPES)[number]
 
@@ -75,6 +77,8 @@ export type OrderItem = {
   drop_id?: string
   product_name_snapshot: string
   variant_label_snapshot?: string
+  option_values_snapshot?: SelectedProductOption[]
+  /** Legacy snapshots retained for compatibility with existing order records. */
   tshirt_type_snapshot?: string
   size_snapshot?: string
   color_snapshot?: string

@@ -198,7 +198,7 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
               <div>
                 <h2 className="text-xl font-semibold">Need something that ships sooner?</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Browse ready-stock shirts dispatched after confirmation.
+                  Browse ready-stock merchandise dispatched after confirmation.
                 </p>
               </div>
               <Link

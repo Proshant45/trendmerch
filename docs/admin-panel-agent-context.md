@@ -4,11 +4,11 @@ This document gives coding agents the project context needed to start the TrendM
 
 ## 1. Project Goal
 
-TrendMerch is a Bangladesh-focused social-commerce T-shirt business.
+TrendMerch is a Bangladesh-focused, trend-driven social-commerce merchandise business. It turns approved cultural concepts into multiple physical product types, including T-shirts, hoodies, caps, bags, accessories, and future customizable goods.
 
 The product model is not normal inventory-first ecommerce. It supports:
 
-- ready-stock T-shirts
+- ready-stock merchandise
 - preorder drops
 - custom order requests
 - bulk/group order requests
@@ -17,6 +17,14 @@ The product model is not normal inventory-first ecommerce. It supports:
 - manual courier delivery first
 - production batch tracking
 - later social/AI automation
+
+The catalog has three independent axes:
+
+- merchandise type: the physical item being made
+- concept/inspiration: the trend or approved artwork applied to it
+- fulfilment mode: ready stock, preorder, custom, or bulk
+
+Do not model a cap, bag, or hoodie as a T-shirt variant. A concept may be reused across several distinct products, while product-owned options describe purchasable combinations within one physical product.
 
 The first frontend priority is the **admin panel**, not the public storefront.
 

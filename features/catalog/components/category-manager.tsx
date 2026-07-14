@@ -269,7 +269,7 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
                       id="cat-name"
                       name="name"
                       onChange={handleNameChange}
-                      placeholder="e.g. Graphic Tees"
+                      placeholder="e.g. Headwear"
                       disabled={isPending}
                       required
                     />
@@ -288,7 +288,7 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
                         setSlug(e.target.value)
                         setIsSlugManuallyEdited(true)
                       }}
-                      placeholder="e.g. graphic-tees"
+                      placeholder="e.g. headwear"
                       disabled={isPending}
                       required
                     />

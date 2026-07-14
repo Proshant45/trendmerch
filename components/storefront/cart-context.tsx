@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { toast } from "sonner";
+import type { SelectedProductOption } from "@/lib/domain/catalog";
 
 export interface CartItem {
   id: string;
@@ -15,8 +16,10 @@ export interface CartItem {
   requiredAdvance?: number;
   name: string;
   price: number;
-  size: string;
-  /** Variant color name, when the product has resolvable variants. */
+  variantLabel?: string;
+  options?: SelectedProductOption[];
+  /** Legacy cart fields retained only while old localStorage carts age out. */
+  size?: string;
   color?: string;
   image: string;
   type: "preorder" | "ready_stock";
@@ -24,11 +27,18 @@ export interface CartItem {
 }
 
 /**
- * Stable identity for a cart line. A variant UUID uniquely identifies size +
- * color + fit; without one (mock/preorder items) we fall back to product + size.
+ * A backend variant UUID is the canonical cart-line identity. The generic
+ * variant label fallback supports development-preview items without UUIDs;
+ * `size` remains only to read carts saved before the generic option migration.
  */
-export function cartKey(item: Pick<CartItem, "id" | "size" | "variantId">): string {
-  return item.variantId ?? `${item.id}::${item.size}`;
+export function cartKey(item: Pick<CartItem, "id" | "variantId" | "variantLabel" | "size">): string {
+  return item.variantId ?? `${item.id}::${item.variantLabel ?? item.size ?? "default"}`;
+}
+
+export function cartItemVariantLabel(item: Pick<CartItem, "variantLabel" | "options" | "size" | "color">): string {
+  if (item.variantLabel) return item.variantLabel
+  if (item.options?.length) return item.options.map((option) => option.value).join(" / ")
+  return [item.size, item.color].filter(Boolean).join(" / ")
 }
 
 interface CartContextType {
@@ -84,12 +94,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const key = cartKey(item);
-    const label = item.color ? `${item.size} / ${item.color}` : item.size;
+    const label = cartItemVariantLabel(item);
     const alreadyInCart = cart.some((i) => cartKey(i) === key);
     toast.success(
       alreadyInCart
-        ? `Increased ${item.name} (${label}) quantity in cart`
-        : `Added ${item.name} (${label}) to cart`
+        ? `Increased ${item.name}${label ? ` (${label})` : ""} quantity in cart`
+        : `Added ${item.name}${label ? ` (${label})` : ""} to cart`
     );
     setCart((prevCart) => {
       const existingItemIndex = prevCart.findIndex((i) => cartKey(i) === key);

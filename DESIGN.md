@@ -1,6 +1,6 @@
 ---
 name: TrendMerch
-description: A premium, trustworthy storefront for ready-stock and drop-based T-shirt sales.
+description: A culturally alert, trustworthy storefront for trend-driven merchandise, drops, and customization.
 colors:
   brand-accent: "#1570D1"
   brand-accent-ink: "#1762B6"
@@ -70,15 +70,16 @@ components:
 
 ## 1. Overview
 
-**Creative North Star: "The Trusted T-shirt Counter"**
+**Creative North Star: "The Trend-to-Merch Studio"**
 
-TrendMerch is a premium social-commerce storefront for people deciding whether to order a T-shirt now or join a drop. It should feel as dependable as a well-run specialty counter: product information is clear, prices and fulfilment expectations are visible, and the next step never feels risky.
+TrendMerch is a social-commerce storefront that turns fast-moving cultural ideas into physical merchandise. It should feel like a focused creative studio joined to a dependable specialty counter: the concept creates desire, while the product type, relevant specifications, price, rights status, and fulfilment expectations make the order feel safe.
 
 The visual language is premium through precision, not ornament. Quiet white surfaces, a near-black working ink, strong product imagery, and controlled tonal layers let merchandise and trust signals carry attention. The acid green brand accent is reserved for meaningful focus and confirmation moments. Avoid loud cyberpunk styling, a cluttered legacy back office, and a generic marketplace aesthetic.
 
 **Key Characteristics:**
 
-- Product imagery given room to establish quality and character.
+- Concept and product imagery given room to establish cultural relevance, physical quality, and character.
+- Clear routes to browse by merchandise type or by inspiration without mixing those taxonomies.
 - Clear price, fulfilment, and delivery information before checkout.
 - Tonal hierarchy with crisp one-pixel boundaries.
 - Familiar controls, predictable interaction, and calm feedback.
@@ -119,7 +120,7 @@ Near-neutral white and charcoal form the working field; a single cobalt accent a
 
 ### Hierarchy
 
-- **Display** (700, page-specific, 1.2): Collection, product, and campaign headings; use tight but readable tracking, never below `-0.04em`.
+- **Display** (700, page-specific, 1.2): Concept, collection, product, and drop headings; use tight but readable tracking, never below `-0.04em`.
 - **Headline** (500, 16px, 1.4): Product and content section titles.
 - **Body** (400, 14px, 1.5): Product details, fulfilment guidance, and checkout content.
 - **Label** (600–900, 10–12px, 1.25): Price metadata, fulfilment labels, table headings, and nav group labels.
@@ -150,8 +151,10 @@ The system is flat by default. Depth comes from white-versus-soft-layer contrast
 
 ### Product Presentation
 
-- **Imagery:** Product photos and mockups are primary evidence of quality, not decoration. Use clear, large images with accurate alt text.
-- **Purchase Clarity:** Keep price, selected variant, ready-stock versus preorder state, preorder close date, and estimated fulfilment window close to the purchase action.
+- **Imagery:** Product photos, artwork, and merchandise mockups are primary evidence of relevance and quality, not decoration. A shopper must be able to distinguish the physical product at a glance. Use clear, large images with accurate alt text.
+- **Purchase Clarity:** Keep merchandise type, price, selected options, ready-stock versus preorder state, preorder close date, and estimated fulfilment window close to the purchase action.
+- **Conditional Specifications:** Show only attributes relevant to the merchandise type. A hoodie may show fabric and GSM; a cap may show material and closure; a bag may show dimensions and capacity.
+- **Concept Continuity:** When one concept appears on several merchandise types, link those applications as a collection without treating them as variants of the same physical product.
 - **Trust Signals:** Explain manual payment verification and delivery expectations in plain language, rather than hiding important constraints behind tooltips or checkout steps.
 
 ### Inputs / Fields
@@ -177,7 +180,8 @@ The system is flat by default. Depth comes from white-versus-soft-layer contrast
 - **Do** use Working Ink (`#303030`) for primary actions and essential high-emphasis content.
 - **Do** use Signal Green (`#8AFF00`) sparingly, and use Readable Green (`#3B9700`) for accessible green text and focus states on light surfaces.
 - **Do** preserve 6–10px control rounding and 10–14px card rounding.
-- **Do** make price, fulfilment type, preorder timing, payment expectations, and delivery information easy to scan before checkout.
+- **Do** make merchandise type, price, fulfilment type, preorder timing, payment expectations, and delivery information easy to scan before checkout.
+- **Do** let people browse stable physical categories and fast-changing cultural inspiration as separate axes.
 - **Do** let product imagery do the primary persuasive work on storefront pages.
 - **Do** respect reduced-motion preferences; keep state transitions short and non-blocking.
 
@@ -186,6 +190,8 @@ The system is flat by default. Depth comes from white-versus-soft-layer contrast
 - **Don't** create loud cyberpunk styling: no decorative neon grids, glows, scan lines, or saturation-heavy dark surfaces.
 - **Don't** recreate a cluttered legacy back office with dense unlabeled controls, arbitrary type scales, or inconsistent component states.
 - **Don't** make the system feel like a generic marketplace through decorative promotion cards or interchangeable ecommerce UI.
+- **Don't** make every product inherit apparel language, a size guide, fabric specifications, or size/color controls.
+- **Don't** use movie, anime, television, celebrity, sports, or meme references as proof that a concept is legally safe to publish.
 - **Don't** bury ready-stock versus preorder differences, payment verification, or delivery expectations after the customer commits to ordering.
 - **Don't** use colored side-stripes wider than 1px, gradient text, or glassmorphism as decoration.
 - **Don't** pair card borders with soft shadows wider than 8px, or use card radii above 16px.

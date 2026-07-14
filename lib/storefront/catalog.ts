@@ -37,8 +37,8 @@ export async function getStorefrontCatalog(
     if (process.env.NODE_ENV !== "production") {
       const search = filters.search?.toLowerCase();
       let preview = readyStock.filter((product) => {
-        const matchesCategory = !filters.category_slug || product.category === filters.category_slug;
-        const matchesSearch = !search || `${product.name} ${product.description} ${product.category}`.toLowerCase().includes(search);
+        const matchesCategory = !filters.category_slug || merchandiseTypeSlug(product.merchandiseType) === filters.category_slug;
+        const matchesSearch = !search || `${product.name} ${product.description} ${product.category} ${product.merchandiseType} ${product.inspiration ?? ""}`.toLowerCase().includes(search);
         return matchesCategory && matchesSearch;
       });
 
@@ -50,7 +50,7 @@ export async function getStorefrontCatalog(
       });
 
       const categories: PublicCategory[] = options.includeCategories
-        ? Array.from(new Set(readyStock.map((product) => product.category))).map((name, index) => ({ id: `preview-${index}`, name, slug: name, sort_order: index, status: "active" }))
+        ? Array.from(new Set(readyStock.map((product) => product.merchandiseType))).map((name, index) => ({ id: `preview-${index}`, name, slug: merchandiseTypeSlug(name), sort_order: index, status: "active" }))
         : [];
       const products = preview.map<StorefrontProduct>((product) => ({ ...product, variants: [] }));
       return { categories, products, total: products.length, available: true, isPreview: true };
@@ -58,4 +58,8 @@ export async function getStorefrontCatalog(
 
     return { categories: [], products: [], total: 0, available: false, isPreview: false };
   }
+}
+
+function merchandiseTypeSlug(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 }

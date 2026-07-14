@@ -263,7 +263,7 @@ export default function CustomerReviews() {
               Heard on the streets
             </h2>
             <p className="text-muted-foreground text-xs sm:text-sm max-w-lg text-pretty">
-              Feedback from customers across Bangladesh who ordered our heavyweight cotton garments.
+              Feedback from customers across Bangladesh who ordered TrendMerch products and drops.
             </p>
           </div>
 
@@ -536,7 +536,7 @@ export default function CustomerReviews() {
                       rows={4}
                       value={newReview.text}
                       onChange={handleInputChange}
-                      placeholder="Share detailed feedback on fabric weight, print quality, fit profile, or courier speed."
+                      placeholder="Share feedback on product quality, materials, options, decoration, packaging, or delivery."
                       className="rounded bg-muted border border-border px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all resize-none"
                     />
                   </div>

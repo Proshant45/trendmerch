@@ -5,7 +5,7 @@ import {
   ClipboardCheckIcon,
   PackageCheckIcon,
   PackageSearchIcon,
-  ShirtIcon,
+  ShapesIcon,
   TruckIcon,
   UsersIcon,
   WalletCardsIcon,
@@ -178,7 +178,7 @@ export default async function AdminDashboardPage() {
       title: "Active products",
       value: String(countByStatus(products, "active")),
       detail: `${products.length} products in the catalog`,
-      icon: ShirtIcon,
+      icon: ShapesIcon,
       href: "/admin/products?status=active",
     },
     {

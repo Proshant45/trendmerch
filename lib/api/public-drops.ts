@@ -2,6 +2,7 @@ import { apiFetch } from "@/lib/api/client"
 import {
   getPublicProductBySlug,
   orderedImageUrls,
+  toStorefrontVariant,
   type StorefrontVariant,
 } from "@/lib/api/public-catalog"
 import type { DropStatus, PaymentRule } from "@/lib/domain/drops"
@@ -68,11 +69,7 @@ export async function getCurrentStorefrontDrop(): Promise<StorefrontDrop> {
           .map((variant) => {
             const terms = selectedTerms.get(variant.id)!
             return {
-              id: variant.id,
-              size: variant.size,
-              colorName: variant.color_name,
-              colorHex: variant.color_hex,
-              tshirtType: variant.tshirt_type,
+              ...toStorefrontVariant(variant, catalogProduct.options),
               price: poishaToTaka(terms.preorder_price),
               availableStock: 1,
               requiredAdvance: poishaToTaka(terms.required_advance),
@@ -98,6 +95,9 @@ export async function getCurrentStorefrontDrop(): Promise<StorefrontDrop> {
           badgeText: `Preorder · ${drop.code}`,
           description: catalogProduct.description,
           category: drop.theme ?? "Drop",
+          merchandiseType: catalogProduct.merchandise_type ?? "Merchandise",
+          inspiration: catalogProduct.inspiration ?? drop.theme,
+          specifications: catalogProduct.specifications,
           variants,
         }
       }),

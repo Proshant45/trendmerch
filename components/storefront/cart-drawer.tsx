@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from "react";
 import Image from "next/image";
 import { X, Plus, Minus, Trash2, ShoppingBag, AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { cartKey, useCart } from "./cart-context";
+import { cartItemVariantLabel, cartKey, useCart } from "./cart-context";
 import { readyStock } from "@/lib/mock-data";
 
 export default function CartDrawer() {
@@ -131,7 +131,6 @@ export default function CartDrawer() {
                               id: item.id,
                               name: item.name,
                               price: item.price,
-                              size: "L",
                               image: item.image,
                               type: item.type,
                             });
@@ -169,9 +168,7 @@ export default function CartDrawer() {
                           {item.name}
                         </h4>
                         <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
-                          {item.size ? `Size: ${item.size}` : ""}
-                          {item.color ? ` / ${item.color}` : ""}
-                          {(item.size || item.color) ? " · " : ""}
+                          {cartItemVariantLabel(item) ? `${cartItemVariantLabel(item)} · ` : ""}
                           {item.type === "preorder" ? (
                             <span className="text-brand-accent-ink font-semibold uppercase tracking-[0.12em]">
                               Preorder

@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "TrendMerch",
-  description: "TrendMerch admin and commerce operations",
+  description: "Trend-driven merchandise, limited drops, and custom production for Bangladesh.",
 };
 
 export default function RootLayout({

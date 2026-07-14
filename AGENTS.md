@@ -6,7 +6,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # TrendMerch Web Agent Instructions
 
-This repo is the frontend for TrendMerch, a Bangladesh-focused social-commerce T-shirt platform.
+This repo is the frontend for TrendMerch, a Bangladesh-focused, trend-driven social-commerce merchandise platform. TrendMerch turns cultural moments from social media, memes, film, anime, television, music, gaming, local culture, and creator collaborations into physical merchandise.
 
 The immediate product goal is to build the **admin panel first**, not the public storefront.
 
@@ -30,6 +30,10 @@ Before starting admin-panel work, read:
 - Use `users`, not `admin_users`.
 - Allowed staff roles are only `admin` and `manager` for now.
 - Admin panel comes before storefront.
+- T-shirts are one merchandise type, not the platform identity. Product, variant, order, drop, custom-request, and storefront models must remain merchandise-type agnostic.
+- Keep three axes separate: merchandise type (T-shirt, hoodie, cap, bag, etc.), inspiration/concept (meme, film, anime, local culture, etc.), and fulfilment mode (ready stock, preorder, custom, bulk).
+- Use generic product-owned options for purchasable variation. Do not add new fixed `tshirt_type`, `size`, or `color` assumptions to universal contracts.
+- Trend-derived concepts require an explicit rights and sensitivity review before publication. Popularity is not proof of permission to sell.
 - Guest checkout is planned later; do not build customer login first.
 - Payment gateway, courier API, social automation, reviews, loyalty, and online design editor are not MVP admin-panel tasks.
 

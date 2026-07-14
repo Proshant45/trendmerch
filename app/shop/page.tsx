@@ -42,8 +42,8 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Sho
             <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-12 lg:px-8">
               <div className="lg:col-span-8">
                 <p className="text-sm font-semibold text-brand-accent-ink">Ready stock · nationwide delivery</p>
-                <h1 className="mt-3 max-w-3xl text-balance text-4xl font-bold leading-[1.08] tracking-[-0.035em] sm:text-5xl">Find the shirt that feels like yours.</h1>
-                <p className="mt-4 max-w-2xl text-pretty text-base leading-7 text-muted-foreground">Browse every in-stock design, from heavyweight graphics to quieter everyday pieces. Size it, order it, and we dispatch within one business day.</p>
+                <h1 className="mt-3 max-w-3xl text-balance text-4xl font-bold leading-[1.08] tracking-[-0.035em] sm:text-5xl">Find the format that makes the moment yours.</h1>
+                <p className="mt-4 max-w-2xl text-pretty text-base leading-7 text-muted-foreground">Browse in-stock apparel, caps, bags, accessories, and objects. Each product shows the options and specifications that matter for that physical item.</p>
               </div>
               <div className="flex gap-6 border-t border-border pt-5 text-sm lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
                 <Truck className="mt-0.5 size-5 shrink-0 text-brand-accent-ink" aria-hidden />
@@ -55,8 +55,8 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Sho
           <section className="border-b border-border" aria-label="Featured ways to shop">
             <div className="mx-auto grid max-w-7xl sm:grid-cols-3">
               <MerchLink href="/shop?sort=newest" title="New arrivals" body="The latest designs on the shelf" />
-              <MerchLink href="/shop?category=Culture" title="Made of here" body="Bangla type, rickshaw colour, Dhaka energy" />
-              <MerchLink href="/shop?category=Minimalist" title="Quiet rotation" body="Clean graphics for everyday wear" />
+              <MerchLink href="/shop" title="All merchandise" body="Browse the complete ready-stock catalogue" />
+              <MerchLink href="/drop" title="Limited drops" body="One concept, released across a focused assortment" />
             </div>
           </section>
 
@@ -85,7 +85,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Sho
               </nav>
 
               <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-                <div><h2 className="text-2xl font-bold tracking-[-0.02em]">{category || (search ? `Results for “${search}”` : "All ready stock")}</h2><p className="mt-1 text-sm text-muted-foreground">{available ? `${total} ${total === 1 ? "shirt" : "shirts"} available${isPreview ? " in the development preview" : ""}` : "Live inventory is temporarily unavailable"}</p></div>
+                <div><h2 className="text-2xl font-bold tracking-[-0.02em]">{category || (search ? `Results for “${search}”` : "All ready stock")}</h2><p className="mt-1 text-sm text-muted-foreground">{available ? `${total} ${total === 1 ? "product" : "products"} available${isPreview ? " in the development preview" : ""}` : "Live inventory is temporarily unavailable"}</p></div>
                 {(search || category || sort !== "newest") && <Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-accent-ink">Clear filters</Link>}
               </div>
 
@@ -104,8 +104,8 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Sho
               </nav>}
 
               <aside className="mt-16 grid overflow-hidden rounded-xl bg-primary text-primary-foreground md:grid-cols-12">
-                <div className="relative min-h-64 md:col-span-5"><Image src="/images/neon_rickshaw_tee.jpg" alt="Neon Rickshaw T-shirt from the current limited drop" fill sizes="(min-width: 768px) 42vw, 100vw" className="object-cover" /></div>
-                <div className="flex flex-col justify-center p-7 sm:p-10 md:col-span-7"><p className="text-sm font-semibold text-primary-foreground/70">Want something less permanent?</p><h2 className="mt-3 text-balance text-3xl font-bold tracking-[-0.025em]">Drop 01 has a limited ordering window.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-primary-foreground/75">A made-to-order run with no restock promise. Check the live campaign status before reserving your size.</p><Link href="/drop" className="mt-6 inline-flex min-h-11 items-center self-start rounded-lg bg-brand-accent px-5 text-sm font-semibold text-white">View drop status <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div>
+                <div className="relative min-h-64 md:col-span-5"><Image src="/images/neon_rickshaw_tee.jpg" alt="Neon Rickshaw artwork from the current limited merchandise drop" fill sizes="(min-width: 768px) 42vw, 100vw" className="object-cover" /></div>
+                <div className="flex flex-col justify-center p-7 sm:p-10 md:col-span-7"><p className="text-sm font-semibold text-primary-foreground/70">Want the newest concepts?</p><h2 className="mt-3 text-balance text-3xl font-bold tracking-[-0.025em]">Drops turn one cultural moment into a limited assortment.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-primary-foreground/75">Each made-to-order run can include several merchandise formats. Check the live window and available options before ordering.</p><Link href="/drop" className="mt-6 inline-flex min-h-11 items-center self-start rounded-lg bg-brand-accent px-5 text-sm font-semibold text-white">View drop status <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div>
               </aside>
             </div>
           </section>

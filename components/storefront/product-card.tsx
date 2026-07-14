@@ -1,30 +1,31 @@
-"use client";
+"use client"
 
-import React, { useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
-import { ShoppingCart } from "lucide-react";
-import { useCart } from "./cart-context";
-import type { StorefrontVariant } from "@/lib/api/public-catalog";
+import Image from "next/image"
+import Link from "next/link"
+import { ArrowRight, ShoppingBag } from "lucide-react"
+import { useMemo, useState } from "react"
+
+import { useCart } from "@/components/storefront/cart-context"
+import type { StorefrontVariant } from "@/lib/api/public-catalog"
 
 interface ProductCardProps {
-  id: string;
-  name: string;
-  price: number;
-  image: string;
-  hoverImage?: string;
-  type: "preorder" | "ready_stock";
-  badgeText?: string;
-  description?: string;
-  variants?: StorefrontVariant[];
-  dropId?: string;
-  productId?: string;
-  paymentRule?: "full_payment" | "advance_required" | "cod_remaining_allowed";
-  purchasable?: boolean;
-  unavailableLabel?: string;
+  id: string
+  name: string
+  price: number
+  image: string
+  hoverImage?: string
+  type: "preorder" | "ready_stock"
+  badgeText?: string
+  description?: string
+  merchandiseType?: string
+  inspiration?: string
+  variants?: StorefrontVariant[]
+  dropId?: string
+  productId?: string
+  paymentRule?: "full_payment" | "advance_required" | "cod_remaining_allowed"
+  purchasable?: boolean
+  unavailableLabel?: string
 }
-
-const DEFAULT_SIZES = ["M", "L", "XL", "XXL"];
 
 export default function ProductCard({
   id,
@@ -35,6 +36,8 @@ export default function ProductCard({
   type,
   badgeText,
   description,
+  merchandiseType = "Merchandise",
+  inspiration,
   variants,
   dropId,
   productId,
@@ -42,99 +45,74 @@ export default function ProductCard({
   purchasable = true,
   unavailableLabel = "Unavailable",
 }: ProductCardProps) {
-  const { addToCart } = useCart();
-  const [isHovered, setIsHovered] = useState(false);
+  const { addToCart } = useCart()
+  const [showAlternate, setShowAlternate] = useState(false)
 
-  // Size options come from real variants when available.
-  const sizes =
-    variants && variants.length > 0
-      ? Array.from(new Set(variants.map((v) => v.size).filter((s) => s !== "")))
-      : DEFAULT_SIZES;
+  const availableVariants = useMemo(
+    () => (variants ?? []).filter((variant) => type === "preorder" || variant.availableStock > 0),
+    [type, variants],
+  )
+  const initialVariant = availableVariants[0] ?? variants?.[0]
+  const [selectedVariantId, setSelectedVariantId] = useState(initialVariant?.id ?? "")
+  const selectedVariant =
+    variants?.find((variant) => variant.id === selectedVariantId) ?? initialVariant
+  const hasRealVariants = Boolean(variants?.length)
+  const soldOut = hasRealVariants && availableVariants.length === 0
+  const purchaseDisabled = soldOut || !purchasable
+  const productHref = type === "preorder" ? "/drop#drop-products" : `/products/${id}`
 
-  const availableSizes = new Set(
-    (variants ?? [])
-      .filter((variant) => type === "preorder" || variant.availableStock > 0)
-      .map((variant) => variant.size)
-  );
-  const soldOut = variants !== undefined && variants.length > 0 && availableSizes.size === 0;
-  const purchaseDisabled = soldOut || !purchasable;
-  const productHref = type === "preorder" ? "/drop#drop-products" : `/products/${id}`;
-
-
-  const [selectedSize, setSelectedSize] = useState<string>(
-    () => sizes[0] ?? "L"
-  );
-
-  const handleAddToCart = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (purchaseDisabled) return;
-
-    // Resolve the selected size to a concrete, preferably in-stock, variant so
-    // the cart carries a real variant_id for checkout.
-    const resolved =
-      variants && variants.length > 0
-        ? variants.find((v) => v.size === selectedSize && (type === "preorder" || v.availableStock > 0)) ??
-          variants.find((v) => type === "preorder" || v.availableStock > 0) ??
-          variants.find((v) => v.size === selectedSize) ??
-          variants[0]
-        : undefined;
+  function handleAddToCart() {
+    if (purchaseDisabled) return
 
     addToCart({
       id,
-      variantId: resolved?.id,
+      variantId: selectedVariant?.id,
+      variantLabel: selectedVariant?.label,
+      options: selectedVariant?.options.map((option) => ({
+        name: option.name,
+        value: option.label,
+      })),
       dropId,
       productId,
       paymentRule,
-      requiredAdvance: resolved?.requiredAdvance,
+      requiredAdvance: selectedVariant?.requiredAdvance,
       name,
-      price: resolved?.price ?? price,
-      size: resolved?.size ?? selectedSize,
-      color: resolved?.colorName,
+      price: selectedVariant?.price ?? price,
       image,
       type,
-    });
-  };
+    })
+  }
 
   return (
-    <div
-      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-300 hover:border-brand-accent-ink/40"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+    <article
+      className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-300 hover:border-brand-accent-ink/45"
+      onMouseEnter={() => setShowAlternate(true)}
+      onMouseLeave={() => setShowAlternate(false)}
     >
-      {/* Image Container */}
-      <div className="relative aspect-[3/4] overflow-hidden bg-secondary">
-        {/* Link wrapping the image area */}
-        <Link href={productHref} className="absolute inset-0 z-0">
-          {/* Primary Image */}
+      <Link href={productHref} className="relative block aspect-[3/4] overflow-hidden bg-secondary">
+        <Image
+          src={image}
+          alt={`${name}, ${merchandiseType}`}
+          fill
+          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          className={`object-cover transition-[transform,opacity] duration-700 ease-out ${
+            hoverImage && showAlternate ? "scale-[1.025] opacity-0" : "scale-100 opacity-100"
+          }`}
+        />
+        {hoverImage ? (
           <Image
-            src={image}
-            alt={name}
+            src={hoverImage}
+            alt={`${name}, alternative view`}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            className={`object-cover object-center transition-all duration-700 ease-in-out ${
-              hoverImage && isHovered ? "opacity-0 scale-105" : "opacity-100 scale-100"
+            className={`object-cover transition-[transform,opacity] duration-700 ease-out ${
+              showAlternate ? "scale-100 opacity-100" : "scale-[0.975] opacity-0"
             }`}
           />
-
-          {/* Alternate Image on Hover */}
-          {hoverImage && (
-            <Image
-              src={hoverImage}
-              alt={`${name} alternative view`}
-              fill
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-              className={`object-cover object-center transition-all duration-700 ease-in-out absolute top-0 left-0 ${
-                isHovered ? "opacity-100 scale-100" : "opacity-0 scale-95"
-              }`}
-            />
-          )}
-        </Link>
-
-        {/* Badge */}
-        {badgeText && (
+        ) : null}
+        {badgeText ? (
           <span
-            className={`absolute top-3 left-3 z-10 rounded px-2.5 py-1 text-xs font-bold ${
+            className={`absolute left-3 top-3 rounded px-2.5 py-1 text-xs font-bold ${
               type === "preorder"
                 ? "bg-brand-accent text-white"
                 : "border border-border bg-card text-foreground"
@@ -142,127 +120,83 @@ export default function ProductCard({
           >
             {badgeText}
           </span>
-        )}
-
-        {/* Quick Add Overlay (Desktop Only - retains dark styling over image for readability) */}
-        <div className="hidden md:flex absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-4 translate-y-full group-hover:translate-y-0 focus-within:translate-y-0 transition-transform duration-300 ease-out flex-col justify-end">
-          {/* Size Selector */}
-          {sizes.length > 0 && (
-            <div className="mb-3">
-              <span className="mb-1.5 block text-xs font-semibold text-zinc-300">
-                Select Size
-              </span>
-              <div className="flex space-x-1.5">
-                {sizes.map((size) => (
-                  <button
-                    key={size}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setSelectedSize(size);
-                    }}
-                    aria-pressed={selectedSize === size}
-                    aria-label={`Select size ${size}`}
-                    disabled={!purchasable || (variants !== undefined && variants.length > 0 && !availableSizes.has(size))}
-                    className={`size-11 text-xs font-black rounded flex items-center justify-center transition-all ${
-                      selectedSize === size
-                        ? type === "preorder"
-                          ? "bg-brand-accent text-white"
-                          : "bg-white text-black"
-                        : "bg-white/10 text-zinc-300 hover:bg-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-
-          {/* Action Button */}
-          <button
-            onClick={handleAddToCart}
-            disabled={purchaseDisabled}
-            className={`flex min-h-11 w-full items-center justify-center space-x-2 rounded-lg px-4 text-xs font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
-              type === "preorder"
-                ? "bg-brand-accent text-white hover:bg-brand-accent-hover active:scale-[0.98]"
-                : "bg-white text-black hover:bg-zinc-200 active:scale-[0.98]"
-            }`}
-          >
-            <ShoppingCart className="h-4 w-4" />
-            <span>{!purchasable ? unavailableLabel : soldOut ? "Sold out" : type === "preorder" ? "Preorder now" : "Add to cart"}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Info */}
-      <Link href={productHref} className="flex flex-col p-4 flex-grow">
-        <h3 className="text-sm font-semibold text-foreground line-clamp-1 group-hover:text-brand-accent-ink transition-colors">
-          {name}
-        </h3>
-        {description && (
-          <p className="mt-1 text-xs text-muted-foreground line-clamp-2 leading-relaxed text-pretty">{description}</p>
-        )}
-        <div className="mt-auto pt-3 flex items-center justify-between">
-          <span className="font-mono text-sm font-bold tabular-nums text-foreground">
-            {price.toLocaleString()} BDT
-          </span>
-          <span className="text-xs font-medium text-muted-foreground">
-            {!purchasable ? unavailableLabel : type === "preorder" ? "Est. dispatch 14 days" : "Dispatch in 24h"}
-          </span>
-        </div>
+        ) : null}
       </Link>
 
-      {/* Mobile Actions (Visible on Mobile Only) */}
-      <div className="md:hidden px-4 pb-4 pt-0 flex flex-col space-y-3 mt-1">
-        <div className="h-px bg-border w-full mb-2" />
-        {sizes.length > 0 && (
-          <div>
-            <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
-              Select Size
-            </span>
-            <div className="flex space-x-1.5">
-              {sizes.map((size) => (
-                <button
-                  key={size}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setSelectedSize(size);
-                  }}
-                  aria-pressed={selectedSize === size}
-                  aria-label={`Select size ${size}`}
-                  disabled={!purchasable || (variants !== undefined && variants.length > 0 && !availableSizes.has(size))}
-                  className={`size-11 text-xs font-black rounded flex items-center justify-center transition-all ${
-                    selectedSize === size
-                      ? type === "preorder"
-                        ? "bg-brand-accent text-white"
-                        : "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground hover:bg-zinc-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
-                  }`}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>{merchandiseType}</span>
+          {inspiration ? <span className="truncate text-right">{inspiration}</span> : null}
+        </div>
+        <Link href={productHref} className="mt-2 block">
+          <h3 className="text-balance text-base font-semibold text-foreground transition-colors group-hover:text-brand-accent-ink">
+            {name}
+          </h3>
+          {description ? (
+            <p className="mt-1 line-clamp-2 text-pretty text-xs leading-5 text-muted-foreground">
+              {description}
+            </p>
+          ) : null}
+        </Link>
 
+        <div className="mt-auto flex items-end justify-between gap-4 pt-4">
+          <div>
+            <p className="font-mono text-sm font-bold tabular-nums text-foreground">
+              {(selectedVariant?.price ?? price).toLocaleString()} BDT
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {type === "preorder" ? "Made after the drop closes" : "Dispatch after confirmation"}
+            </p>
+          </div>
+          <Link
+            href={productHref}
+            className="inline-flex min-h-11 items-center text-xs font-semibold text-brand-accent-ink"
+          >
+            Details <ArrowRight className="ml-1.5 size-3.5" aria-hidden />
+          </Link>
+        </div>
+
+        {variants && variants.length > 1 ? (
+          <label className="mt-4 block text-xs font-semibold text-muted-foreground">
+            Choose options
+            <select
+              value={selectedVariant?.id ?? ""}
+              onChange={(event) => setSelectedVariantId(event.target.value)}
+              className="mt-1.5 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+              disabled={!purchasable}
+            >
+              {variants.map((variant) => {
+                const unavailable = type === "ready_stock" && variant.availableStock <= 0
+                return (
+                  <option key={variant.id} value={variant.id} disabled={unavailable}>
+                    {variant.label}{unavailable ? " — sold out" : ""}
+                  </option>
+                )
+              })}
+            </select>
+          </label>
+        ) : null}
 
         <button
+          type="button"
           onClick={handleAddToCart}
           disabled={purchaseDisabled}
-          className={`flex min-h-11 w-full items-center justify-center space-x-2 rounded-lg px-4 text-xs font-bold transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 text-sm font-semibold transition-[background-color,transform] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${
             type === "preorder"
               ? "bg-brand-accent text-white hover:bg-brand-accent-hover"
               : "bg-primary text-primary-foreground hover:bg-primary/90"
           }`}
         >
-          <ShoppingCart className="h-4 w-4" />
-          <span>{!purchasable ? unavailableLabel : soldOut ? "Sold out" : type === "preorder" ? "Preorder now" : "Add to cart"}</span>
+          <ShoppingBag className="mr-2 size-4" aria-hidden />
+          {!purchasable
+            ? unavailableLabel
+            : soldOut
+              ? "Sold out"
+              : type === "preorder"
+                ? "Add preorder"
+                : "Add to bag"}
         </button>
       </div>
-    </div>
-  );
+    </article>
+  )
 }

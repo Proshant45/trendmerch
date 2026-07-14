@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-07-12T00:00:00+06:00",
+  "generatedAt": "2026-07-14T00:00:00+06:00",
   "title": "Design System: TrendMerch",
   "extensions": {
     "colorMeta": {
@@ -12,9 +12,9 @@
       "destructive": { "role": "semantic", "displayName": "Correction Red", "canonical": "oklch(0.577 0.245 27.325)", "tonalRamp": ["#3D0010", "#70001D", "#A4002B", "#D90036", "#F05269", "#FF8999", "#FFBCC5", "#FFE3E7"] }
     },
     "typographyMeta": {
-      "display": { "displayName": "Commerce Display", "purpose": "Collection, product, and campaign headings." },
-      "headline": { "displayName": "Product Headline", "purpose": "Product and section titles." },
-      "body": { "displayName": "Trustworthy Body", "purpose": "Product details, fulfilment guidance, and checkout content." },
+      "display": { "displayName": "Commerce Display", "purpose": "Concept, collection, product, and drop headings." },
+      "headline": { "displayName": "Product Headline", "purpose": "Merchandise and section titles." },
+      "body": { "displayName": "Trustworthy Body", "purpose": "Product-specific details, fulfilment guidance, and checkout content." },
       "label": { "displayName": "Compact Label", "purpose": "Price metadata, fulfilment labels, and navigation groups." }
     },
     "shadows": [],
@@ -36,15 +36,15 @@
     { "name": "Status Badge", "kind": "chip", "refersTo": "status-badge", "description": "A compact status label that always relies on text as well as color.", "html": "<span class=\"ds-status\">Pending verification</span>", "css": ".ds-status { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 999px; background: var(--muted, #f7f7f7); color: var(--foreground, #202020); font: 600 12px/1 Geist, Arial, sans-serif; }" }
   ],
   "narrative": {
-    "northStar": "The Trusted T-shirt Counter",
-    "overview": "TrendMerch is a premium social-commerce storefront for people deciding whether to order a T-shirt now or join a drop. The visual language is premium through precision, product imagery, and transparent fulfilment information.",
-    "keyCharacteristics": ["Product imagery given room to establish quality and character.", "Clear price, fulfilment, and delivery information before checkout.", "Tonal hierarchy with crisp one-pixel boundaries.", "Familiar controls, predictable interaction, and calm feedback."],
+    "northStar": "The Trend-to-Merch Studio",
+    "overview": "TrendMerch turns fast-moving cultural ideas into physical merchandise. The visual language pairs expressive concept and product imagery with precise, dependable commerce information so customers understand both the idea and the object they are ordering.",
+    "keyCharacteristics": ["Concept and product imagery establish cultural relevance and physical quality.", "Stable merchandise categories stay separate from fast-changing inspiration.", "Relevant product specifications, price, fulfilment, and delivery information appear before checkout.", "Tonal hierarchy with crisp one-pixel boundaries and calm feedback."],
     "rules": [
       { "name": "The Earned Accent Rule", "body": "Cobalt Signal carries selection, focus, and the primary next step; Verified Green is reserved for confirmation and payment-verification states only.", "section": "colors" },
       { "name": "The Trust-First Rule", "body": "Use type weight and tonal contrast to clarify the product, price, fulfilment type, and next step before adding color.", "section": "typography" },
       { "name": "The Flat-By-Default Rule", "body": "Surface elevation must explain a relationship or an interaction state.", "section": "elevation" }
     ],
-    "dos": ["Do use Working Ink (#303030) for primary actions and essential high-emphasis content.", "Do use Cobalt Signal as the brand accent (fills take white text) and keep Verified Green for confirmation states only.", "Do make price, fulfilment type, preorder timing, payment expectations, and delivery information easy to scan before checkout."],
-    "donts": ["Don't create loud cyberpunk styling.", "Don't recreate a cluttered legacy back office.", "Don't make the system feel like a generic marketplace.", "Don't bury ready-stock versus preorder differences, payment verification, or delivery expectations after the customer commits to ordering."]
+    "dos": ["Do use Working Ink (#303030) for primary actions and essential high-emphasis content.", "Do use Cobalt Signal as the brand accent (fills take white text) and keep Verified Green for confirmation states only.", "Do show merchandise type, relevant options and specifications, price, fulfilment, and delivery information before checkout.", "Do keep physical merchandise categories separate from concepts and inspiration."],
+    "donts": ["Don't treat streetwear, anime, or cyberpunk as the whole identity.", "Don't recreate a cluttered legacy back office.", "Don't make the system feel like a generic marketplace.", "Don't make every product inherit apparel language, size guides, fabric specifications, or size/color controls.", "Don't treat a trending entertainment or meme reference as proof that it is legally safe to publish."]
   }
 }

@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api/client"
 import type { CustomerUser } from "@/lib/auth/customer-session"
 import type { Order } from "@/lib/domain/orders"
+import type { SelectedProductOption } from "@/lib/domain/catalog"
 
 export type CustomerAuthResponse = {
   token: string
@@ -101,6 +102,8 @@ export type CustomerCheckoutResponse = {
   items: {
     product_name: string
     variant_label?: string
+    option_values?: SelectedProductOption[]
+    /** Legacy checkout fields retained until the backend response migration lands. */
     tshirt_type?: string
     size?: string
     color?: string

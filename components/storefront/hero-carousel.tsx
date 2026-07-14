@@ -361,7 +361,7 @@ function DropSlide({
               <CountdownTimer />
             </div>
 
-            {/* Specs strip — price / fabric / fit */}
+            {/* Product-relevant details supplied by the drop record. */}
             <div className="flex flex-wrap items-center gap-x-6 sm:gap-x-8 gap-y-3 sm:gap-y-4 border-y border-border py-4 max-w-xl">
               <div>
                 <span className="block text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em]">
@@ -374,19 +374,19 @@ function DropSlide({
               <div className="h-8 w-px bg-border" />
               <div>
                 <span className="block text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em]">
-                  Fabric
+                  {slide.primaryDetail.label}
                 </span>
                 <span className="text-xs font-bold text-foreground block">
-                  {slide.fabric}
+                  {slide.primaryDetail.value}
                 </span>
               </div>
               <div className="h-8 w-px bg-border" />
               <div>
                 <span className="block text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.14em]">
-                  Fit
+                  {slide.secondaryDetail.label}
                 </span>
                 <span className="text-xs font-bold text-foreground block">
-                  {slide.fit}
+                  {slide.secondaryDetail.value}
                 </span>
               </div>
             </div>

@@ -54,8 +54,8 @@ export type HeroSlide =
       body: string;
       /** Price in BDT. */
       price: number;
-      fabric: string;
-      fit: string;
+      primaryDetail: { label: string; value: string };
+      secondaryDetail: { label: string; value: string };
       /** Human-readable close date, e.g. "Jul 17, 11:59 PM". */
       closeDate: string;
       /** Drop image — required on drop announcements. */
@@ -72,24 +72,24 @@ export const heroSlides: HeroSlide[] = [
     id: "slide_brand",
     type: "campaign",
     eyebrow: "TrendMerch",
-    title: "Premium T-shirts. Ready stock in 24 hours, drops made to order.",
+    title: "The moments people share, made into merchandise worth keeping.",
     body:
-      "A dependable counter for heavyweight cotton tees. Order today and your ready stock ships the next business day — or join a preorder drop and we go to production the moment it closes.",
+      "Explore apparel, caps, bags, accessories, and limited objects. Ready stock dispatches after confirmation, while preorder drops move into production together when the window closes.",
     ctaLabel: "Shop now",
     ctaHref: "#drop",
     theme: "ink",
-    ariaLabel: "TrendMerch brand intro — premium T-shirts, ready stock in 24 hours, drops made to order.",
+    ariaLabel: "TrendMerch brand intro — trend-driven merchandise in ready stock and limited preorder drops.",
   },
   {
     id: "slide_drop01",
     type: "drop_announcement",
     eyebrow: "Preorder · Drop 01",
-    title: "Reserve your size before the drop closes.",
+    title: "Choose your piece before the drop closes.",
     body:
       "240 GSM combed cotton in a streetwear-oversized fit. When the preorder closes, production starts immediately and your tee is delivered in 10–14 days.",
     price: 1200,
-    fabric: "240 GSM combed cotton",
-    fit: "Streetwear oversized",
+    primaryDetail: { label: "Material", value: "240 GSM combed cotton" },
+    secondaryDetail: { label: "Fit", value: "Streetwear oversized" },
     closeDate: "Closes in 4 days",
     image: "/images/neon_rickshaw_tee.jpg",
     imageAlt: "Neon Rickshaw tee — Drop 01 preorder",

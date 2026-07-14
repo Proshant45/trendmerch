@@ -53,10 +53,10 @@ export default function Terms() {
                   </h3>
                   <div className="text-xs sm:text-sm text-muted-foreground font-medium leading-relaxed space-y-2">
                     <p>
-                      TrendMerch operates dynamic preorder drop campaigns. By purchasing a preorder variant, you agree that your garment is custom-manufactured inside our local lab after the drop close date.
+                      TrendMerch operates dynamic preorder drops. By purchasing a preorder variant, you agree that your merchandise is produced as part of a batch after the drop close date.
                     </p>
                     <p>
-                      Sourcing premium heavyweight cotton (240 GSM) and completing silk-screen prints takes approximately 7-10 days, with deliveries completing inside 12-14 days. Preorder sales are final and cannot be modified after the drop close date.
+                      Materials, decoration methods, and production time vary by merchandise type and are shown on the relevant product or drop page. The stated delivery window governs that run. Preorder sales cannot be modified after the drop close date.
                     </p>
                   </div>
                 </div>
@@ -117,10 +117,10 @@ export default function Terms() {
                   </h3>
                   <div className="text-xs sm:text-sm text-muted-foreground font-medium leading-relaxed space-y-2">
                     <p>
-                      We offer free returns/exchanges if your garment suffers from manufacturing print defects, fabric tearing, or incorrect variant dispatch. You must report issues to our support channels within 48 hours of delivery.
+                      We offer free returns or exchanges when merchandise has a manufacturing defect, damaged materials or decoration, or an incorrect variant dispatch. You must report issues to our support channels within 48 hours of delivery.
                     </p>
                     <p>
-                      For sizing exchanges due to incorrect client selection, the product must be unworn, tags attached, and reported within 3 days. Return shipping courier fees inside/outside Dhaka must be paid by the customer.
+                      For option-selection exchanges, the product must be unused, unworn where applicable, with original tags and packaging, and reported within 3 days. Return shipping courier fees inside or outside Dhaka must be paid by the customer.
                     </p>
                   </div>
                 </div>

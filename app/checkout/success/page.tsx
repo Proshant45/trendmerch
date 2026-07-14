@@ -10,6 +10,7 @@ import { CartProvider } from "@/components/storefront/cart-context";
 import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
+import type { SelectedProductOption } from "@/lib/domain/catalog";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -20,7 +21,8 @@ interface CartItem {
   id: string;
   name: string;
   price: number;
-  size: string;
+  variantLabel?: string;
+  options?: SelectedProductOption[];
   image: string;
   type: "preorder" | "ready_stock";
   quantity: number;
@@ -209,7 +211,7 @@ function SuccessContent() {
         </h3>
         <div className="space-y-4">
           {order.items.map((item) => (
-            <div key={`${item.id}-${item.size}`} className="flex justify-between items-center text-xs pb-1">
+            <div key={`${item.id}-${item.variantLabel ?? "default"}`} className="flex justify-between items-center text-xs pb-1">
               <div className="flex space-x-3">
                 <div className="relative h-14 w-10 bg-secondary rounded overflow-hidden flex-shrink-0 border border-border">
                   <Image src={item.image} alt={item.name} fill className="object-cover" />
@@ -219,7 +221,7 @@ function SuccessContent() {
                     {item.name}
                   </span>
                   <span className="text-[10px] font-mono text-muted-foreground block uppercase mt-0.5">
-                    {item.size ? `Size: ${item.size} ` : ""}× {item.quantity}
+                    {item.variantLabel ? `${item.variantLabel} ` : ""}× {item.quantity}
                   </span>
                   <span className="text-[9px] font-black uppercase rounded bg-muted text-muted-foreground px-1.5 py-0.5 mt-1 inline-block">
                     {item.type === "preorder" ? "Preorder Campaign" : "Ready Stock"}

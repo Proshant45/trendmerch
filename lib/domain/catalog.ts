@@ -144,10 +144,17 @@ export type Product = {
 
 export type OptionPresentation = "text" | "color" | "image"
 
+export type SelectedProductOption = {
+  name: string
+  value: string
+}
+
 export type ProductOptionValue = {
   id: string
   product_option_id: string
   label: string
+  option_name?: string
+  presentation_type?: OptionPresentation
   swatch_hex?: string
   image_url?: string
   sort_order: number
@@ -182,10 +189,10 @@ export type ProductVariant = {
   product_id: string
   sku: string
   combination_key: string
-  size: string
-  color_name: string
+  size?: string // legacy wire field; product-owned options are canonical
+  color_name?: string // legacy wire field; product-owned options are canonical
   color_hex?: string
-  tshirt_type?: string // legacy wire field; option values are canonical
+  tshirt_type?: string // legacy wire field; do not use in new UI
   price_override?: number | null
   resolved_price: number
   stock_quantity: number

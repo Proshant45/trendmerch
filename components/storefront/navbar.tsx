@@ -19,7 +19,8 @@ export default function Navbar() {
   const searchDialogRef = useRef<HTMLDivElement>(null);
 
   const announcements = React.useMemo(() => [
-    "Drop 01 — check the current campaign status",
+    "New cultural moments, translated into merchandise",
+    "Drop 01 — check the current assortment and campaign status",
     "Free delivery across Bangladesh on orders above 2,000 BDT",
     "Cash on delivery available for all ready-stock items"
   ], []);
@@ -115,7 +116,7 @@ export default function Navbar() {
             </div>
 
             {/* Desktop Navigation */}
-            <nav className="hidden md:flex space-x-10">
+            <nav className="hidden md:flex items-center gap-8">
               <Link
                 href="/shop"
                 className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -126,7 +127,13 @@ export default function Navbar() {
                 href="/drop"
                 className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
-                Drop
+                Drops
+              </Link>
+              <Link
+                href="/contact"
+                className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Custom & bulk
               </Link>
               <Link
                 href={isAuthenticated ? "/account" : "/login"}
@@ -198,7 +205,14 @@ export default function Navbar() {
               onClick={() => setIsMobileMenuOpen(false)}
               className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
             >
-              Drop
+              Drops
+            </Link>
+            <Link
+              href="/contact"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
+            >
+              Custom & bulk
             </Link>
             <Link
               href={isAuthenticated ? "/account" : "/login"}
@@ -236,7 +250,7 @@ export default function Navbar() {
                 Search products
               </h2>
               <p className="mt-1 text-xs text-muted-foreground text-pretty">
-                Find preorder drops and ready-stock items by name or category.
+                Find merchandise by product type, concept, collection, or name.
               </p>
             </div>
 
@@ -248,7 +262,7 @@ export default function Navbar() {
                 name="q"
                 autoFocus
                 aria-label="Search products"
-                placeholder="Try a T-shirt name or category (e.g. Cyberpunk)"
+                placeholder="Try hoodies, caps, bags, anime, memes, or Bangla type"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full rounded-xl bg-muted/50 border border-border pl-12 pr-4 py-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
@@ -261,7 +275,7 @@ export default function Navbar() {
                 Popular searches
               </span>
               <div className="flex flex-wrap gap-2">
-                {["Cyberpunk", "Minimalist", "Culture"].map((tag) => (
+                {["T-shirts", "Hoodies", "Caps", "Bags", "Anime", "Bangla type"].map((tag) => (
                   <Link
                     key={tag}
                     href={"/shop?q=" + encodeURIComponent(tag)}

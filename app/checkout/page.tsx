@@ -8,7 +8,7 @@ import { Space_Grotesk } from "next/font/google";
 import { ArrowLeft, Landmark, Truck, Wallet, ShieldAlert, Loader2 as Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 
-import { CartProvider, cartKey, useCart } from "@/components/storefront/cart-context";
+import { CartProvider, cartItemVariantLabel, cartKey, useCart } from "@/components/storefront/cart-context";
 import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
@@ -643,7 +643,7 @@ function CheckoutForm() {
                     ⚠️ Cash on Delivery Disabled
                   </span>
                   <p className="text-zinc-600">
-                    Your shopping bag contains <strong className="text-foreground">Preorder Campaign</strong> items. Because these garments are custom manufactured to order, we require manual payment confirmation (via bKash or Nagad) to secure your production slot. COD is strictly reserved for Ready Stock items.
+                    Your shopping bag contains <strong className="text-foreground">Preorder Drop</strong> items. Because this merchandise is produced as one made-to-order run, we require manual payment confirmation through bKash or Nagad before it enters production. COD is reserved for eligible ready-stock items.
                   </p>
                 </div>
               </div>
@@ -788,9 +788,7 @@ function CheckoutForm() {
                         {item.name}
                       </span>
                       <span className="text-[10px] font-mono text-muted-foreground block uppercase mt-0.5">
-                        {item.size ? `Size: ${item.size}` : ""}
-                        {item.color ? ` / ${item.color}` : ""}
-                        {(item.size || item.color) ? " " : ""}× {item.quantity}
+                        {cartItemVariantLabel(item) ? `${cartItemVariantLabel(item)} ` : ""}× {item.quantity}
                       </span>
                     </div>
                   </div>

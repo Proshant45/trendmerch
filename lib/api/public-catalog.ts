@@ -23,12 +23,34 @@ export type PublicAvailabilitySummary = {
 
 export type PublicVariant = {
   id: string
-  size: string
-  color_name: string
+  sku?: string
+  combination_key?: string
+  size?: string
+  color_name?: string
   color_hex?: string
-  tshirt_type: string
+  tshirt_type?: string
   resolved_price: number
   available_stock: number
+  option_values?: PublicOptionValue[]
+}
+
+export type PublicOptionValue = {
+  id: string
+  product_option_id: string
+  label: string
+  option_name?: string
+  presentation_type?: "text" | "color" | "image"
+  swatch_hex?: string
+  image_url?: string
+  sort_order?: number
+}
+
+export type PublicProductOption = {
+  id: string
+  name: string
+  presentation_type: "text" | "color" | "image"
+  sort_order: number
+  values?: PublicOptionValue[]
 }
 
 export type PublicProductImage = {
@@ -45,6 +67,12 @@ export type PublicProduct = {
   description?: string
   base_price: number
   is_featured: boolean
+  /** Optional vNext merchandising fields. The current backend may omit these. */
+  merchandise_type?: string
+  inspiration?: string
+  specifications?: Record<string, string>
+  /** Optional vNext definitions used to give generic variant values semantic names. */
+  options?: PublicProductOption[]
   availability: PublicAvailabilitySummary
   variants?: PublicVariant[]
   images?: PublicProductImage[]
@@ -105,13 +133,21 @@ const PLACEHOLDER_IMAGE = "/images/chaos_dhaka_tee.jpg"
 // Flattened variant the storefront components consume (size/color/price/stock).
 export type StorefrontVariant = {
   id: string
-  size: string
-  colorName: string
-  colorHex?: string
-  tshirtType: string
+  label: string
+  options: StorefrontOptionValue[]
   price: number
   availableStock: number
   requiredAdvance?: number
+}
+
+export type StorefrontOptionValue = {
+  id: string
+  optionId: string
+  name: string
+  label: string
+  presentation: "text" | "color" | "image"
+  swatchHex?: string
+  imageUrl?: string
 }
 
 // The storefront `Product` shape plus the variants needed to resolve a concrete
@@ -120,16 +156,56 @@ export type StorefrontProduct = Product & {
   variants: StorefrontVariant[]
 }
 
-function toStorefrontVariant(variant: PublicVariant): StorefrontVariant {
+export function toStorefrontVariant(
+  variant: PublicVariant,
+  productOptions: PublicProductOption[] = [],
+): StorefrontVariant {
+  const options = normalizeVariantOptions(variant, productOptions)
   return {
     id: variant.id,
-    size: variant.size,
-    colorName: variant.color_name,
-    colorHex: variant.color_hex,
-    tshirtType: variant.tshirt_type,
+    label: options.map((option) => option.label).join(" / ") || variant.sku || "Default",
+    options,
     price: poishaToTaka(variant.resolved_price),
     availableStock: variant.available_stock,
   }
+}
+
+function normalizeVariantOptions(
+  variant: PublicVariant,
+  productOptions: PublicProductOption[],
+): StorefrontOptionValue[] {
+  const optionDefinitions = new Map(productOptions.map((option) => [option.id, option]))
+  if (variant.option_values?.length) {
+    return [...variant.option_values]
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+      .map((value) => {
+        const definition = optionDefinitions.get(value.product_option_id)
+        return {
+        id: value.id,
+        optionId: value.product_option_id,
+        name: definition?.name ?? value.option_name ?? inferLegacyOptionName(value, variant),
+        label: value.label,
+        presentation: definition?.presentation_type ?? value.presentation_type ?? (value.swatch_hex ? "color" : value.image_url ? "image" : "text"),
+        swatchHex: value.swatch_hex,
+        imageUrl: value.image_url,
+        }
+      })
+  }
+
+  const legacy: StorefrontOptionValue[] = []
+  if (variant.size) {
+    legacy.push({ id: `legacy-size-${variant.size}`, optionId: "legacy-size", name: "Size", label: variant.size, presentation: "text" })
+  }
+  if (variant.color_name) {
+    legacy.push({ id: `legacy-color-${variant.color_name}`, optionId: "legacy-color", name: "Color", label: variant.color_name, presentation: "color", swatchHex: variant.color_hex })
+  }
+  return legacy
+}
+
+function inferLegacyOptionName(value: PublicOptionValue, variant: PublicVariant): string {
+  if (variant.size && value.label === variant.size) return "Size"
+  if (variant.color_name && value.label === variant.color_name) return "Color"
+  return "Option"
 }
 
 /**
@@ -164,7 +240,9 @@ function publicBadge(product: PublicProduct): string {
  */
 export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
   const images = orderedImageUrls(product)
-  const variants = (product.variants ?? []).map(toStorefrontVariant)
+  const variants = (product.variants ?? []).map((variant) =>
+    toStorefrontVariant(variant, product.options),
+  )
 
   // Prefer the cheapest variant price so the card/list price reflects what is
   // actually buyable; fall back to base_price when variants are absent.
@@ -183,6 +261,9 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
     badgeText: publicBadge(product),
     description: product.description,
     category: "",
+    merchandiseType: product.merchandise_type ?? "Merchandise",
+    inspiration: product.inspiration,
+    specifications: product.specifications,
     variants,
   }
 }

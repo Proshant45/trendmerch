@@ -24,7 +24,7 @@ export default function Footer() {
               />
             </Link>
             <p className="text-xs text-muted-foreground max-w-xs leading-relaxed font-medium">
-              Bangladesh-focused social-commerce streetwear label. Re-imagining cultural symbols through heavy cotton aesthetics.
+              Bangladesh-focused social commerce that turns cultural moments into apparel, accessories, objects, limited drops, and custom merchandise.
             </p>
             <div className="flex items-center space-x-2 text-muted-foreground text-xs font-semibold">
               <MapPin className="h-3.5 w-3.5 text-brand-accent-ink shrink-0" />

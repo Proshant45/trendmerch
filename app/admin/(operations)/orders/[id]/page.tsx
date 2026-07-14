@@ -202,10 +202,12 @@ export default async function AdminOrderDetailPage({
                               </TableCell>
                               <TableCell className="font-mono text-xs text-muted-foreground">
                                 {item.variant_label_snapshot ||
+                                  item.option_values_snapshot
+                                    ?.map((option) => `${option.name}: ${option.value}`)
+                                    .join(" · ") ||
                                   [
                                     item.size_snapshot,
                                     item.color_snapshot,
-                                    item.tshirt_type_snapshot,
                                   ]
                                     .filter(Boolean)
                                     .join(" · ") ||
@@ -234,6 +236,9 @@ export default async function AdminOrderDetailPage({
                               <p className="font-medium">{item.product_name_snapshot}</p>
                               <p className="mt-1 font-mono text-xs text-muted-foreground">
                                 {item.variant_label_snapshot ||
+                                  item.option_values_snapshot
+                                    ?.map((option) => `${option.name}: ${option.value}`)
+                                    .join(" · ") ||
                                   [item.size_snapshot, item.color_snapshot]
                                     .filter(Boolean)
                                     .join(" · ") ||

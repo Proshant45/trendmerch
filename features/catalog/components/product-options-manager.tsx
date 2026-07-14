@@ -165,7 +165,7 @@ export function ProductOptionsManager({
         <div>
           <h2 id="variant-options-heading" className="font-semibold">Variant Options</h2>
           <p className="text-sm text-muted-foreground">
-            Add independent choices such as Size and Color. Every combination becomes a variant.
+            Add only the choices relevant to this physical product. Every combination becomes a purchasable variant.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={addOption}>
@@ -176,7 +176,7 @@ export function ProductOptionsManager({
       {draft.length === 0 && (
         <div className="rounded-md border border-dashed p-8 text-center">
           <p className="font-medium">This product has one default variant.</p>
-          <p className="mt-1 text-sm text-muted-foreground">Add an option when customers need to choose size, color, material, or another attribute.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Examples include size and color for apparel, closure for caps, capacity for bags, or finish for printed objects.</p>
         </div>
       )}
 
@@ -192,7 +192,7 @@ export function ProductOptionsManager({
                 autoComplete="off"
                 value={option.name}
                 onChange={(event) => updateOptionName(optionIndex, event.target.value)}
-                placeholder="Size, Color, Material…"
+                placeholder="Size, Color, Material, Closure, Finish…"
               />
             </Field>
             <Field>

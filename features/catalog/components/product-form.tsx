@@ -78,7 +78,7 @@ export function ProductForm({
               defaultValue={product?.name}
               onChange={handleNameChange}
               disabled={isPending}
-              placeholder="e.g. Bangladeshi Meme Oversized Tee"
+              placeholder="e.g. Rickshaw Art Embroidered Cap"
               required
             />
             <FieldError
@@ -97,7 +97,7 @@ export function ProductForm({
                 setIsSlugManuallyEdited(true)
               }}
               disabled={isPending}
-              placeholder="e.g. bangladeshi-meme-oversized-tee"
+              placeholder="e.g. rickshaw-art-embroidered-cap"
               required
             />
             <FieldError
@@ -108,7 +108,7 @@ export function ProductForm({
 
         <div className="grid gap-5 sm:grid-cols-2">
           <Field data-invalid={Boolean(state.fieldErrors?.category_id)}>
-            <FieldLabel htmlFor="product-category">Category</FieldLabel>
+            <FieldLabel htmlFor="product-category">Merchandise Category</FieldLabel>
             <select
               id="product-category"
               name="category_id"
@@ -118,7 +118,7 @@ export function ProductForm({
               required
             >
               <option value="" disabled>
-                Select a category
+                Select the physical product category
               </option>
               {!hasCurrentCategory && product && (
                 <option value={product.category_id} disabled>
@@ -187,7 +187,7 @@ export function ProductForm({
             name="description"
             defaultValue={product?.description}
             disabled={isPending}
-            placeholder="Describe the product details..."
+            placeholder="Describe the concept, physical product, materials, decoration method, and relevant dimensions or care…"
             rows={4}
           />
           <FieldError

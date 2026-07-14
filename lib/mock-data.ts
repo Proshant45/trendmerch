@@ -8,6 +8,9 @@ export interface Product {
   badgeText?: string;
   description?: string;
   category: string;
+  merchandiseType: string;
+  inspiration?: string;
+  specifications?: Record<string, string>;
 }
 
 // Mock campaign deadline. Replace with the admin-managed drop close timestamp
@@ -25,6 +28,9 @@ export const preorders: Product[] = [
     badgeText: "Preorder · Drop 01",
     description: "240 GSM heavy combed cotton. Features custom neon Bangladeshi rickshaw art on chest and schematics outline on back.",
     category: "Cyberpunk",
+    merchandiseType: "T-shirt",
+    inspiration: "Dhaka street culture",
+    specifications: { Material: "Combed cotton", Weight: "240 GSM", Fit: "Oversized" },
   },
   {
     id: "pre_02",
@@ -35,6 +41,9 @@ export const preorders: Product[] = [
     badgeText: "Preorder · Drop 01",
     description: "Premium acid-wash grey cotton tee featuring minimal, clean white Bengali script 'Nirbhik' embroidery on front chest.",
     category: "Minimalist",
+    merchandiseType: "T-shirt",
+    inspiration: "Bangla typography",
+    specifications: { Material: "Combed cotton", Finish: "Acid wash", Fit: "Oversized" },
   },
 ];
 
@@ -48,6 +57,9 @@ export const readyStock: Product[] = [
     badgeText: "Ready Stock",
     description: "200 GSM 100% cotton tee featuring bold, chaotic, distorted Dhaka typography paint-splash graphic on front chest.",
     category: "Cyberpunk",
+    merchandiseType: "T-shirt",
+    inspiration: "Dhaka after dark",
+    specifications: { Material: "Cotton", Weight: "200 GSM", Print: "Screen print" },
   },
   {
     id: "stock_02",
@@ -58,6 +70,9 @@ export const readyStock: Product[] = [
     badgeText: "Ready Stock",
     description: "Olive green minimal streetwear tee featuring small white line art cup of hot tea (cha-stall style) on center chest.",
     category: "Minimalist",
+    merchandiseType: "T-shirt",
+    inspiration: "Tea-stall culture",
+    specifications: { Material: "Cotton", Fit: "Regular", Print: "Screen print" },
   },
   {
     id: "stock_03",
@@ -68,6 +83,9 @@ export const readyStock: Product[] = [
     badgeText: "Best Seller",
     description: "200 GSM combed cotton. Artistic silk-screen print representing Bangladesh's rich street canvas heritage.",
     category: "Culture",
+    merchandiseType: "T-shirt",
+    inspiration: "Rickshaw art",
+    specifications: { Material: "Combed cotton", Weight: "200 GSM", Print: "Screen print" },
   },
   {
     id: "stock_04",
@@ -78,6 +96,9 @@ export const readyStock: Product[] = [
     badgeText: "Ready Stock",
     description: "180 GSM premium white cotton tee featuring bold red Bengali wordmark 'Nirbhik' (Fearless) on chest.",
     category: "Minimalist",
+    merchandiseType: "T-shirt",
+    inspiration: "Bangla typography",
+    specifications: { Material: "Cotton", Weight: "180 GSM", Fit: "Regular" },
   },
   {
     id: "stock_05",
@@ -88,5 +109,8 @@ export const readyStock: Product[] = [
     badgeText: "Limited Stock",
     description: "220 GSM heavyweight combed cotton tee with dynamic neon schematics styling inspired by cyberpunk aesthetics.",
     category: "Cyberpunk",
+    merchandiseType: "T-shirt",
+    inspiration: "Dhaka after dark",
+    specifications: { Material: "Combed cotton", Weight: "220 GSM", Fit: "Relaxed" },
   },
 ];

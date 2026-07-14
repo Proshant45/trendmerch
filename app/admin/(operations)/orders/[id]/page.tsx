@@ -28,7 +28,11 @@ import {
 } from "@/components/ui/table"
 import { ReadyStockOperations } from "@/features/orders/components/ready-stock-operations"
 import { DocumentList } from "@/features/documents/components/document-list"
-import { listAdminOrderDocuments } from "@/lib/api/documents"
+import { ApiError } from "@/lib/api/client"
+import {
+  listAdminOrderDocuments,
+  type FinancialDocumentSummary,
+} from "@/lib/api/documents"
 import { getOrder } from "@/lib/api/orders"
 import { requireAdminToken } from "@/lib/auth/session"
 import {
@@ -65,14 +69,19 @@ export default async function AdminOrderDetailPage({
   const token = await requireAdminToken()
 
   let order
-  let documents
   try {
-    ;[order, documents] = await Promise.all([
-      getOrder(token, id),
-      listAdminOrderDocuments(token, id),
-    ])
+    order = await getOrder(token, id)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound()
+    throw error
+  }
+
+  let documents: FinancialDocumentSummary[] = []
+  let documentsUnavailable = false
+  try {
+    documents = await listAdminOrderDocuments(token, id)
   } catch {
-    notFound()
+    documentsUnavailable = true
   }
 
   const hasItems = Boolean(order.items?.length)
@@ -274,7 +283,13 @@ export default async function AdminOrderDetailPage({
                 </p>
               </CardHeader>
               <CardContent>
-                <DocumentList documents={documents} scope="admin" />
+                {documentsUnavailable ? (
+                  <div role="status" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                    Financial documents could not be loaded. Refresh the page to try again.
+                  </div>
+                ) : (
+                  <DocumentList documents={documents} scope="admin" />
+                )}
               </CardContent>
             </Card>
 

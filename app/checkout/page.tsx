@@ -13,13 +13,17 @@ import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
-import { checkoutReadyStock, quoteReadyStock, updateCustomerProfile } from "@/lib/api/customer";
+import { checkoutPreorder, checkoutReadyStock, quoteReadyStock, submitPaymentAttempt, updateCustomerProfile } from "@/lib/api/customer";
+import { clearCheckoutIdempotencyKey, getCheckoutIdempotencyKey } from "@/lib/idempotency";
 import { poishaToTaka } from "@/lib/format/money";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-space-grotesk",
 });
+
+const CHECKOUT_IDEMPOTENCY_STORAGE_KEY = "trendmerch_checkout_idempotency";
+const PAYMENT_IDEMPOTENCY_STORAGE_KEY = "trendmerch_payment_idempotency";
 
 function CheckoutForm() {
   const router = useRouter();
@@ -147,6 +151,15 @@ function CheckoutForm() {
     : shippingFee;
   const displayedDiscountAmount = quote ? poishaToTaka(quote.discount) : discountAmount;
   const displayedGrandTotal = quote ? poishaToTaka(quote.total) : grandTotal;
+  const preorderAdvance = cart.reduce(
+    (total, item) => total + (item.requiredAdvance ?? 0) * item.quantity,
+    0,
+  );
+  const paymentDueNow = hasPreorders
+    ? cart[0]?.paymentRule === "full_payment"
+      ? displayedGrandTotal
+      : Math.min(displayedGrandTotal, preorderAdvance)
+    : displayedGrandTotal;
 
   const couponLabel = useMemo(() => {
     if (!appliedCoupon) return "";
@@ -208,10 +221,6 @@ function CheckoutForm() {
     e.preventDefault();
 
     // Standard fields verification
-    if (hasPreorders) {
-      toast.error("Preorder checkout is not available yet.");
-      return;
-    }
     if (!shippingInfo.name || !shippingInfo.phone || !shippingInfo.address) {
       toast.error("Missing Required Fields", {
         description: "Please fill in all shipping details.",
@@ -230,7 +239,7 @@ function CheckoutForm() {
 
     // Payment validation
     if (paymentMethod === "manual") {
-      if (!quote) {
+      if (!quote && !hasPreorders) {
         toast.error("Pricing quote is still loading. Please try again.");
         return;
       }
@@ -287,8 +296,108 @@ function CheckoutForm() {
       console.error("Failed to update customer profile during checkout:", err);
     });
 
-    const idempotencyKey = sessionStorage.getItem("trendmerch_checkout_idempotency") ?? crypto.randomUUID();
-    sessionStorage.setItem("trendmerch_checkout_idempotency", idempotencyKey);
+    if (hasPreorders) {
+      const hasInvalidItem = cart.some(
+        (item) =>
+          !item.productId ||
+          !item.variantId ||
+          !item.dropId ||
+          item.requiredAdvance === undefined,
+      );
+      if (hasInvalidItem) {
+        toast.error("This preorder cart is outdated. Please remove the items and add them again from the live drop.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      if (new Set(cart.map((item) => item.dropId)).size !== 1) {
+        toast.error("Products from different drops need separate checkouts.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      const preorderInput = {
+        customer_name: shippingInfo.name,
+        customer_email: shippingInfo.email || undefined,
+        delivery_address: shippingInfo.address,
+        district: shippingInfo.district,
+        delivery_zone: shippingInfo.zone,
+        primary_payment_method: manualPaymentMethod,
+        notes_customer: checkoutInput.notes_customer,
+        items: cart.map((item) => ({
+          product_id: item.productId!,
+          variant_id: item.variantId!,
+          drop_id: item.dropId!,
+          quantity: item.quantity,
+        })),
+      };
+      const idempotencyKey = getCheckoutIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, {
+        operation: "preorder_checkout.create",
+        request: preorderInput,
+      });
+
+      checkoutPreorder(token!, preorderInput, idempotencyKey)
+        .then(async (order) => {
+          const payment = {
+            method: manualPaymentMethod,
+            amount: order.advance_required,
+            sender_phone: paymentInfo.senderNumber,
+            external_reference: paymentInfo.txId,
+          };
+          const paymentIdempotencyKey = getCheckoutIdempotencyKey(PAYMENT_IDEMPOTENCY_STORAGE_KEY, {
+            order_id: order.id,
+            request: payment,
+          });
+          await submitPaymentAttempt(
+            token!,
+            order.id,
+            payment,
+            paymentIdempotencyKey,
+          );
+
+          sessionStorage.setItem("trendmerch_last_order", JSON.stringify({
+            orderId: order.id,
+            orderNumber: order.order_number,
+            shipping: {
+              name: shippingInfo.name,
+              email: shippingInfo.email,
+              phone: order.customer_phone_normalized,
+              address: order.delivery_address,
+              district: order.district,
+              zone: shippingInfo.zone,
+            },
+            payment: {
+              method: manualPaymentMethod,
+              sender: paymentInfo.senderNumber,
+              txId: paymentInfo.txId.toUpperCase(),
+            },
+            items: cart,
+            summary: {
+              subtotal: poishaToTaka(order.subtotal),
+              shipping: poishaToTaka(order.delivery_charge),
+              discount: poishaToTaka(order.discount),
+              total: poishaToTaka(order.total),
+            },
+            createdAt: order.created_at,
+          }));
+          clearCheckoutIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+          clearCheckoutIdempotencyKey(PAYMENT_IDEMPOTENCY_STORAGE_KEY);
+          clearCart();
+          toast.success("Preorder submitted for payment verification.");
+          router.push("/checkout/success");
+        })
+        .catch((err) => {
+          toast.error(err instanceof Error ? err.message : "Failed to submit preorder.");
+          setIsSubmitting(false);
+        });
+      return;
+    }
+
+    const idempotencyKey = getCheckoutIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, {
+      operation: "checkout.create",
+      request: checkoutInput,
+    });
+
     checkoutReadyStock(token!, checkoutInput, idempotencyKey)
       .then((res) => {
         const finalOrderData = {
@@ -319,7 +428,7 @@ function CheckoutForm() {
 
         // Save order context in sessionStorage to present on Success page
         sessionStorage.setItem("trendmerch_last_order", JSON.stringify(finalOrderData));
-        sessionStorage.removeItem("trendmerch_checkout_idempotency");
+        clearCheckoutIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
 
         // Reset cart state
         clearCart();
@@ -610,10 +719,15 @@ function CheckoutForm() {
                     ● Send Money Instructions
                   </span>
                   <p className="text-[11px] text-muted-foreground leading-normal font-medium">
-                    Please use the bKash or Nagad app to send the total amount of{" "}
-                    <strong className="text-foreground font-black font-mono">{displayedGrandTotal.toLocaleString()} BDT</strong> to our official wallet number:{" "}
+                    Please use the bKash or Nagad app to send the amount due now:{" "}
+                    <strong className="text-foreground font-black font-mono">{paymentDueNow.toLocaleString()} BDT</strong> to our official wallet number:{" "}
                     <strong className="text-brand-accent-ink font-black font-mono">01700-000000</strong>. Enter your Order name as a reference, then fill in the transaction logs below:
                   </p>
+                  {hasPreorders && paymentDueNow < displayedGrandTotal && (
+                    <p className="text-xs text-muted-foreground leading-normal font-medium">
+                      The remaining {(displayedGrandTotal - paymentDueNow).toLocaleString()} BDT is due according to this drop&apos;s payment terms.
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -688,7 +802,7 @@ function CheckoutForm() {
             </div>
 
             {/* Coupon Promo Section */}
-            <div className="border-b border-border pb-4">
+            {!hasPreorders && <div className="border-b border-border pb-4">
               <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-2">
                 Promo Code
               </span>
@@ -725,7 +839,7 @@ function CheckoutForm() {
                   </button>
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Calculations block */}
             <div className="space-y-2 border-b border-border pb-4 text-xs font-bold">
@@ -754,6 +868,14 @@ function CheckoutForm() {
                 {displayedGrandTotal.toLocaleString()} BDT
               </span>
             </div>
+            {hasPreorders && paymentDueNow < displayedGrandTotal && (
+              <div className="flex justify-between items-baseline rounded-lg bg-brand-accent-ink/10 px-3 py-2">
+                <span className="text-xs font-black uppercase text-foreground">Pay now</span>
+                <span className="font-mono text-lg font-black text-brand-accent-ink">
+                  {paymentDueNow.toLocaleString()} BDT
+                </span>
+              </div>
+            )}
 
             {/* Checkout action button */}
             <button

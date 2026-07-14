@@ -8,12 +8,16 @@ import CustomerReviews from "@/components/storefront/customer-reviews";
 import Footer from "@/components/storefront/footer";
 import Navbar from "@/components/storefront/navbar";
 import ProductCard from "@/components/storefront/product-card";
-import { preorders } from "@/lib/mock-data";
 import { getStorefrontCatalog } from "@/lib/storefront/catalog";
 import type { StorefrontProduct } from "@/lib/api/public-catalog";
+import { getCurrentStorefrontDrop } from "@/lib/api/public-drops";
+import { dropStatusLabels } from "@/lib/domain/drops";
 
 export default async function Home() {
-  const catalog = await getStorefrontCatalog({ sort: "newest", limit: 8 });
+  const [catalog, currentDrop] = await Promise.all([
+    getStorefrontCatalog({ sort: "newest", limit: 8 }),
+    getCurrentStorefrontDrop().catch(() => null),
+  ]);
   const featured = catalog.products[0];
   const bestSellers = catalog.products.slice(0, 3);
   const latestStock = catalog.products.slice(3, 6);
@@ -62,22 +66,22 @@ export default async function Home() {
 
           {catalog.available && bestSellers.length > 0 ? <ProductCollection title="The shirts people come back for" body="Proven favourites, available now. Choose your size and we will hand it to the courier within one business day." products={bestSellers} href="/shop?sort=newest" /> : <CatalogUnavailable />}
 
-          <section className="border-y border-border bg-primary text-primary-foreground">
+          {currentDrop && currentDrop.products.length > 0 && <section className="border-y border-border bg-primary text-primary-foreground">
             <div className="mx-auto grid max-w-7xl lg:grid-cols-12">
               <div className="relative min-h-[360px] lg:col-span-5 lg:min-h-[560px]">
-                <Image src={preorders[0].image} alt={`${preorders[0].name} from the active preorder drop`} fill sizes="(min-width: 1024px) 42vw, 100vw" className="object-cover" />
+                <Image src={currentDrop.products[0].image} alt={`${currentDrop.products[0].name} from ${currentDrop.name}`} fill sizes="(min-width: 1024px) 42vw, 100vw" className="object-cover" />
               </div>
               <div className="flex flex-col justify-center px-4 py-12 sm:px-6 lg:col-span-7 lg:px-16 lg:py-20">
-                <p className="text-sm font-semibold text-primary-foreground/70">Drop 01 · limited ordering window</p>
-                <h2 className="mt-4 max-w-2xl text-balance text-3xl font-bold tracking-[-0.03em] sm:text-5xl">A limited run, made only for the people who join it.</h2>
-                <p className="mt-5 max-w-xl text-pretty leading-7 text-primary-foreground/75">Check the campaign for its current ordering or production status. Confirmed pieces are made together, with delivery expected in 10–14 days after production begins.</p>
+                <p className="text-sm font-semibold text-primary-foreground/70">{currentDrop.code} · {dropStatusLabels[currentDrop.status]}</p>
+                <h2 className="mt-4 max-w-2xl text-balance text-3xl font-bold tracking-[-0.03em] sm:text-5xl">{currentDrop.name}</h2>
+                <p className="mt-5 max-w-xl text-pretty leading-7 text-primary-foreground/75">{currentDrop.description ?? "Check the campaign for its current ordering, production, and delivery status."}</p>
                 <div className="mt-8 flex flex-wrap items-center gap-5">
                   <Link href="/drop" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-accent px-6 text-sm font-semibold text-white transition-colors hover:bg-brand-accent-hover">View drop status <ArrowRight className="ml-2 size-4" aria-hidden /></Link>
-                  <span className="font-mono text-lg font-bold">From 1,200 BDT</span>
+                  <span className="font-mono text-lg font-bold">From {Math.min(...currentDrop.products.map((product) => product.price)).toLocaleString("en-BD")} BDT</span>
                 </div>
               </div>
             </div>
-          </section>
+          </section>}
 
           {latestStock.length > 0 && <ProductCollection title="Freshly restocked" body="Back on the shelf in the sizes people asked for most." products={latestStock} href="/shop" muted />}
 

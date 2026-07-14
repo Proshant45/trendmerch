@@ -21,6 +21,7 @@ import {
   initialDropsFormState,
   type DropsFormState,
 } from "@/features/drops/drops-form-state"
+import { poishaToTaka } from "@/lib/format/money"
 
 type DropFormAction = (
   state: DropsFormState,
@@ -252,7 +253,11 @@ export function DropForm({
               name="advance_amount"
               type="number"
               min={0}
-              defaultValue={drop?.advance_amount ?? ""}
+              defaultValue={
+                drop?.advance_amount === null || drop?.advance_amount === undefined
+                  ? ""
+                  : poishaToTaka(drop.advance_amount)
+              }
               disabled={isPending}
               placeholder="e.g. 200"
             />

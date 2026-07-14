@@ -28,6 +28,8 @@ interface OrderFormProps {
   products: Product[]
   drops: Drop[]
   token: string
+  initialOrderType?: OrderType
+  initialDropId?: string
 }
 
 type SelectedItem = {
@@ -37,11 +39,18 @@ type SelectedItem = {
   drop_id?: string | null
   quantity: number
   unit_price: number
+  required_advance: number
   product_name: string
   variant_label: string
 }
 
-export function OrderForm({ products, drops, token }: OrderFormProps) {
+export function OrderForm({
+  products,
+  drops,
+  token,
+  initialOrderType = "ready_stock",
+  initialDropId = "",
+}: OrderFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = React.useTransition()
   const [state, setState] = React.useState<{
@@ -50,10 +59,12 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
   }>({})
 
   // Form states
-  const [orderType, setOrderType] = React.useState<OrderType>("ready_stock")
-  const [selectedDropId, setSelectedDropId] = React.useState<string>("")
+  const [orderType, setOrderType] = React.useState<OrderType>(initialOrderType)
+  const [selectedDropId, setSelectedDropId] = React.useState<string>(initialDropId)
   const [dropProducts, setDropProducts] = React.useState<DropProduct[]>([])
-  const [loadingDropProducts, setLoadingDropProducts] = React.useState(false)
+  const [loadingDropProducts, setLoadingDropProducts] = React.useState(
+    () => initialOrderType === "preorder" && Boolean(initialDropId),
+  )
 
   // Items table state
   const [items, setItems] = React.useState<SelectedItem[]>([])
@@ -83,11 +94,11 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
   if (paymentPlan === "full_prepaid" || paymentPlan === "manual_full") {
     advanceRequired = total
   } else if (paymentPlan === "advance_then_cod" || paymentPlan === "advance_then_manual") {
-    const totalQty = items.reduce((sum, item) => sum + item.quantity, 0)
     if (orderType === "preorder" && selectedDropId) {
-      const dropInfo = drops.find((d) => d.id === selectedDropId)
-      const advanceAmount = dropInfo?.advance_amount ?? 200
-      advanceRequired = advanceAmount * totalQty
+      advanceRequired = items.reduce(
+        (sum, item) => sum + item.required_advance * item.quantity,
+        0,
+      )
     } else {
       advanceRequired = 20000 // flat ৳200 default for ready-stock advance plans
     }
@@ -104,6 +115,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
       variant_id: "",
       quantity: 1,
       unit_price: 0,
+      required_advance: 0,
       product_name: "",
       variant_label: "",
     }
@@ -118,23 +130,14 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
     const matchedProduct = products.find((p) => p.id === productId)
     if (!matchedProduct) return
 
-    let price = matchedProduct.base_price
-
-    // If preorder drop, check if there is an active drop price override
-    if (orderType === "preorder" && selectedDropId) {
-      const dropProd = dropProducts.find((dp) => dp.product_id === productId)
-      if (dropProd && dropProd.drop_price !== null && dropProd.drop_price !== undefined) {
-        price = dropProd.drop_price
-      }
-    }
-
     setItems((prev) => {
       const next = [...prev]
       next[index] = {
         ...next[index],
         product_id: productId,
         product_name: matchedProduct.name,
-        unit_price: price,
+        unit_price: matchedProduct.base_price,
+        required_advance: 0,
         // Reset variant since product changed
         variant_id: "",
         variant_label: "",
@@ -149,9 +152,12 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
     const matchedVariant = matchedProduct?.variants?.find((v) => v.id === variantId)
     if (!matchedVariant) return
 
-    // Check if variant has override price (variants override base product price)
-    let price = currentItem.unit_price
-    if (matchedVariant.price_override !== null && matchedVariant.price_override !== undefined) {
+    const dropVariant = orderType === "preorder"
+      ? dropProducts.find((product) => product.product_id === currentItem.product_id)
+          ?.variants?.find((variant) => variant.variant_id === variantId)
+      : undefined
+    let price = dropVariant?.preorder_price ?? matchedVariant.resolved_price
+    if (!dropVariant && matchedVariant.price_override !== null && matchedVariant.price_override !== undefined) {
       price = matchedVariant.price_override
     }
 
@@ -164,6 +170,7 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
         variant_id: variantId,
         variant_label: label,
         unit_price: price,
+        required_advance: dropVariant?.required_advance ?? 0,
       }
       return next
     })
@@ -274,6 +281,22 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
     }
   }, [allowedPaymentPlans, paymentPlan, orderType, selectedDropId])
 
+  React.useEffect(() => {
+    if (orderType !== "preorder" || !selectedDropId) return
+    let cancelled = false
+    listDropProducts(token, selectedDropId)
+      .then((response) => {
+        if (!cancelled) setDropProducts(response)
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load the selected preorder assortment.")
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDropProducts(false)
+      })
+    return () => { cancelled = true }
+  }, [orderType, selectedDropId, token])
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6 pb-12">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -317,23 +340,14 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                     value={selectedDropId}
                     onChange={(e) => {
                       const dropId = e.target.value
-                      setSelectedDropId(dropId)
-                      setItems([])
-                      if (dropId) {
-                        setLoadingDropProducts(true)
-                        listDropProducts(token, dropId)
-                          .then((res) => {
-                            setDropProducts(res)
-                          })
-                          .catch(() => {
-                            toast.error("Failed to fetch products for the selected drop campaign.")
-                          })
-                          .finally(() => {
-                            setLoadingDropProducts(false)
-                          })
-                      } else {
-                        setDropProducts([])
-                      }
+                    setSelectedDropId(dropId)
+                    setItems([])
+                    if (dropId) {
+                      setLoadingDropProducts(true)
+                    } else {
+                      setDropProducts([])
+                      setLoadingDropProducts(false)
+                    }
                     }}
                     disabled={isPending}
                     required
@@ -396,7 +410,11 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                     <tbody>
                       {items.map((item, index) => {
                         const selectedProductObj = products.find((p) => p.id === item.product_id)
-                        const variantsList = selectedProductObj?.variants || []
+                        const dropProduct = dropProducts.find((product) => product.product_id === item.product_id)
+                        const preorderVariantIds = new Set(dropProduct?.variants?.map((variant) => variant.variant_id) ?? [])
+                        const variantsList = (selectedProductObj?.variants || []).filter(
+                          (variant) => orderType !== "preorder" || preorderVariantIds.has(variant.id),
+                        )
 
                         return (
                           <tr key={item.key} className="border-b border-muted/50 align-top">
@@ -424,10 +442,10 @@ export function OrderForm({ products, drops, token }: OrderFormProps) {
                               >
                                 <option value="">Select Variant...</option>
                                 {variantsList.map((v) => {
-                                  const stockInfo = v.available_stock
+                                  const dropVariant = dropProduct?.variants?.find((variant) => variant.variant_id === v.id)
                                   return (
                                     <option key={v.id} value={v.id}>
-                                      {v.option_values?.map((value) => value.label).join(" / ") || v.sku || "Default"} {v.price_override !== null && v.price_override !== undefined ? `(${formatBDT(v.price_override)})` : ""} [Stock: {stockInfo > 0 ? stockInfo : "Out"}]
+                                      {v.option_values?.map((value) => value.label).join(" / ") || v.sku || "Default"} {orderType === "preorder" ? `(${formatBDT(dropVariant?.preorder_price ?? 0)} · advance ${formatBDT(dropVariant?.required_advance ?? 0)})` : v.price_override !== null && v.price_override !== undefined ? `(${formatBDT(v.price_override)})` : ""}
                                     </option>
                                   )
                                 })}

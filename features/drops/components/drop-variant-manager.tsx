@@ -14,6 +14,7 @@ import {
 } from "@/features/drops/actions/drops-actions"
 import type { Product, ProductVariant } from "@/lib/domain/catalog"
 import type { DropProduct, DropVariant } from "@/lib/domain/drops"
+import { formatBDT, poishaToTaka } from "@/lib/format/money"
 
 export function DropVariantManager({
   catalogProduct,
@@ -42,8 +43,9 @@ export function DropVariantManager({
     setSelectedVariantId(variantId)
     const variant = availableVariants.find((item) => item.id === variantId)
     if (variant) {
-      setPreorderPrice(variant.resolved_price.toString())
-      setRequiredAdvance(variant.resolved_price.toString())
+      const resolvedPrice = poishaToTaka(variant.resolved_price).toString()
+      setPreorderPrice(resolvedPrice)
+      setRequiredAdvance(resolvedPrice)
     }
   }
 
@@ -114,10 +116,10 @@ export function DropVariantManager({
               const isEditing = editingId === variant.id
               return <TableRow key={variant.id}>
                 <TableCell className="font-mono text-xs font-semibold">{variant.sku}</TableCell>
-                <TableCell>{isEditing ? <Input className="h-8 w-28" min={0} type="number" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} /> : `৳${variant.preorder_price}`}</TableCell>
-                <TableCell>{isEditing ? <Input className="h-8 w-28" min={0} type="number" value={editAdvance} onChange={(event) => setEditAdvance(event.target.value)} /> : `৳${variant.required_advance}`}</TableCell>
+                <TableCell>{isEditing ? <Input className="h-8 w-28" min={0} type="number" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} /> : formatBDT(variant.preorder_price)}</TableCell>
+                <TableCell>{isEditing ? <Input className="h-8 w-28" min={0} type="number" value={editAdvance} onChange={(event) => setEditAdvance(event.target.value)} /> : formatBDT(variant.required_advance)}</TableCell>
                 {editable && <TableCell className="text-right"><div className="flex justify-end gap-1">
-                  {isEditing ? <><Button aria-label="Save preorder terms" size="icon-sm" variant="outline" disabled={isPending} onClick={() => saveVariant(variant)}><CheckIcon /></Button><Button aria-label="Cancel preorder terms" size="icon-sm" variant="ghost" disabled={isPending} onClick={() => setEditingId(null)}><XIcon /></Button></> : <><Button size="sm" variant="outline" disabled={isPending} onClick={() => { setEditingId(variant.id); setEditPrice(variant.preorder_price.toString()); setEditAdvance(variant.required_advance.toString()) }}><Edit2Icon /> Edit</Button><Button aria-label="Remove preorder variant" size="icon-sm" variant="destructive" disabled={isPending} onClick={() => removeVariant(variant)}><Trash2Icon /></Button></>}
+                  {isEditing ? <><Button aria-label="Save preorder terms" size="icon-sm" variant="outline" disabled={isPending} onClick={() => saveVariant(variant)}><CheckIcon /></Button><Button aria-label="Cancel preorder terms" size="icon-sm" variant="ghost" disabled={isPending} onClick={() => setEditingId(null)}><XIcon /></Button></> : <><Button size="sm" variant="outline" disabled={isPending} onClick={() => { setEditingId(variant.id); setEditPrice(poishaToTaka(variant.preorder_price).toString()); setEditAdvance(poishaToTaka(variant.required_advance).toString()) }}><Edit2Icon /> Edit</Button><Button aria-label="Remove preorder variant" size="icon-sm" variant="destructive" disabled={isPending} onClick={() => removeVariant(variant)}><Trash2Icon /></Button></>}
                 </div></TableCell>}
               </TableRow>
             })}
@@ -129,7 +131,7 @@ export function DropVariantManager({
         <label className="grid min-w-[13rem] flex-1 gap-1.5 text-xs font-medium text-muted-foreground" htmlFor={`variant-${dropProduct.id}`}>Catalog variant
           <select id={`variant-${dropProduct.id}`} value={selectedVariantId} onChange={(event) => selectVariant(event.target.value)} disabled={isPending || availableVariants.length === 0} className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground">
             <option value="">Select a variant…</option>
-            {availableVariants.map((variant) => <option key={variant.id} value={variant.id}>{variantLabel(variant)} · ৳{variant.resolved_price}</option>)}
+            {availableVariants.map((variant) => <option key={variant.id} value={variant.id}>{variantLabel(variant)} · {formatBDT(variant.resolved_price)}</option>)}
           </select>
         </label>
         <label className="grid w-36 gap-1.5 text-xs font-medium text-muted-foreground" htmlFor={`price-${dropProduct.id}`}>Preorder price (৳)

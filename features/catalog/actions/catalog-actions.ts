@@ -440,6 +440,14 @@ export async function configureProductOptionsAction(
     revalidatePath("/admin/variants")
     return { ok: true, message: "Options saved and variants generated." }
   } catch (error) {
-    return { ok: false, message: apiMessage(error, "Could not generate variants.") }
+    const raw = apiMessage(error, "Could not generate variants.")
+    if (/explicit migration/i.test(raw)) {
+      return {
+        ok: false,
+        message:
+          "This product already has orders or active reservations, so its option structure can't be changed. Contact engineering to migrate existing variants before renaming, adding, or removing options.",
+      }
+    }
+    return { ok: false, message: raw }
   }
 }

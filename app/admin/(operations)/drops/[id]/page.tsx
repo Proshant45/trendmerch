@@ -11,6 +11,7 @@ import { requireAdminToken } from "@/lib/auth/session"
 import { DropForm } from "@/features/drops/components/drop-form"
 import { DropStatusManager } from "@/features/drops/components/drop-status-manager"
 import { DropProductManager } from "@/features/drops/components/drop-product-manager"
+import { DropLifecycleOverview } from "@/features/drops/components/drop-lifecycle-overview"
 import { updateDropAction } from "@/features/drops/actions/drops-actions"
 
 type DropDetailPageProps = {
@@ -48,17 +49,19 @@ export default async function DropDetailPage({
         }
       />
 
-      <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-3">
-        {/* Drop Lifecycle & Products section (takes 2 cols on lg) */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Status transitions card */}
-          <Card className="rounded-md">
+      <div className="grid items-start gap-6 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="space-y-6">
+          <Card>
             <CardHeader className="border-b pb-4">
               <CardTitle className="text-base font-semibold">
-                Lifecycle Control
+                Drop lifecycle
               </CardTitle>
             </CardHeader>
-            <CardContent className="pt-4 pb-4">
+            <CardContent className="grid gap-5 pt-5">
+              <DropLifecycleOverview
+                drop={dropDetail}
+                catalogProducts={catalogProducts}
+              />
               <DropStatusManager
                 dropId={dropDetail.id}
                 currentStatus={dropDetail.status}
@@ -66,8 +69,7 @@ export default async function DropDetailPage({
             </CardContent>
           </Card>
 
-          {/* Assortment card */}
-          <Card className="rounded-md">
+          <Card>
             <CardHeader className="border-b pb-4 flex flex-row items-center justify-between">
               <CardTitle className="text-base font-semibold">
                 Preorder Assortment
@@ -87,12 +89,11 @@ export default async function DropDetailPage({
           </Card>
         </div>
 
-        {/* Drop Details Sidebar (takes 1 col on lg) */}
-        <div>
-          <Card className="rounded-md">
+        <div className="xl:sticky xl:top-20">
+          <Card>
             <CardHeader className="border-b pb-4">
               <CardTitle className="text-base font-semibold">
-                Drop Details
+                Customer promise
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-6">

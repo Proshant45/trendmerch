@@ -17,6 +17,9 @@ interface ProductCardProps {
   badgeText?: string;
   description?: string;
   variants?: StorefrontVariant[];
+  dropId?: string;
+  productId?: string;
+  paymentRule?: "full_payment" | "advance_required" | "cod_remaining_allowed";
   purchasable?: boolean;
   unavailableLabel?: string;
 }
@@ -33,6 +36,9 @@ export default function ProductCard({
   badgeText,
   description,
   variants,
+  dropId,
+  productId,
+  paymentRule,
   purchasable = true,
   unavailableLabel = "Unavailable",
 }: ProductCardProps) {
@@ -46,10 +52,13 @@ export default function ProductCard({
       : DEFAULT_SIZES;
 
   const availableSizes = new Set(
-    (variants ?? []).filter((variant) => variant.availableStock > 0).map((variant) => variant.size)
+    (variants ?? [])
+      .filter((variant) => type === "preorder" || variant.availableStock > 0)
+      .map((variant) => variant.size)
   );
   const soldOut = variants !== undefined && variants.length > 0 && availableSizes.size === 0;
   const purchaseDisabled = soldOut || !purchasable;
+  const productHref = type === "preorder" ? "/drop#drop-products" : `/products/${id}`;
 
 
   const [selectedSize, setSelectedSize] = useState<string>(
@@ -65,8 +74,8 @@ export default function ProductCard({
     // the cart carries a real variant_id for checkout.
     const resolved =
       variants && variants.length > 0
-        ? variants.find((v) => v.size === selectedSize && v.availableStock > 0) ??
-          variants.find((v) => v.availableStock > 0) ??
+        ? variants.find((v) => v.size === selectedSize && (type === "preorder" || v.availableStock > 0)) ??
+          variants.find((v) => type === "preorder" || v.availableStock > 0) ??
           variants.find((v) => v.size === selectedSize) ??
           variants[0]
         : undefined;
@@ -74,6 +83,10 @@ export default function ProductCard({
     addToCart({
       id,
       variantId: resolved?.id,
+      dropId,
+      productId,
+      paymentRule,
+      requiredAdvance: resolved?.requiredAdvance,
       name,
       price: resolved?.price ?? price,
       size: resolved?.size ?? selectedSize,
@@ -92,7 +105,7 @@ export default function ProductCard({
       {/* Image Container */}
       <div className="relative aspect-[3/4] overflow-hidden bg-secondary">
         {/* Link wrapping the image area */}
-        <Link href={`/products/${id}`} className="absolute inset-0 z-0">
+        <Link href={productHref} className="absolute inset-0 z-0">
           {/* Primary Image */}
           <Image
             src={image}
@@ -184,7 +197,7 @@ export default function ProductCard({
       </div>
 
       {/* Info */}
-      <Link href={`/products/${id}`} className="flex flex-col p-4 flex-grow">
+      <Link href={productHref} className="flex flex-col p-4 flex-grow">
         <h3 className="text-sm font-semibold text-foreground line-clamp-1 group-hover:text-brand-accent-ink transition-colors">
           {name}
         </h3>

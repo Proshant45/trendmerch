@@ -15,8 +15,15 @@ import {
 } from "@/components/ui/table"
 import { listDrops } from "@/lib/api/drops"
 import { requireAdminToken } from "@/lib/auth/session"
-import { DROP_STATUSES, dropStatusLabels, paymentRuleLabels, type DropStatus } from "@/lib/domain/drops"
+import {
+  DROP_STATUSES,
+  dropNextActionLabels,
+  dropStatusLabels,
+  paymentRuleLabels,
+  type DropStatus,
+} from "@/lib/domain/drops"
 import { formatDateTime } from "@/lib/format/date"
+import { formatBDT } from "@/lib/format/money"
 
 type DropsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>
@@ -68,7 +75,7 @@ export default async function AdminDropsPage({
     <>
       <PageHeader
         title="Drops"
-        description="Manage the TrendMerch preorder drops, status transitions, and drop campaign products."
+        description="Configure the campaigns, assortment, payment terms, and delivery promises that power preorders."
         actions={
           <Button size="sm" className="font-semibold gap-1.5" render={<Link href="/admin/drops/new" />}>
             <PlusIcon className="size-4" /> New Drop
@@ -93,7 +100,7 @@ export default async function AdminDropsPage({
                 <TableHead>Payment Rule</TableHead>
                 <TableHead>Starts At</TableHead>
                 <TableHead>Closes At</TableHead>
-                <TableHead>Created At</TableHead>
+                <TableHead>Next action</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -109,7 +116,7 @@ export default async function AdminDropsPage({
                   </TableCell>
                   <TableCell className="text-sm">
                     {paymentRuleLabels[drop.payment_rule]}
-                    {drop.advance_amount && ` (৳${drop.advance_amount})`}
+                    {drop.advance_amount ? ` (${formatBDT(drop.advance_amount)})` : ""}
                   </TableCell>
                   <TableCell className="text-sm">
                     {drop.starts_at ? formatDateTime(drop.starts_at) : "-"}
@@ -117,8 +124,8 @@ export default async function AdminDropsPage({
                   <TableCell className="text-sm">
                     {drop.closes_at ? formatDateTime(drop.closes_at) : "-"}
                   </TableCell>
-                  <TableCell className="text-sm">
-                    {formatDateTime(drop.created_at)}
+                  <TableCell className="max-w-56 text-sm font-medium">
+                    {dropNextActionLabels[drop.status]}
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">

@@ -105,6 +105,43 @@ export const allowedTransitions: Record<DropStatus, DropStatus[]> = {
 
 export const terminalStatuses: DropStatus[] = ["archived", "cancelled"]
 
+export const dropLifecycleStatuses: DropStatus[] = [
+  "draft",
+  "scheduled",
+  "live",
+  "closing_soon",
+  "closed",
+  "production_pending",
+  "in_production",
+  "fulfilled",
+  "archived",
+]
+
+export const dropTransitionLabels: Partial<Record<DropStatus, string>> = {
+  scheduled: "Schedule drop",
+  live: "Open preorders",
+  closing_soon: "Mark closing soon",
+  closed: "Close preorders",
+  production_pending: "Prepare production",
+  in_production: "Start production",
+  fulfilled: "Mark fulfilled",
+  archived: "Archive drop",
+  cancelled: "Cancel drop",
+}
+
+export const dropNextActionLabels: Record<DropStatus, string> = {
+  draft: "Complete setup and schedule",
+  scheduled: "Open preorders at launch",
+  live: "Monitor paid demand",
+  closing_soon: "Close the order window",
+  closed: "Lock paid production quantities",
+  production_pending: "Send the run to production",
+  in_production: "Track completion and fulfilment",
+  fulfilled: "Archive when reconciliation is complete",
+  archived: "No further action",
+  cancelled: "No further action",
+}
+
 export function isDropModifiable(status: DropStatus) {
   return !terminalStatuses.includes(status)
 }

@@ -22,7 +22,7 @@ export async function getStorefrontCatalog(
 ): Promise<StorefrontCatalogResult> {
   try {
     const [response, categories] = await Promise.all([
-      listPublicProducts(filters),
+      listPublicProducts({ ...filters, selling_mode: "ready_stock" }),
       options.includeCategories ? listPublicCategories() : Promise.resolve([]),
     ]);
 

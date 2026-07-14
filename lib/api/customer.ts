@@ -120,6 +120,36 @@ export async function checkoutReadyStock(token: string, input: CustomerCheckoutI
   })
 }
 
+export type CustomerPreorderCheckoutInput = {
+  customer_name: string
+  customer_email?: string
+  delivery_address: string
+  district: string
+  area?: string
+  delivery_zone: string
+  primary_payment_method: "bkash_manual" | "nagad_manual"
+  notes_customer?: string
+  items: Array<{
+    product_id: string
+    variant_id: string
+    drop_id: string
+    quantity: number
+  }>
+}
+
+export async function checkoutPreorder(
+  token: string,
+  input: CustomerPreorderCheckoutInput,
+  idempotencyKey: string,
+) {
+  return apiFetch<Order>("/checkout/preorder", {
+    method: "POST",
+    token,
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(input),
+  })
+}
+
 export type ReadyStockQuoteInput = {
   delivery_zone: string
   coupon_code?: string

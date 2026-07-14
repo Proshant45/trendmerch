@@ -17,8 +17,9 @@ import {
   removeDropVariant,
 } from "@/lib/api/drops"
 import { requireAdminToken } from "@/lib/auth/session"
-import { DROP_STATUSES, PAYMENT_RULES } from "@/lib/domain/drops"
+import { DROP_STATUSES, PAYMENT_RULES, dropStatusLabels } from "@/lib/domain/drops"
 import type { DropsFormState } from "@/features/drops/drops-form-state"
+import { takaToPoisha } from "@/lib/format/money"
 
 // --- Schemas ---
 
@@ -121,6 +122,10 @@ export async function createDropAction(
   try {
     const drop = await createDrop(token, {
       ...parsed.data,
+      advance_amount:
+        parsed.data.advance_amount === undefined
+          ? undefined
+          : takaToPoisha(parsed.data.advance_amount),
       starts_at: toISOOrUndefined(parsed.data.starts_at),
       closes_at: toISOOrUndefined(parsed.data.closes_at),
       estimated_production_start: toISOOrUndefined(parsed.data.estimated_production_start),
@@ -171,6 +176,10 @@ export async function updateDropAction(
   try {
     await updateDrop(token, dropId, {
       ...parsed.data,
+      advance_amount:
+        parsed.data.advance_amount === undefined
+          ? undefined
+          : takaToPoisha(parsed.data.advance_amount),
       starts_at: toISOOrUndefined(parsed.data.starts_at),
       closes_at: toISOOrUndefined(parsed.data.closes_at),
       estimated_production_start: toISOOrUndefined(parsed.data.estimated_production_start),
@@ -209,7 +218,10 @@ export async function updateDropStatusAction(
 
   revalidatePath("/admin/drops")
   revalidatePath(`/admin/drops/${dropId}`)
-  return { ok: true, message: `Status updated to ${status}.` }
+  return {
+    ok: true,
+    message: `Drop moved to ${dropStatusLabels[status as (typeof DROP_STATUSES)[number]]}.`,
+  }
 }
 
 export async function addDropProductAction(
@@ -263,7 +275,11 @@ export async function addDropVariantAction(
   const token = await requireAdminToken()
 
   try {
-    await addDropVariant(token, dropProductId, input)
+    await addDropVariant(token, dropProductId, {
+      ...input,
+      preorder_price: takaToPoisha(input.preorder_price),
+      required_advance: takaToPoisha(input.required_advance),
+    })
   } catch (error) {
     return { ok: false, message: apiMessage(error, "Could not add preorder variant.") }
   }
@@ -280,7 +296,16 @@ export async function updateDropVariantAction(
   const token = await requireAdminToken()
 
   try {
-    await updateDropVariant(token, dropVariantId, input)
+    await updateDropVariant(token, dropVariantId, {
+      preorder_price:
+        input.preorder_price === undefined
+          ? undefined
+          : takaToPoisha(input.preorder_price),
+      required_advance:
+        input.required_advance === undefined
+          ? undefined
+          : takaToPoisha(input.required_advance),
+    })
   } catch (error) {
     return { ok: false, message: apiMessage(error, "Could not update preorder variant.") }
   }

@@ -24,6 +24,11 @@ const navSections: AdminNavSection[] = [
         iconName: "orders",
       },
       {
+        href: "/admin/preorders",
+        label: "Preorders",
+        iconName: "drops",
+      },
+      {
         href: "/admin/reviews",
         label: "Reviews",
         iconName: "reviews",

@@ -7,6 +7,12 @@ export interface CartItem {
   id: string;
   /** Real backend variant UUID for ready-stock API products (checkout needs it). */
   variantId?: string;
+  /** Drop UUID for preorder lines; omitted for ready-stock items. */
+  dropId?: string;
+  /** Backend product UUID required for preorder validation. */
+  productId?: string;
+  paymentRule?: "full_payment" | "advance_required" | "cod_remaining_allowed";
+  requiredAdvance?: number;
   name: string;
   price: number;
   size: string;
@@ -66,6 +72,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [cart, isInitialized]);
 
   const addToCart = (item: Omit<CartItem, "quantity">, quantity: number = 1) => {
+    if (cart.some((existing) => existing.type !== item.type)) {
+      toast.error("Ready stock and preorders need separate checkouts.");
+      return;
+    }
+    if (
+      item.type === "preorder" &&
+      cart.some((existing) => existing.type === "preorder" && existing.dropId !== item.dropId)
+    ) {
+      toast.error("Products from different drops need separate checkouts.");
+      return;
+    }
     const key = cartKey(item);
     const label = item.color ? `${item.size} / ${item.color}` : item.size;
     const alreadyInCart = cart.some((i) => cartKey(i) === key);

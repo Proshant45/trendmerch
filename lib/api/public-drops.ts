@@ -1,0 +1,107 @@
+import { apiFetch } from "@/lib/api/client"
+import {
+  getPublicProductBySlug,
+  orderedImageUrls,
+  type StorefrontVariant,
+} from "@/lib/api/public-catalog"
+import type { DropStatus, PaymentRule } from "@/lib/domain/drops"
+import { poishaToTaka } from "@/lib/format/money"
+import type { Product } from "@/lib/mock-data"
+
+type PublicDropVariant = {
+  variant_id: string
+  preorder_price: number
+  required_advance: number
+}
+
+type PublicDropProduct = {
+  product_id: string
+  product_name: string
+  product_slug: string
+  sort_order: number
+  featured: boolean
+  variants: PublicDropVariant[]
+}
+
+type CurrentDropResponse = {
+  id: string
+  code: string
+  name: string
+  slug: string
+  theme?: string
+  description?: string
+  status: DropStatus
+  starts_at?: string | null
+  closes_at?: string | null
+  estimated_production_start?: string | null
+  estimated_delivery_start?: string | null
+  estimated_delivery_end?: string | null
+  payment_rule: PaymentRule
+  products: PublicDropProduct[]
+}
+
+export type StorefrontDropProduct = Product & {
+  dropId: string
+  productId: string
+  paymentRule: PaymentRule
+  variants: StorefrontVariant[]
+}
+
+export type StorefrontDrop = Omit<CurrentDropResponse, "products"> & {
+  products: StorefrontDropProduct[]
+}
+
+const PLACEHOLDER_IMAGE = "/images/chaos_dhaka_tee.jpg"
+
+export async function getCurrentStorefrontDrop(): Promise<StorefrontDrop> {
+  const drop = await apiFetch<CurrentDropResponse>("/drops/current")
+  const products = await Promise.all(
+    [...(drop.products ?? [])]
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map(async (dropProduct): Promise<StorefrontDropProduct> => {
+        const catalogProduct = await getPublicProductBySlug(dropProduct.product_slug)
+        const selectedTerms = new Map(
+          (dropProduct.variants ?? []).map((variant) => [variant.variant_id, variant]),
+        )
+        const variants: StorefrontVariant[] = (catalogProduct.variants ?? [])
+          .filter((variant) => selectedTerms.has(variant.id))
+          .map((variant) => {
+            const terms = selectedTerms.get(variant.id)!
+            return {
+              id: variant.id,
+              size: variant.size,
+              colorName: variant.color_name,
+              colorHex: variant.color_hex,
+              tshirtType: variant.tshirt_type,
+              price: poishaToTaka(terms.preorder_price),
+              availableStock: 1,
+              requiredAdvance: poishaToTaka(terms.required_advance),
+            }
+          })
+        const images = orderedImageUrls(catalogProduct)
+        const startingPrice = variants.reduce<number | null>(
+          (minimum, variant) =>
+            minimum === null ? variant.price : Math.min(minimum, variant.price),
+          null,
+        )
+
+        return {
+          id: catalogProduct.slug,
+          dropId: drop.id,
+          productId: dropProduct.product_id,
+          paymentRule: drop.payment_rule,
+          name: catalogProduct.name,
+          price: startingPrice ?? poishaToTaka(catalogProduct.base_price),
+          image: images[0] ?? PLACEHOLDER_IMAGE,
+          hoverImage: images[1],
+          type: "preorder",
+          badgeText: `Preorder · ${drop.code}`,
+          description: catalogProduct.description,
+          category: drop.theme ?? "Drop",
+          variants,
+        }
+      }),
+  )
+
+  return { ...drop, products }
+}

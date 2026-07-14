@@ -73,6 +73,7 @@ export type PublicProductFilters = {
   sort?: PublicProductSort
   page?: number
   limit?: number
+  selling_mode?: "ready_stock"
 }
 
 export async function listPublicCategories() {
@@ -88,6 +89,7 @@ export async function listPublicProducts(filters: PublicProductFilters = {}) {
       sort: filters.sort,
       page: filters.page ? String(filters.page) : undefined,
       limit: filters.limit ? String(filters.limit) : undefined,
+      selling_mode: filters.selling_mode,
     },
   })
 }
@@ -109,6 +111,7 @@ export type StorefrontVariant = {
   tshirtType: string
   price: number
   availableStock: number
+  requiredAdvance?: number
 }
 
 // The storefront `Product` shape plus the variants needed to resolve a concrete

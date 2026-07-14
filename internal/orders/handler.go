@@ -372,19 +372,7 @@ func (h *Handler) GetMyOrder(c *gin.Context) {
 		h.writeError(c, ErrOrderNotFound)
 		return
 	}
-	full := &Order{
-		ID: order.ID, OrderNumber: order.OrderNumber, OrderType: order.OrderType,
-		Subtotal: order.Subtotal, DeliveryCharge: order.DeliveryCharge, Discount: order.Discount,
-		CouponCode: order.CouponCode, CouponType: order.CouponType, CouponDiscount: order.CouponDiscount,
-		Total: order.Total, AmountDue: order.AmountDue, PaymentPlan: order.PaymentPlan,
-		PaymentStatus: order.PaymentStatus, OrderStatus: order.OrderStatus, DeliveryStatus: order.DeliveryStatus,
-		DeliveryAddress: order.DeliveryAddress, District: order.District, Area: order.Area,
-		DeliveryZone: order.DeliveryZone, CreatedAt: order.CreatedAt, UpdatedAt: order.UpdatedAt,
-	}
-	for _, item := range order.Items {
-		full.Items = append(full.Items, OrderItem{ID: item.ID, ProductNameSnapshot: item.ProductNameSnapshot, VariantLabelSnapshot: item.VariantLabelSnapshot, TshirtTypeSnapshot: item.TshirtTypeSnapshot, SizeSnapshot: item.SizeSnapshot, ColorSnapshot: item.ColorSnapshot, UnitPrice: item.UnitPrice, Quantity: item.Quantity, LineTotal: item.LineTotal})
-	}
-	c.JSON(http.StatusOK, ToCustomerOrderDetailResponse(full))
+	c.JSON(http.StatusOK, ToCustomerOrderDetailResponse(order))
 }
 
 func (h *Handler) CancelMyOrder(c *gin.Context) {
@@ -554,6 +542,9 @@ func (h *Handler) CreateOrder(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
+	}
+	if actorID, ok := auth.GetUserID(c); ok {
+		req.ActorID = actorID
 	}
 
 	resp, err := h.svc.CreateOrder(c.Request.Context(), req)

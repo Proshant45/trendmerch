@@ -67,8 +67,9 @@ func testNewService(repo Repository, cr CatalogReader, dr DropReader) Service {
 }
 
 type fakeTransactionRunner struct {
-	repo          Repository
-	catalogReader CatalogReader
+	repo           Repository
+	catalogReader  CatalogReader
+	documentIssuer OrderDocumentIssuer
 }
 
 type fakeDocumentIssuer struct{}
@@ -78,7 +79,18 @@ func (fakeDocumentIssuer) IssueInvoice(context.Context, string, string, document
 }
 
 func (r *fakeTransactionRunner) Run(ctx context.Context, fn func(Repository, CatalogReader, OrderDocumentIssuer) error) error {
-	return fn(r.repo, r.catalogReader, fakeDocumentIssuer{})
+	issuer := r.documentIssuer
+	if issuer == nil {
+		issuer = fakeDocumentIssuer{}
+	}
+	return fn(r.repo, r.catalogReader, issuer)
+}
+
+type recordingDocumentIssuer struct{ invoices int }
+
+func (r *recordingDocumentIssuer) IssueInvoice(context.Context, string, string, documents.Actor) (*documents.Document, error) {
+	r.invoices++
+	return &documents.Document{}, nil
 }
 
 // --- Fake Repository ---
@@ -649,7 +661,8 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	dr.addDrop("drop-1", "DROP-001", "live", "cod_remaining_allowed", intPtr(250))
 	dr.addPreorderVariant("drop-1", "prod-1", "var-1", 700, 250)
 
-	svc := testNewService(repo, cr, dr)
+	issuer := &recordingDocumentIssuer{}
+	svc := NewService(repo, cr, dr, newFakeCustomerReader(), &fakeTransactionRunner{repo: repo, catalogReader: cr, documentIssuer: issuer})
 
 	req := CreateOrderRequest{
 		CustomerName:     "Ahmed",
@@ -679,6 +692,20 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	}
 	if resp.Total != 9400 { // 1400 + 8000
 		t.Errorf("expected total 9400, got %d", resp.Total)
+	}
+	if issuer.invoices != 1 {
+		t.Fatalf("expected admin preorder creation to issue one invoice, got %d", issuer.invoices)
+	}
+	if _, err := svc.UpdateOrder(t.Context(), resp.ID, UpdateOrderRequest{CustomerName: strPtr("Changed after invoice")}); !errors.Is(err, ErrOrderNotModifiable) {
+		t.Fatalf("expected invoiced preorder commercial update to be blocked, got %v", err)
+	}
+}
+
+func TestCustomerOrderDetailPreservesPreorderPaymentTerms(t *testing.T) {
+	response := &OrderResponse{ID: "order-1", OrderType: OrderTypePreorder, AdvanceRequired: 25000, AmountDue: 75000, CouponShippingDiscount: 8000, RoundingAdjustment: -50, PrimaryPaymentMethod: PaymentMethodManualBKash, RemainingPaymentMethod: PaymentMethodCOD}
+	detail := ToCustomerOrderDetailResponse(response)
+	if detail.AdvanceRequired != 25000 || detail.CouponShippingDiscount != 8000 || detail.RoundingAdjustment != -50 || detail.PrimaryPaymentMethod != PaymentMethodManualBKash || detail.RemainingPaymentMethod != PaymentMethodCOD {
+		t.Fatalf("customer detail lost preorder financial terms: %#v", detail)
 	}
 }
 

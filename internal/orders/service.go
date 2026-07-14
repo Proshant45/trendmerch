@@ -45,7 +45,25 @@ func NewService(repo Repository, catalogReader CatalogReader, dropReader DropRea
 // --- Service Implementations ---
 
 func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*OrderResponse, error) {
-	return s.createOrder(ctx, req, s.repo, s.catalogReader)
+	var result *OrderResponse
+	err := s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader, documentService OrderDocumentIssuer) error {
+		created, err := s.createOrder(ctx, req, repo, catalogReader)
+		if err != nil {
+			return err
+		}
+		if created.OrderType == OrderTypePreorder {
+			actor := documents.Actor{Type: "system"}
+			if req.ActorID != "" {
+				actor = documents.Actor{Type: "admin", ID: req.ActorID}
+			}
+			if _, err := documentService.IssueInvoice(ctx, created.ID, "admin-order:"+created.ID+":invoice", actor); err != nil {
+				return err
+			}
+		}
+		result = created
+		return nil
+	})
+	return result, err
 }
 
 func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo Repository, catalogReader CatalogReader) (*OrderResponse, error) {
@@ -446,6 +464,9 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 	if o.OrderStatus != OrderStatusPendingConfirmation {
 		return nil, ErrOrderNotModifiable
 	}
+	if o.OrderType == OrderTypePreorder && hasInvoiceAffectingUpdate(req) {
+		return nil, ErrOrderNotModifiable
+	}
 
 	if req.CustomerPhoneRaw != nil {
 		normalized, err := customer.NormalizePhone(*req.CustomerPhoneRaw)
@@ -576,6 +597,13 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 
 	resp := ToOrderResponse(o)
 	return &resp, nil
+}
+
+func hasInvoiceAffectingUpdate(req UpdateOrderRequest) bool {
+	return req.CustomerName != nil || req.CustomerPhoneRaw != nil || req.CustomerEmail != nil ||
+		req.BillingName != nil || req.BillingAddress != nil || req.DeliveryAddress != nil ||
+		req.District != nil || req.Area != nil || req.DeliveryZone != nil || req.Discount != nil ||
+		req.PaymentPlan != nil || req.PrimaryPaymentMethod != nil || req.RemainingPaymentMethod != nil
 }
 
 func (s *service) UpdateOrderPaymentStatus(ctx context.Context, id string, req UpdatePaymentStatusRequest) (*OrderResponse, error) {

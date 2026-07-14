@@ -17,6 +17,20 @@ type repository struct{ db *gorm.DB }
 
 func newRepository(db *gorm.DB) *repository { return &repository{db: db} }
 
+type Repository interface {
+	profile(context.Context) (*BusinessProfile, error)
+	upsertProfile(context.Context, BusinessProfileInput) (*BusinessProfile, error)
+	nextNumber(context.Context, string, time.Time) (string, error)
+	create(context.Context, *Document, Actor) error
+	byIdempotencyKey(context.Context, string) (*Document, error)
+	invoiceForOrder(context.Context, string) (*Document, error)
+	updateStatus(context.Context, *Document, string, string, string, Actor) error
+	listForOrder(context.Context, string) ([]Document, error)
+	get(context.Context, string) (*Document, error)
+	lockInvoice(context.Context, string) (*Document, error)
+	creditedTotal(context.Context, string) (int, error)
+}
+
 func (r *repository) profile(ctx context.Context) (*BusinessProfile, error) {
 	var profile BusinessProfile
 	err := r.db.WithContext(ctx).First(&profile).Error
@@ -123,20 +137,30 @@ func (r *repository) updateStatus(ctx context.Context, document *Document, statu
 		return nil
 	}
 	from := document.Status
-	document.Status = status
-	document.UpdatedAt = time.Now().UTC()
+	now := time.Now().UTC()
+	updates := map[string]any{"status": status, "updated_at": now}
 	if status == StatusVoid {
-		now := document.UpdatedAt
+		updates["voided_at"] = now
+	}
+	if status == StatusReversed {
+		updates["reversed_at"] = now
+	}
+	result := r.db.WithContext(ctx).Model(&Document{}).Where("id = ? AND status = ?", document.ID, from).Updates(updates)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrDocumentConflict
+	}
+	document.Status = status
+	document.UpdatedAt = now
+	if status == StatusVoid {
 		document.VoidedAt = &now
 	}
 	if status == StatusReversed {
-		now := document.UpdatedAt
 		document.ReversedAt = &now
 	}
-	if err := r.db.WithContext(ctx).Save(document).Error; err != nil {
-		return err
-	}
-	event := documentEvent{ID: newID(), DocumentID: document.ID, EventType: eventType, FromStatus: from, ToStatus: status, Reason: reason, ActorType: actorType(actor.Type), OccurredAt: document.UpdatedAt}
+	event := documentEvent{ID: newID(), DocumentID: document.ID, EventType: eventType, FromStatus: from, ToStatus: status, Reason: reason, ActorType: actorType(actor.Type), OccurredAt: now}
 	if actor.ID != "" {
 		event.ActorID = &actor.ID
 	}
@@ -200,21 +224,6 @@ func (r *repository) get(ctx context.Context, id string) (*Document, error) {
 	return &document, err
 }
 
-func (r *repository) getForCustomer(ctx context.Context, id, customerID string) (*Document, error) {
-	var document Document
-	err := r.db.WithContext(ctx).Table("financial_documents fd").Select("fd.*").Joins("JOIN orders o ON o.id = fd.order_id").Where("fd.id = ? AND o.customer_id = ?", id, customerID).First(&document).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ErrDocumentNotFound
-	}
-	return &document, err
-}
-
-func (r *repository) customerOwnsOrder(ctx context.Context, orderID, customerID string) (bool, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Table("orders").Where("id = ? AND customer_id = ?", orderID, customerID).Count(&count).Error
-	return count == 1, err
-}
-
 func (r *repository) lockInvoice(ctx context.Context, orderID string) (*Document, error) {
 	var invoice Document
 	err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("order_id = ? AND document_type = ?", orderID, TypeInvoice).First(&invoice).Error
@@ -222,6 +231,12 @@ func (r *repository) lockInvoice(ctx context.Context, orderID string) (*Document
 		return nil, ErrInvoiceNotFound
 	}
 	return &invoice, err
+}
+
+func (r *repository) creditedTotal(ctx context.Context, orderID string) (int, error) {
+	var credited int
+	err := r.db.WithContext(ctx).Model(&Document{}).Where("order_id = ? AND document_type = ?", orderID, TypeCreditNote).Select("COALESCE(SUM(amount),0)").Scan(&credited).Error
+	return credited, err
 }
 
 type documentEvent struct {

@@ -10,6 +10,9 @@ import (
 const (
 	pdfWidth  = 595.0
 	pdfHeight = 842.0
+	brandR    = 0.082
+	brandG    = 0.439
+	brandB    = 0.820
 )
 
 type pdfCanvas struct{ content strings.Builder }
@@ -106,9 +109,9 @@ func renderStyledPDF(data *renderData) []byte {
 }
 
 func drawDocumentHeader(c *pdfCanvas, data *renderData, continuation bool) {
-	c.fillRect(0, 0, pdfWidth, 12, 0.94, 0.34, 0.08)
-	c.fillRect(46, 45, 4, 64, 0.94, 0.34, 0.08)
-	c.textColor(0.94, 0.34, 0.08, 62, 53, 9, true, "TRENDMERCH")
+	c.fillRect(0, 0, pdfWidth, 12, brandR, brandG, brandB)
+	c.fillRect(46, 45, 4, 64, brandR, brandG, brandB)
+	c.textColor(brandR, brandG, brandB, 62, 53, 9, true, "TRENDMERCH")
 	title := strings.ToUpper(data.Title)
 	if continuation {
 		title += " / CONTINUED"
@@ -243,8 +246,8 @@ func drawInvoiceTotals(c *pdfCanvas, top float64, invoice *InvoiceSnapshot) {
 	c.line(x, row+2, 549, row+2, 0.09, 0.12, 0.18)
 	drawTotalRow(c, x, row+19, "TOTAL", invoice.Totals.Total, true)
 	drawTotalRow(c, x, row+40, "Paid at issue", invoice.Totals.Paid, false)
-	c.fillRect(x-5, row+64, 228, 29, 0.94, 0.34, 0.08)
-	c.textColor(1, 1, 1, x+5, row+83, 9, true, "AMOUNT DUE")
+	c.fillRect(x-5, row+64, 228, 29, brandR, brandG, brandB)
+	c.textColor(1, 1, 1, x+5, row+83, 9, true, "AMOUNT DUE AT ISSUE")
 	c.textColor(1, 1, 1, 476, row+83, 9, true, pdfMoney(invoice.Totals.Due))
 }
 
@@ -269,7 +272,7 @@ func drawPaymentPDF(c *pdfCanvas, data *renderData) {
 	}
 	c.textColor(0.72, 0.74, 0.78, 64, 286, 8, true, amountLabel)
 	c.textColor(1, 1, 1, 64, 326, 29, true, pdfMoney(payment.Amount))
-	c.textColor(0.94, 0.34, 0.08, 64, 352, 9, true, strings.ToUpper(payment.Purpose))
+	c.textColor(brandR, brandG, brandB, 64, 352, 9, true, strings.ToUpper(payment.Purpose))
 	c.textColor(0.72, 0.74, 0.78, 390, 286, 7.5, true, "METHOD")
 	c.textColor(1, 1, 1, 390, 304, 9, true, strings.ToUpper(strings.ReplaceAll(payment.Method, "_", " ")))
 	if payment.ExternalReference != "" {

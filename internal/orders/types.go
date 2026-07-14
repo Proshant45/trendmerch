@@ -446,6 +446,7 @@ type CreateOrderItemRequest struct {
 }
 
 type CreateOrderRequest struct {
+	ActorID                string                   `json:"-"`
 	CustomerName           string                   `json:"customer_name" binding:"required"`
 	CustomerPhoneRaw       string                   `json:"customer_phone_raw" binding:"required"`
 	CustomerEmail          string                   `json:"customer_email"`
@@ -781,7 +782,11 @@ func ToCustomerOrderSummaryResponse(o *Order) CustomerOrderSummaryResponse {
 	}
 }
 
-func ToCustomerOrderDetailResponse(o *Order) CustomerOrderDetailResponse {
+func ToCustomerOrderDetailResponse(o *OrderResponse) CustomerOrderDetailResponse {
+	items := make([]CustomerOrderItemResponse, 0, len(o.Items))
+	for _, item := range o.Items {
+		items = append(items, CustomerOrderItemResponse{ProductName: item.ProductNameSnapshot, VariantLabel: item.VariantLabelSnapshot, TShirtType: item.TshirtTypeSnapshot, Size: item.SizeSnapshot, Color: item.ColorSnapshot, UnitPrice: item.UnitPrice, Quantity: item.Quantity, LineTotal: item.LineTotal})
+	}
 	return CustomerOrderDetailResponse{
 		ID: o.ID, OrderNumber: o.OrderNumber, OrderType: o.OrderType,
 		Subtotal: o.Subtotal, DeliveryCharge: o.DeliveryCharge, Discount: o.Discount,
@@ -791,8 +796,7 @@ func ToCustomerOrderDetailResponse(o *Order) CustomerOrderDetailResponse {
 		PrimaryPaymentMethod: o.PrimaryPaymentMethod, RemainingPaymentMethod: o.RemainingPaymentMethod,
 		PaymentStatus: o.PaymentStatus, OrderStatus: o.OrderStatus, DeliveryStatus: o.DeliveryStatus,
 		DeliveryAddress: o.DeliveryAddress, District: o.District, Area: o.Area,
-		DeliveryZone: o.DeliveryZone, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
-		Items: customerOrderItems(o),
+		DeliveryZone: o.DeliveryZone, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt, Items: items,
 	}
 }
 

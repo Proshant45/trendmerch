@@ -12,22 +12,27 @@ import (
 	"gorm.io/gorm"
 )
 
-type Service struct{ db *gorm.DB }
+type Service struct {
+	repository Repository
+	sources    SourceReader
+}
 
-func NewService(db *gorm.DB) *Service { return &Service{db: db} }
+func NewService(db *gorm.DB) *Service {
+	return &Service{repository: newRepository(db), sources: newSourceReader(db)}
+}
 
 func (s *Service) WithTx(tx *gorm.DB) *Service { return NewService(tx) }
 
 func (s *Service) GetBusinessProfile(ctx context.Context) (*BusinessProfile, error) {
-	return newRepository(s.db).profile(ctx)
+	return s.repository.profile(ctx)
 }
 
 func (s *Service) UpdateBusinessProfile(ctx context.Context, input BusinessProfileInput) (*BusinessProfile, error) {
-	return newRepository(s.db).upsertProfile(ctx, input)
+	return s.repository.upsertProfile(ctx, input)
 }
 
 func (s *Service) ListForOrder(ctx context.Context, orderID string) ([]DocumentSummary, error) {
-	documents, err := newRepository(s.db).listForOrder(ctx, orderID)
+	documents, err := s.repository.listForOrder(ctx, orderID)
 	if err != nil {
 		return nil, err
 	}
@@ -39,8 +44,7 @@ func (s *Service) ListForOrder(ctx context.Context, orderID string) ([]DocumentS
 }
 
 func (s *Service) ListForCustomerOrder(ctx context.Context, orderID, customerID string) ([]DocumentSummary, error) {
-	repo := newRepository(s.db)
-	owned, err := repo.customerOwnsOrder(ctx, orderID, customerID)
+	owned, err := s.sources.customerOwnsOrder(ctx, orderID, customerID)
 	if err != nil {
 		return nil, err
 	}
@@ -51,15 +55,26 @@ func (s *Service) ListForCustomerOrder(ctx context.Context, orderID, customerID 
 }
 
 func (s *Service) Get(ctx context.Context, id string) (*Document, error) {
-	return newRepository(s.db).get(ctx, id)
+	return s.repository.get(ctx, id)
 }
 
 func (s *Service) GetForCustomer(ctx context.Context, id, customerID string) (*Document, error) {
-	return newRepository(s.db).getForCustomer(ctx, id, customerID)
+	document, err := s.repository.get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	owned, err := s.sources.customerOwnsOrder(ctx, document.OrderID, customerID)
+	if err != nil {
+		return nil, err
+	}
+	if !owned {
+		return nil, ErrDocumentNotFound
+	}
+	return document, nil
 }
 
 func (s *Service) IssueInvoice(ctx context.Context, orderID, idempotencyKey string, actor Actor) (*Document, error) {
-	repo := newRepository(s.db)
+	repo := s.repository
 	if existing, err := existingForCommand(ctx, repo, idempotencyKey, orderID, TypeInvoice, nil); err != nil || existing != nil {
 		return existing, err
 	}
@@ -67,11 +82,11 @@ func (s *Service) IssueInvoice(ctx context.Context, orderID, idempotencyKey stri
 	if err != nil {
 		return nil, err
 	}
-	source, err := s.loadOrderSource(ctx, orderID)
+	source, err := s.sources.loadOrderSource(ctx, orderID)
 	if err != nil {
 		return nil, err
 	}
-	paid, _, err := s.paymentTotals(ctx, orderID)
+	paid, _, err := s.sources.paymentTotals(ctx, orderID)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +110,7 @@ func (s *Service) IssueRefundReceipt(ctx context.Context, orderID, paymentID, pu
 }
 
 func (s *Service) issuePaymentDocument(ctx context.Context, orderID, paymentID, purpose, documentType, idempotencyKey string, actor Actor) (*Document, error) {
-	repo := newRepository(s.db)
+	repo := s.repository
 	if existing, err := existingForCommand(ctx, repo, idempotencyKey, orderID, documentType, &paymentID); err != nil || existing != nil {
 		return existing, err
 	}
@@ -103,11 +118,11 @@ func (s *Service) issuePaymentDocument(ctx context.Context, orderID, paymentID, 
 	if err != nil {
 		return nil, err
 	}
-	source, err := s.loadOrderSource(ctx, orderID)
+	source, err := s.sources.loadOrderSource(ctx, orderID)
 	if err != nil {
 		return nil, err
 	}
-	payment, err := s.loadPayment(ctx, orderID, paymentID)
+	payment, err := s.sources.loadPayment(ctx, orderID, paymentID)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +130,7 @@ func (s *Service) issuePaymentDocument(ctx context.Context, orderID, paymentID, 
 	if err != nil && !errors.Is(err, ErrInvoiceNotFound) {
 		return nil, err
 	}
-	paid, refunded, err := s.paymentTotals(ctx, orderID)
+	paid, refunded, err := s.sources.paymentTotals(ctx, orderID)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +158,7 @@ func (s *Service) CreditInvoice(ctx context.Context, orderID string, amount int,
 	if amount <= 0 {
 		return nil, ErrInvalidDocumentAmount
 	}
-	repo := newRepository(s.db)
+	repo := s.repository
 	if existing, err := existingForCommand(ctx, repo, idempotencyKey, orderID, TypeCreditNote, nil); err != nil {
 		return nil, err
 	} else if existing != nil {
@@ -156,7 +171,7 @@ func (s *Service) CreditInvoice(ctx context.Context, orderID string, amount int,
 	if err != nil {
 		return nil, err
 	}
-	source, err := s.loadOrderSource(ctx, orderID)
+	source, err := s.sources.loadOrderSource(ctx, orderID)
 	if err != nil {
 		return nil, err
 	}
@@ -164,8 +179,8 @@ func (s *Service) CreditInvoice(ctx context.Context, orderID string, amount int,
 	if err != nil {
 		return nil, err
 	}
-	var credited int
-	if err := s.db.WithContext(ctx).Model(&Document{}).Where("order_id = ? AND document_type = ?", orderID, TypeCreditNote).Select("COALESCE(SUM(amount),0)").Scan(&credited).Error; err != nil {
+	credited, err := repo.creditedTotal(ctx, orderID)
+	if err != nil {
 		return nil, err
 	}
 	if amount > invoice.Amount-credited {
@@ -187,42 +202,63 @@ func (s *Service) CreditInvoice(ctx context.Context, orderID string, amount int,
 }
 
 func (s *Service) EnsureCredit(ctx context.Context, orderID string, targetAmount int, reason, idempotencyKey string, actor Actor) error {
-	var credited int
-	if err := s.db.WithContext(ctx).Model(&Document{}).Where("order_id = ? AND document_type = ?", orderID, TypeCreditNote).Select("COALESCE(SUM(amount),0)").Scan(&credited).Error; err != nil {
+	if _, err := s.repository.invoiceForOrder(ctx, orderID); errors.Is(err, ErrInvoiceNotFound) {
+		if _, issueErr := s.IssueInvoice(ctx, orderID, idempotencyKey+":invoice", actor); issueErr != nil {
+			return issueErr
+		}
+	} else if err != nil {
+		return err
+	}
+	credited, err := s.repository.creditedTotal(ctx, orderID)
+	if err != nil {
 		return err
 	}
 	if credited >= targetAmount {
 		return nil
 	}
-	_, err := s.CreditInvoice(ctx, orderID, targetAmount-credited, reason, idempotencyKey+":credit-note", actor)
+	_, err = s.CreditInvoice(ctx, orderID, targetAmount-credited, reason, idempotencyKey+":credit-note", actor)
 	return err
 }
 
 func (s *Service) HandleCancellation(ctx context.Context, orderID, reason, idempotencyKey string, actor Actor) error {
-	repo := newRepository(s.db)
+	repo := s.repository
+	source, err := s.sources.loadOrderSource(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	paid, _, err := s.sources.paymentTotals(ctx, orderID)
+	if err != nil {
+		return err
+	}
 	invoice, err := repo.lockInvoice(ctx, orderID)
 	if errors.Is(err, ErrInvoiceNotFound) {
-		return nil
+		if paid == 0 {
+			return nil
+		}
+		if _, issueErr := s.IssueInvoice(ctx, orderID, idempotencyKey+":invoice-for-cancellation", actor); issueErr != nil {
+			return issueErr
+		}
+		invoice, err = repo.lockInvoice(ctx, orderID)
 	}
-	if err != nil {
-		return err
-	}
-	source, err := s.loadOrderSource(ctx, orderID)
-	if err != nil {
-		return err
-	}
-	paid, _, err := s.paymentTotals(ctx, orderID)
 	if err != nil {
 		return err
 	}
 	if source.OrderType == "preorder" && source.ConfirmedAt == nil && paid == 0 {
 		return repo.updateStatus(ctx, invoice, StatusVoid, "voided", reason, actor)
 	}
-	_, err = s.CreditInvoice(ctx, orderID, invoice.Amount, reason, idempotencyKey+":credit-note", actor)
+	credited, err := repo.creditedTotal(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	remaining := invoice.Amount - credited
+	if remaining <= 0 {
+		return nil
+	}
+	_, err = s.CreditInvoice(ctx, orderID, remaining, reason, idempotencyKey+":credit-note", actor)
 	return err
 }
 
-func (s *Service) create(ctx context.Context, repo *repository, orderID string, paymentID, parentID *string, documentType, status string, amount int, reason string, snapshot any, idempotencyKey string, actor Actor) (*Document, error) {
+func (s *Service) create(ctx context.Context, repo Repository, orderID string, paymentID, parentID *string, documentType, status string, amount int, reason string, snapshot any, idempotencyKey string, actor Actor) (*Document, error) {
 	payload, err := json.Marshal(snapshot)
 	if err != nil {
 		return nil, err
@@ -238,71 +274,6 @@ func (s *Service) create(ctx context.Context, repo *repository, orderID string, 
 		return nil, err
 	}
 	return document, nil
-}
-
-type orderSource struct {
-	OrderNumber, OrderType, PaymentPlan, PrimaryPaymentMethod, RemainingPaymentMethod string
-	Subtotal, DeliveryCharge, Discount, CouponDiscount, CouponShippingDiscount        int
-	RoundingAdjustment, Total, AdvanceRequired                                        int
-	ConfirmedAt                                                                       *time.Time
-	DropClosesAt, EstimatedDeliveryStart, EstimatedDeliveryEnd                        *time.Time
-	Customer                                                                          CustomerSnapshot
-	Lines                                                                             []LineSnapshot
-}
-
-func (s *Service) loadOrderSource(ctx context.Context, orderID string) (*orderSource, error) {
-	var row struct {
-		OrderNumber, CustomerName, CustomerPhoneNormalized, CustomerEmail          string
-		BillingName, BillingAddress, DeliveryAddress, District, Area               string
-		OrderType, PaymentPlan, PrimaryPaymentMethod, RemainingPaymentMethod       string
-		Subtotal, DeliveryCharge, Discount, CouponDiscount, CouponShippingDiscount int
-		RoundingAdjustment, Total, AdvanceRequired                                 int
-		ConfirmedAt                                                                *time.Time
-	}
-	err := s.db.WithContext(ctx).Table("orders").Select(`order_number, customer_name, customer_phone_normalized, COALESCE(customer_email,'') AS customer_email,
-		COALESCE(billing_name,'') AS billing_name, COALESCE(billing_address,'') AS billing_address, delivery_address, COALESCE(district,'') AS district, COALESCE(area,'') AS area,
-		order_type, payment_plan, COALESCE(primary_payment_method,'') AS primary_payment_method, COALESCE(remaining_payment_method,'') AS remaining_payment_method,
-		subtotal, delivery_charge, discount, coupon_discount, coupon_shipping_discount, rounding_adjustment, total, advance_required, confirmed_at`).Where("id = ?", orderID).Take(&row).Error
-	if err != nil {
-		return nil, err
-	}
-	name := firstNonEmpty(row.BillingName, row.CustomerName)
-	billingAddress := firstNonEmpty(row.BillingAddress, row.DeliveryAddress)
-	result := &orderSource{OrderNumber: row.OrderNumber, OrderType: row.OrderType, PaymentPlan: row.PaymentPlan, PrimaryPaymentMethod: row.PrimaryPaymentMethod, RemainingPaymentMethod: row.RemainingPaymentMethod, Subtotal: row.Subtotal, DeliveryCharge: row.DeliveryCharge, Discount: row.Discount, CouponDiscount: row.CouponDiscount, CouponShippingDiscount: row.CouponShippingDiscount, RoundingAdjustment: row.RoundingAdjustment, Total: row.Total, AdvanceRequired: row.AdvanceRequired, ConfirmedAt: row.ConfirmedAt, Customer: CustomerSnapshot{Name: name, Phone: row.CustomerPhoneNormalized, Email: row.CustomerEmail, BillingAddress: billingAddress, DeliveryAddress: row.DeliveryAddress, District: row.District, Area: row.Area}}
-	if err := s.db.WithContext(ctx).Table("order_items oi").Select("oi.product_name_snapshot AS product_name, oi.variant_label_snapshot AS variant_label, COALESCE(pv.sku,'') AS sku, oi.quantity, oi.unit_price, oi.line_total").Joins("LEFT JOIN product_variants pv ON pv.id = oi.variant_id").Where("oi.order_id = ?", orderID).Order("oi.created_at, oi.id").Scan(&result.Lines).Error; err != nil {
-		return nil, err
-	}
-	var window struct {
-		ClosesAt      *time.Time
-		DeliveryStart *time.Time
-		DeliveryEnd   *time.Time
-	}
-	if row.OrderType == "preorder" {
-		if err := s.db.WithContext(ctx).Table("drops d").Select("d.closes_at, d.estimated_delivery_start AS delivery_start, d.estimated_delivery_end AS delivery_end").Joins("JOIN order_items oi ON oi.drop_id = d.id").Where("oi.order_id = ?", orderID).Limit(1).Scan(&window).Error; err != nil {
-			return nil, err
-		}
-		result.DropClosesAt, result.EstimatedDeliveryStart, result.EstimatedDeliveryEnd = window.ClosesAt, window.DeliveryStart, window.DeliveryEnd
-	}
-	return result, nil
-}
-
-type paymentSource struct {
-	Amount                            int
-	Method, ExternalReference, Reason string
-}
-
-func (s *Service) loadPayment(ctx context.Context, orderID, paymentID string) (*paymentSource, error) {
-	var payment paymentSource
-	err := s.db.WithContext(ctx).Table("payments").Select("amount, method, COALESCE(external_reference,'') AS external_reference, COALESCE(reason,'') AS reason").Where("id = ? AND order_id = ? AND status IN ('verified','completed')", paymentID, orderID).Take(&payment).Error
-	return &payment, err
-}
-
-func (s *Service) paymentTotals(ctx context.Context, orderID string) (paid, refunded int, err error) {
-	if err = s.db.WithContext(ctx).Table("payments").Where("order_id = ? AND kind = 'payment' AND status IN ('verified','completed')", orderID).Select("COALESCE(SUM(amount),0)").Scan(&paid).Error; err != nil {
-		return
-	}
-	err = s.db.WithContext(ctx).Table("payments").Where("order_id = ? AND kind = 'refund' AND status = 'completed'", orderID).Select("COALESCE(SUM(amount),0)").Scan(&refunded).Error
-	return
 }
 
 func issuerSnapshot(profile *BusinessProfile) IssuerSnapshot {
@@ -332,7 +303,7 @@ func max(a, b int) int {
 	return b
 }
 
-func existingForCommand(ctx context.Context, repo *repository, key, orderID, documentType string, paymentID *string) (*Document, error) {
+func existingForCommand(ctx context.Context, repo Repository, key, orderID, documentType string, paymentID *string) (*Document, error) {
 	existing, err := repo.byIdempotencyKey(ctx, key)
 	if err != nil || existing == nil {
 		return existing, err

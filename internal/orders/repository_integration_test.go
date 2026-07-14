@@ -103,6 +103,10 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if invoiceCount != 1 || invoiceEventCount != 1 {
 		t.Fatalf("expected transactional invoice and outbox event, invoices=%d events=%d", invoiceCount, invoiceEventCount)
 	}
+	var issuedInvoice documents.Document
+	if err := db.Where("order_id = ? AND document_type = 'invoice'", order.ID).First(&issuedInvoice).Error; err != nil {
+		t.Fatal(err)
+	}
 	var reservation inventory.Reservation
 	if err := db.Where("order_item_id = ? AND state = ?", order.Items[0].ID, inventory.ReservationActive).First(&reservation).Error; err != nil {
 		t.Fatal(err)
@@ -161,6 +165,33 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 		t.Fatalf("expected changed inspection replay conflict, got %v", err)
 	}
 	financial := NewReadyStockFinancial(db)
+	prepaid := &Order{OrderNumber: "TM-PREPAID-CANCEL", CustomerName: "Prepaid Customer", CustomerPhoneRaw: "01712345678", CustomerPhoneNormalized: "+8801712345678", DeliveryAddress: "Dhaka", DeliveryZone: DeliveryZoneInsideDhaka, OrderType: OrderTypeReadyStock, Subtotal: 55000, Total: 55000, AmountDue: 55000, PaymentPlan: PaymentPlanFullPrepaid, Items: []OrderItem{{ProductID: &productID, VariantID: &variant, ProductNameSnapshot: "Ledger Shirt", UnitPrice: 55000, Quantity: 1, LineTotal: 55000, FulfillmentType: "stock"}}}
+	if err := repo.CreateOrder(ctx, prepaid); err != nil {
+		t.Fatalf("create prepaid cancellation order: %v", err)
+	}
+	if _, err := financial.RecordPayment(ctx, prepaid.ID, "prepaid-before-confirmation", PaymentCommand{Amount: 55000, Method: "bkash_manual", ExternalReference: "PREPAID-1"}, actor); err != nil {
+		t.Fatalf("record prepaid payment: %v", err)
+	}
+	if _, err := lifecycle.Cancel(ctx, prepaid.ID, "stock unavailable", "cancel-paid-unconfirmed", actor); err != nil {
+		t.Fatalf("cancel paid unconfirmed order: %v", err)
+	}
+	var prepaidPayment PaymentRecord
+	if err := db.Where("order_id = ? AND kind = 'payment'", prepaid.ID).First(&prepaidPayment).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := financial.RecordRefund(ctx, prepaid.ID, "refund-paid-unconfirmed", RefundCommand{Amount: 55000, ParentPaymentID: prepaidPayment.ID, Reason: "stock unavailable", Policy: "cancellation"}, actor); err != nil {
+		t.Fatalf("refund paid unconfirmed order: %v", err)
+	}
+	var prepaidInvoiceCount, prepaidCreditCount, prepaidRefundReceiptCount int64
+	for documentType, destination := range map[string]*int64{"invoice": &prepaidInvoiceCount, "credit_note": &prepaidCreditCount, "refund_receipt": &prepaidRefundReceiptCount} {
+		if err := db.Table("financial_documents").Where("order_id = ? AND document_type = ?", prepaid.ID, documentType).Count(destination).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if prepaidInvoiceCount != 1 || prepaidCreditCount != 1 || prepaidRefundReceiptCount != 1 {
+		t.Fatalf("expected invoice, credit, and refund receipt for paid cancellation; invoice=%d credit=%d refund_receipt=%d", prepaidInvoiceCount, prepaidCreditCount, prepaidRefundReceiptCount)
+	}
+
 	collected, err := financial.RecordCODCollection(ctx, order.ID, "payment-ledger-order", CODCollectionCommand{Amount: 55000, ExternalReference: "courier-collection-1"}, actor)
 	if err != nil {
 		t.Fatalf("record COD collection: %v", err)
@@ -174,6 +205,13 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	}
 	if receiptCount != 1 {
 		t.Fatalf("expected one customer receipt at COD collection, got %d", receiptCount)
+	}
+	var paidInvoice documents.Document
+	if err := db.First(&paidInvoice, "id = ?", issuedInvoice.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if string(paidInvoice.Snapshot) != string(issuedInvoice.Snapshot) || paidInvoice.ContentHash != issuedInvoice.ContentHash || paidInvoice.DocumentNumber != issuedInvoice.DocumentNumber || paidInvoice.Amount != issuedInvoice.Amount {
+		t.Fatal("invoice settlement status update mutated immutable document fields")
 	}
 	if _, err := financial.RecordCODCollection(ctx, order.ID, "payment-ledger-order", CODCollectionCommand{Amount: 54000, ExternalReference: "courier-collection-1"}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
 		t.Fatalf("expected changed payment replay conflict, got %v", err)

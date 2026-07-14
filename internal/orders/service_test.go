@@ -77,14 +77,28 @@ func (r *fakeTransactionRunner) Run(ctx context.Context, fn func(Repository, Cat
 // --- Fake Repository ---
 
 type fakeRepository struct {
-	orders    map[string]*Order
-	orderNums int64
+	orders      map[string]*Order
+	idempotency map[string]*checkoutIdempotencyRecord
+	orderNums   int64
 }
 
 func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
-		orders: make(map[string]*Order),
+		orders:      make(map[string]*Order),
+		idempotency: make(map[string]*checkoutIdempotencyRecord),
 	}
+}
+
+func (r *fakeRepository) FindCheckoutIdempotency(ctx context.Context, key string) (*checkoutIdempotencyRecord, error) {
+	return r.idempotency[key], nil
+}
+
+func (r *fakeRepository) CreateCheckoutIdempotency(ctx context.Context, record *checkoutIdempotencyRecord) error {
+	if _, exists := r.idempotency[record.Key]; exists {
+		return errors.New("duplicate idempotency key")
+	}
+	r.idempotency[record.Key] = record
+	return nil
 }
 
 func (r *fakeRepository) CreateOrder(ctx context.Context, o *Order) error {
@@ -278,13 +292,19 @@ func (cr *fakeCatalogReader) ConsumeReservedStock(ctx context.Context, variantID
 // --- Fake Drop Reader ---
 
 type fakeDropReader struct {
-	drops map[string]*DropInfo
+	drops            map[string]*DropInfo
+	preorderVariants map[string]*PreorderVariantInfo
 }
 
 func newFakeDropReader() *fakeDropReader {
 	return &fakeDropReader{
-		drops: make(map[string]*DropInfo),
+		drops:            make(map[string]*DropInfo),
+		preorderVariants: make(map[string]*PreorderVariantInfo),
 	}
+}
+
+func (dr *fakeDropReader) addPreorderVariant(dropID, productID, variantID string, price, advance int) {
+	dr.preorderVariants[dropID+":"+variantID] = &PreorderVariantInfo{DropID: dropID, ProductID: productID, VariantID: variantID, PreorderPrice: price, RequiredAdvance: advance}
 }
 
 func (dr *fakeDropReader) addDrop(id, code, status, paymentRule string, advanceAmount *int) {
@@ -303,6 +323,21 @@ func (dr *fakeDropReader) GetDrop(ctx context.Context, dropID string) (*DropInfo
 		return nil, errors.New("drop not found")
 	}
 	return d, nil
+}
+
+func (dr *fakeDropReader) GetPreorderVariant(ctx context.Context, dropID, variantID string) (*PreorderVariantInfo, error) {
+	if variant, ok := dr.preorderVariants[dropID+":"+variantID]; ok {
+		return variant, nil
+	}
+	d, ok := dr.drops[dropID]
+	if !ok {
+		return nil, errors.New("drop not found")
+	}
+	advance := 20000
+	if d.AdvanceAmount != nil {
+		advance = *d.AdvanceAmount
+	}
+	return &PreorderVariantInfo{DropID: dropID, VariantID: variantID, PreorderPrice: 500, RequiredAdvance: advance}, nil
 }
 
 // --- Helper pointer generators ---
@@ -605,6 +640,7 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	cr.addProduct("prod-1", "BDT Preorder Tee", 700)
 	cr.addVariant("var-1", "prod-1", "M", "White", nil, 0)
 	dr.addDrop("drop-1", "DROP-001", "live", "cod_remaining_allowed", intPtr(250))
+	dr.addPreorderVariant("drop-1", "prod-1", "var-1", 700, 250)
 
 	svc := testNewService(repo, cr, dr)
 
@@ -636,6 +672,81 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	}
 	if resp.Total != 9400 { // 1400 + 8000
 		t.Errorf("expected total 9400, got %d", resp.Total)
+	}
+}
+
+func TestCreatePreorderCheckoutUsesAuthenticatedCustomerAndDropTerms(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+	cr.addProduct("prod-1", "Campaign Tee", 100000)
+	cr.addVariant("var-1", "prod-1", "M", "Black", nil, 0)
+	dr.addDrop("drop-1", "DROP-001", "closing_soon", "cod_remaining_allowed", intPtr(50000))
+	dr.addPreorderVariant("drop-1", "prod-1", "var-1", 120000, 50000)
+	svc := testNewService(repo, cr, dr)
+
+	request := CreatePreorderCheckoutRequest{
+		CustomerName:         "Updated Customer Name",
+		CustomerEmail:        "updated@example.com",
+		DeliveryAddress:      "Banani, Dhaka",
+		District:             "Dhaka",
+		DeliveryZone:         DeliveryZoneInsideDhaka,
+		PrimaryPaymentMethod: PaymentMethodManualBKash,
+		Items: []CreateOrderItemRequest{{
+			ProductID: "prod-1", VariantID: "var-1", DropID: "drop-1", Quantity: 1,
+		}},
+	}
+	resp, err := svc.CreatePreorderCheckout(t.Context(), "cust-1", "preorder-checkout-1", request)
+	if err != nil {
+		t.Fatalf("creating preorder checkout: %v", err)
+	}
+	if resp.CustomerID == nil || *resp.CustomerID != "cust-1" {
+		t.Fatalf("expected authenticated customer, got %#v", resp.CustomerID)
+	}
+	if resp.CustomerPhoneNormalized != "+8801712345678" {
+		t.Fatalf("expected authenticated phone, got %s", resp.CustomerPhoneNormalized)
+	}
+	if resp.OrderType != OrderTypePreorder || resp.AdvanceRequired != 50000 {
+		t.Fatalf("expected preorder with backend advance, got %#v", resp)
+	}
+	if resp.PaymentPlan != PaymentPlanAdvanceThenCOD || resp.RemainingPaymentMethod != PaymentMethodCOD {
+		t.Fatalf("expected server-selected COD remainder plan, got %s / %s", resp.PaymentPlan, resp.RemainingPaymentMethod)
+	}
+	if resp.CustomerName != request.CustomerName || resp.CustomerEmail != request.CustomerEmail {
+		t.Fatalf("expected checkout contact snapshot, got %s / %s", resp.CustomerName, resp.CustomerEmail)
+	}
+	retried, err := svc.CreatePreorderCheckout(t.Context(), "cust-1", "preorder-checkout-1", request)
+	if err != nil {
+		t.Fatalf("retrying preorder checkout: %v", err)
+	}
+	if retried.ID != resp.ID || len(repo.orders) != 1 {
+		t.Fatalf("expected idempotent retry, got order %s with %d persisted orders", retried.ID, len(repo.orders))
+	}
+}
+
+func TestCreatePreorderCheckoutRejectsExpiredLiveDrop(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+	cr.addProduct("prod-1", "Campaign Tee", 100000)
+	cr.addVariant("var-1", "prod-1", "M", "Black", nil, 0)
+	dr.addDrop("drop-1", "DROP-001", "live", "advance_required", intPtr(50000))
+	closed := time.Now().UTC().Add(-time.Minute)
+	dr.drops["drop-1"].ClosesAt = &closed
+	dr.addPreorderVariant("drop-1", "prod-1", "var-1", 120000, 50000)
+
+	_, err := testNewService(repo, cr, dr).CreatePreorderCheckout(
+		t.Context(), "cust-1", "expired-drop-checkout",
+		CreatePreorderCheckoutRequest{
+			DeliveryAddress: "Banani, Dhaka", DeliveryZone: DeliveryZoneInsideDhaka,
+			PrimaryPaymentMethod: PaymentMethodManualBKash,
+			Items: []CreateOrderItemRequest{{
+				ProductID: "prod-1", VariantID: "var-1", DropID: "drop-1", Quantity: 1,
+			}},
+		},
+	)
+	if !errors.Is(err, ErrDropNotLive) {
+		t.Fatalf("expected expired drop rejection, got %v", err)
 	}
 }
 

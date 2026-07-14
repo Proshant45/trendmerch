@@ -243,6 +243,28 @@ func (h *Handler) CreateReadyStockCheckout(c *gin.Context) {
 	c.JSON(http.StatusCreated, resp)
 }
 
+func (h *Handler) CreatePreorderCheckout(c *gin.Context) {
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	var req CreatePreorderCheckoutRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	resp, err := h.svc.CreatePreorderCheckout(c.Request.Context(), customerID, c.GetHeader("Idempotency-Key"), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, resp)
+}
+
 func (h *Handler) QuoteReadyStock(c *gin.Context) {
 	if h.checkout == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "ready-stock checkout unavailable"})
@@ -600,6 +622,7 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrInsufficientStock),
 		errors.Is(err, ErrInvalidPricing),
 		errors.Is(err, ErrDropNotLive),
+		errors.Is(err, ErrPreorderVariantUnavailable),
 		errors.Is(err, ErrInvalidPaymentPlan),
 		errors.Is(err, ErrInvalidPaymentPlanForDrop),
 		errors.Is(err, ErrInvalidDeliveryZone),

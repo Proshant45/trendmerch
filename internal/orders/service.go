@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"trendmerch-api/internal/customer"
+	"trendmerch-api/internal/inventory"
 )
 
 type Service interface {
 	// Orders
 	CreateOrder(ctx context.Context, req CreateOrderRequest) (*OrderResponse, error)
+	CreatePreorderCheckout(ctx context.Context, customerID, idempotencyKey string, req CreatePreorderCheckoutRequest) (*OrderResponse, error)
 	GetOrder(ctx context.Context, id string) (*OrderResponse, error)
 	GetOrderByNumber(ctx context.Context, number string) (*OrderResponse, error)
 	ListOrders(ctx context.Context, filter OrderFilter) (*OrderListResponse, error)
@@ -41,6 +44,10 @@ func NewService(repo Repository, catalogReader CatalogReader, dropReader DropRea
 // --- Service Implementations ---
 
 func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*OrderResponse, error) {
+	return s.createOrder(ctx, req, s.repo, s.catalogReader)
+}
+
+func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo Repository, catalogReader CatalogReader) (*OrderResponse, error) {
 	// 1. Use CustomerReader to find or create customer by phone
 	custInfo, err := s.customerReader.GetOrCreateByPhone(ctx, req.CustomerPhoneRaw, req.CustomerName)
 	if err != nil {
@@ -68,6 +75,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 
 	orderItems := make([]OrderItem, 0, len(req.Items))
 	totalQty := 0
+	preorderAdvance := 0
 	readyStockRequested := make(map[string]int)
 
 	// Track fulfillment type and drop ID consistency
@@ -79,13 +87,22 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 			return nil, ErrInvalidPricing
 		}
 
-		// Fetch product and variant info from CatalogReader
+		// Resolve catalog identity and commercial terms. Preorder terms are
+		// exclusively owned by the selected Drop Variant, never client input.
 		var varInfo *CatalogVariantInfo
 		var err error
+		var preorderVariant *PreorderVariantInfo
 		if itemReq.DropID == "" {
-			varInfo, err = s.catalogReader.GetSellableVariant(ctx, itemReq.VariantID)
+			varInfo, err = catalogReader.GetSellableVariant(ctx, itemReq.VariantID)
 		} else {
-			varInfo, err = s.catalogReader.GetVariant(ctx, itemReq.VariantID)
+			preorderVariant, err = s.dropReader.GetPreorderVariant(ctx, itemReq.DropID, itemReq.VariantID)
+			if err != nil {
+				return nil, err
+			}
+			if (preorderVariant.ProductID != "" && preorderVariant.ProductID != itemReq.ProductID) || preorderVariant.VariantID != itemReq.VariantID {
+				return nil, ErrPreorderVariantUnavailable
+			}
+			varInfo, err = catalogReader.GetVariant(ctx, preorderVariant.VariantID)
 		}
 		if err != nil {
 			return nil, err
@@ -99,14 +116,16 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 				return nil, ErrInsufficientStock
 			}
 		}
-		prodInfo, err := s.catalogReader.GetProduct(ctx, itemReq.ProductID)
+		prodInfo, err := catalogReader.GetProduct(ctx, itemReq.ProductID)
 		if err != nil {
 			return nil, err
 		}
 
 		// Calculate unit price snapshot
 		unitPrice := prodInfo.BasePrice
-		if varInfo.PriceOverride != nil {
+		if preorderVariant != nil {
+			unitPrice = preorderVariant.PreorderPrice
+		} else if varInfo.PriceOverride != nil {
 			unitPrice = *varInfo.PriceOverride
 		}
 
@@ -122,7 +141,14 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 			if err != nil {
 				return nil, err
 			}
-			if dropInfo.Status == "closed" || dropInfo.Status == "archived" || dropInfo.Status == "cancelled" {
+			if dropInfo.Status != "live" && dropInfo.Status != "closing_soon" {
+				return nil, ErrDropNotLive
+			}
+			now := time.Now().UTC()
+			if dropInfo.StartsAt != nil && now.Before(*dropInfo.StartsAt) {
+				return nil, ErrDropNotLive
+			}
+			if dropInfo.ClosesAt != nil && !now.Before(*dropInfo.ClosesAt) {
 				return nil, ErrDropNotLive
 			}
 		}
@@ -145,6 +171,9 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 
 		qty := itemReq.Quantity
 		totalQty += qty
+		if preorderVariant != nil {
+			preorderAdvance += preorderVariant.RequiredAdvance * qty
+		}
 		lineTotal := unitPrice * qty
 
 		orderItems = append(orderItems, OrderItem{
@@ -197,13 +226,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 		advanceRequired = total
 	} else if req.PaymentPlan == PaymentPlanAdvanceThenCOD || req.PaymentPlan == PaymentPlanAdvanceThenManual {
 		if firstFulfillmentType == "preorder" && firstDropID != "" {
-			dropInfo, err := s.dropReader.GetDrop(ctx, firstDropID)
-			if err == nil && dropInfo.AdvanceAmount != nil {
-				advanceRequired = *dropInfo.AdvanceAmount * totalQty
-			} else {
-				// Preorder fallback if drop has no custom advance
-				advanceRequired = 20000 * totalQty
-			}
+			advanceRequired = preorderAdvance
 		} else {
 			// Ready stock flat advance default
 			advanceRequired = 20000
@@ -215,7 +238,7 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 	}
 
 	// 5. Generate order number
-	orderNum, err := s.repo.NextOrderNumber(ctx)
+	orderNum, err := repo.NextOrderNumber(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -223,10 +246,10 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 	o := &Order{
 		OrderNumber:             orderNum,
 		CustomerID:              &custInfo.ID,
-		CustomerName:            custInfo.Name,
+		CustomerName:            firstNonEmpty(strings.TrimSpace(req.CustomerName), custInfo.Name),
 		CustomerPhoneRaw:        custInfo.PhoneRaw,
 		CustomerPhoneNormalized: custInfo.PhoneNormalized,
-		CustomerEmail:           custInfo.Email,
+		CustomerEmail:           firstNonEmpty(strings.TrimSpace(req.CustomerEmail), custInfo.Email),
 		DeliveryAddress:         strings.TrimSpace(req.DeliveryAddress),
 		District:                strings.TrimSpace(req.District),
 		Area:                    strings.TrimSpace(req.Area),
@@ -256,12 +279,117 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 	}
 
 	// 6. Save Order to Database
-	if err := s.repo.CreateOrder(ctx, o); err != nil {
+	if err := repo.CreateOrder(ctx, o); err != nil {
 		return nil, err
 	}
 
 	resp := ToOrderResponse(o)
 	return &resp, nil
+}
+
+func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempotencyKey string, req CreatePreorderCheckoutRequest) (*OrderResponse, error) {
+	if strings.TrimSpace(idempotencyKey) == "" {
+		return nil, ErrIdempotencyKeyRequired
+	}
+	customerInfo, err := s.customerReader.GetCustomer(ctx, customerID)
+	if err != nil {
+		return nil, err
+	}
+
+	customerName := strings.TrimSpace(req.CustomerName)
+	if customerName == "" {
+		customerName = customerInfo.Name
+	}
+	customerEmail := strings.TrimSpace(req.CustomerEmail)
+	if customerEmail == "" {
+		customerEmail = customerInfo.Email
+	}
+
+	if len(req.Items) == 0 || req.Items[0].DropID == "" {
+		return nil, ErrPreorderVariantUnavailable
+	}
+	dropInfo, err := s.dropReader.GetDrop(ctx, req.Items[0].DropID)
+	if err != nil {
+		return nil, err
+	}
+	paymentPlan, remainingPaymentMethod, err := preorderPaymentPlan(dropInfo.PaymentRule, req.PrimaryPaymentMethod)
+	if err != nil {
+		return nil, err
+	}
+
+	orderRequest := CreateOrderRequest{
+		CustomerName:           customerName,
+		CustomerPhoneRaw:       customerInfo.PhoneRaw,
+		CustomerEmail:          customerEmail,
+		DeliveryAddress:        req.DeliveryAddress,
+		District:               req.District,
+		Area:                   req.Area,
+		DeliveryZone:           req.DeliveryZone,
+		SourcePlatform:         "storefront",
+		OrderType:              OrderTypePreorder,
+		PaymentPlan:            paymentPlan,
+		PrimaryPaymentMethod:   req.PrimaryPaymentMethod,
+		RemainingPaymentMethod: remainingPaymentMethod,
+		NotesCustomer:          req.NotesCustomer,
+		Items:                  req.Items,
+	}
+	requestHash := operationRequestHash("preorder_checkout", struct {
+		CustomerID string
+		Request    CreatePreorderCheckoutRequest
+	}{CustomerID: customerID, Request: req})
+	var result *OrderResponse
+	err = s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader) error {
+		prior, err := repo.FindCheckoutIdempotency(ctx, idempotencyKey)
+		if err != nil {
+			return err
+		}
+		if prior != nil {
+			if prior.Operation != "preorder_checkout.create" || prior.RequestHash != requestHash || prior.ResourceID == nil {
+				return inventory.ErrIdempotencyConflict
+			}
+			order, err := repo.FindOrderByID(ctx, *prior.ResourceID)
+			if err != nil {
+				return err
+			}
+			response := ToOrderResponse(order)
+			result = &response
+			return nil
+		}
+		created, err := s.createOrder(ctx, orderRequest, repo, catalogReader)
+		if err != nil {
+			return err
+		}
+		resourceID := created.ID
+		if err := repo.CreateCheckoutIdempotency(ctx, &checkoutIdempotencyRecord{
+			Key: idempotencyKey, Operation: "preorder_checkout.create",
+			RequestHash: requestHash, ResourceID: &resourceID,
+		}); err != nil {
+			return err
+		}
+		result = created
+		return nil
+	})
+	return result, err
+}
+
+func firstNonEmpty(value, fallback string) string {
+	if value != "" {
+		return value
+	}
+	return fallback
+}
+
+func preorderPaymentPlan(rule, primaryMethod string) (string, string, error) {
+	switch rule {
+	case "full_payment":
+		return PaymentPlanFullPrepaid, "", nil
+	case "advance_required":
+		return PaymentPlanAdvanceThenManual, primaryMethod, nil
+	case "cod_remaining_allowed":
+		return PaymentPlanAdvanceThenCOD, PaymentMethodCOD, nil
+	default:
+		return "", "", ErrInvalidPaymentPlan
+	}
 }
 
 func (s *service) GetOrder(ctx context.Context, id string) (*OrderResponse, error) {

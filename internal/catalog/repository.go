@@ -623,9 +623,9 @@ func (r *SQLRepository) ListProductOptions(ctx context.Context, productID string
 func (r *SQLRepository) ProductVariantsAreUsed(ctx context.Context, productID string) (bool, error) {
 	var used bool
 	query := `SELECT EXISTS(
-		SELECT 1 FROM inventory_movements im JOIN product_variants v ON v.id=im.variant_id WHERE v.product_id=?
-		UNION ALL
 		SELECT 1 FROM order_items oi JOIN product_variants v ON v.id=oi.variant_id WHERE v.product_id=?
+		UNION ALL
+		SELECT 1 FROM stock_reservations sr JOIN product_variants v ON v.id=sr.variant_id WHERE v.product_id=? AND sr.state='active'
 	) AS used`
 	if err := r.db.WithContext(ctx).Raw(query, productID, productID).Scan(&used).Error; err != nil {
 		return false, err

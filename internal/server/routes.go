@@ -34,6 +34,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	v1.GET("/categories", s.catalogHandler.ListPublicCategories)
 	v1.GET("/products", s.catalogHandler.ListPublicProducts)
 	v1.GET("/products/:slug", s.catalogHandler.GetPublicProductBySlug)
+	v1.GET("/drops/current", s.dropsHandler.GetCurrentPublicDrop)
 
 	// Public Reviews
 	v1.GET("/service-reviews", s.reviewsHandler.ListPublicServiceReviews)
@@ -62,6 +63,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	// Customer Checkout (authenticated)
 	v1.POST("/checkout/ready-stock/quote", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.QuoteReadyStock)
 	v1.POST("/checkout/ready-stock", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.CreateReadyStockCheckout)
+	v1.POST("/checkout/preorder", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.CreatePreorderCheckout)
 	v1.POST("/customer/me/orders/:id/payment-attempts", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.SubmitPaymentAttempt)
 
 	// --- Admin Routes (admin JWT required) ---

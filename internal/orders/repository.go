@@ -21,6 +21,24 @@ type Repository interface {
 	ListOrders(ctx context.Context, filter OrderFilter) (int64, []Order, error)
 	UpdateOrder(ctx context.Context, o *Order) error
 	NextOrderNumber(ctx context.Context) (string, error)
+	FindCheckoutIdempotency(ctx context.Context, key string) (*checkoutIdempotencyRecord, error)
+	CreateCheckoutIdempotency(ctx context.Context, record *checkoutIdempotencyRecord) error
+}
+
+func (r *SQLRepository) FindCheckoutIdempotency(ctx context.Context, key string) (*checkoutIdempotencyRecord, error) {
+	var record checkoutIdempotencyRecord
+	err := r.db.WithContext(ctx).Where("key = ?", key).First(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &record, nil
+}
+
+func (r *SQLRepository) CreateCheckoutIdempotency(ctx context.Context, record *checkoutIdempotencyRecord) error {
+	return r.db.WithContext(ctx).Create(record).Error
 }
 
 type SQLRepository struct {

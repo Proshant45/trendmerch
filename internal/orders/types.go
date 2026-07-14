@@ -238,6 +238,16 @@ type DropInfo struct {
 	Status        string
 	PaymentRule   string
 	AdvanceAmount *int
+	StartsAt      *time.Time
+	ClosesAt      *time.Time
+}
+
+type PreorderVariantInfo struct {
+	DropID          string
+	ProductID       string
+	VariantID       string
+	PreorderPrice   int
+	RequiredAdvance int
 }
 
 type CatalogReader interface {
@@ -248,6 +258,7 @@ type CatalogReader interface {
 
 type DropReader interface {
 	GetDrop(ctx context.Context, dropID string) (*DropInfo, error)
+	GetPreorderVariant(ctx context.Context, dropID, variantID string) (*PreorderVariantInfo, error)
 }
 
 // CustomerInfo is the cross-module DTO for customer data needed by orders.
@@ -448,12 +459,26 @@ type CreateOrderRequest struct {
 	OrderType              string                   `json:"order_type" binding:"required"`
 	DeliveryCharge         int                      `json:"delivery_charge"`
 	Discount               int                      `json:"discount"`
-	PaymentPlan            string                   `json:"payment_plan" binding:"required"`
+	PaymentPlan            string                   `json:"payment_plan"`
 	PrimaryPaymentMethod   string                   `json:"primary_payment_method"`
 	RemainingPaymentMethod string                   `json:"remaining_payment_method"`
 	NotesCustomer          string                   `json:"notes_customer"`
 	NotesAdmin             string                   `json:"notes_admin"`
 	Items                  []CreateOrderItemRequest `json:"items" binding:"required,min=1"`
+}
+
+// CreatePreorderCheckoutRequest is accepted only on the authenticated customer
+// route. Customer identity and commercial pricing are resolved server-side.
+type CreatePreorderCheckoutRequest struct {
+	CustomerName         string                   `json:"customer_name"`
+	CustomerEmail        string                   `json:"customer_email"`
+	DeliveryAddress      string                   `json:"delivery_address" binding:"required"`
+	District             string                   `json:"district"`
+	Area                 string                   `json:"area"`
+	DeliveryZone         string                   `json:"delivery_zone" binding:"required"`
+	PrimaryPaymentMethod string                   `json:"primary_payment_method" binding:"required"`
+	NotesCustomer        string                   `json:"notes_customer"`
+	Items                []CreateOrderItemRequest `json:"items" binding:"required,min=1"`
 }
 
 type UpdateOrderRequest struct {

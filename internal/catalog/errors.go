@@ -35,6 +35,6 @@ var (
 	ErrInvalidImageContentLength      = errors.New("invalid image content length")
 	ErrInvalidImageObjectKey          = errors.New("invalid image object key")
 	ErrImageStorageNotConfigured      = errors.New("image storage is not configured")
-	ErrProductOptionMigrationRequired = errors.New("used product option axes require an explicit migration")
+	ErrProductOptionMigrationRequired = errors.New("product has orders or active reservations; option axes require explicit migration")
 	ErrLastActiveVariant              = errors.New("an active product must retain at least one active variant")
 )

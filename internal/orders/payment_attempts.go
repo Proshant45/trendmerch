@@ -81,7 +81,7 @@ func (s *readyStockPaymentAttempts) Submit(ctx context.Context, customerID, orde
 			}
 			return err
 		}
-		if order.OrderType != OrderTypeReadyStock || order.OrderStatus != OrderStatusPendingConfirmation {
+		if (order.OrderType != OrderTypeReadyStock && order.OrderType != OrderTypePreorder) || order.OrderStatus != OrderStatusPendingConfirmation {
 			return ErrPaymentAttemptTransition
 		}
 		var activeCount int64
@@ -92,7 +92,7 @@ func (s *readyStockPaymentAttempts) Submit(ctx context.Context, customerID, orde
 			return ErrPaymentAttemptTransition
 		}
 		status := PaymentAttemptSubmitted
-		if cmd.Amount != order.Total {
+		if cmd.Amount != expectedPaymentAttemptAmount(&order) {
 			status = PaymentAttemptAmountMismatch
 		}
 		result = PaymentAttempt{ID: newLifecycleID(), OrderID: order.ID, CustomerID: customerID, Method: method, Amount: cmd.Amount, Currency: "BDT", SenderPhone: strings.TrimSpace(cmd.SenderPhone), ExternalReference: strings.TrimSpace(cmd.ExternalReference), Status: status, IdempotencyKey: key, RequestHash: hash, ActorType: "customer"}
@@ -147,7 +147,7 @@ func (s *readyStockPaymentAttempts) Verify(ctx context.Context, attemptID, key s
 		if order.OrderStatus != OrderStatusPendingConfirmation || order.PaymentStatus == PaymentStatusPaid {
 			return ErrPaymentAttemptTransition
 		}
-		if attempt.Amount != order.Total {
+		if attempt.Amount != expectedPaymentAttemptAmount(&order) {
 			return ErrPaymentAmountMismatch
 		}
 		var existing PaymentRecord
@@ -188,6 +188,13 @@ func (s *readyStockPaymentAttempts) Verify(ctx context.Context, attemptID, key s
 	}
 	response := toPaymentAttemptResponse(&result)
 	return &response, nil
+}
+
+func expectedPaymentAttemptAmount(order *Order) int {
+	if order.OrderType == OrderTypePreorder && order.AdvanceRequired > 0 {
+		return order.AdvanceRequired
+	}
+	return order.Total
 }
 
 func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, reason, note string, actor LifecycleActor) (*PaymentAttemptResponse, error) {

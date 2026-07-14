@@ -322,6 +322,40 @@ type DropDetailResponse struct {
 	Products []DropProductResponse `json:"products"`
 }
 
+// PublicDropResponse is the storefront contract. It intentionally excludes
+// internal production targets, relationship IDs, catalog SKUs and audit data.
+type PublicDropResponse struct {
+	ID                       string                      `json:"id"`
+	Code                     string                      `json:"code"`
+	Name                     string                      `json:"name"`
+	Slug                     string                      `json:"slug"`
+	Theme                    string                      `json:"theme,omitempty"`
+	Description              string                      `json:"description,omitempty"`
+	Status                   string                      `json:"status"`
+	StartsAt                 *time.Time                  `json:"starts_at,omitempty"`
+	ClosesAt                 *time.Time                  `json:"closes_at,omitempty"`
+	EstimatedProductionStart *time.Time                  `json:"estimated_production_start,omitempty"`
+	EstimatedDeliveryStart   *time.Time                  `json:"estimated_delivery_start,omitempty"`
+	EstimatedDeliveryEnd     *time.Time                  `json:"estimated_delivery_end,omitempty"`
+	PaymentRule              string                      `json:"payment_rule"`
+	Products                 []PublicDropProductResponse `json:"products"`
+}
+
+type PublicDropProductResponse struct {
+	ProductID   string                      `json:"product_id"`
+	ProductName string                      `json:"product_name"`
+	ProductSlug string                      `json:"product_slug"`
+	SortOrder   int                         `json:"sort_order"`
+	Featured    bool                        `json:"featured"`
+	Variants    []PublicDropVariantResponse `json:"variants"`
+}
+
+type PublicDropVariantResponse struct {
+	VariantID       string `json:"variant_id"`
+	PreorderPrice   int    `json:"preorder_price"`
+	RequiredAdvance int    `json:"required_advance"`
+}
+
 type DropProductResponse struct {
 	ID                string                `json:"id"`
 	DropID            string                `json:"drop_id"`
@@ -377,6 +411,33 @@ func ToDropDetailResponse(d *Drop, products []DropProductResponse) DropDetailRes
 	return DropDetailResponse{
 		DropResponse: ToDropResponse(d),
 		Products:     products,
+	}
+}
+
+func ToPublicDropResponse(detail *DropDetailResponse) PublicDropResponse {
+	products := make([]PublicDropProductResponse, len(detail.Products))
+	for i, product := range detail.Products {
+		variants := make([]PublicDropVariantResponse, len(product.Variants))
+		for j, variant := range product.Variants {
+			variants[j] = PublicDropVariantResponse{
+				VariantID: variant.VariantID, PreorderPrice: variant.PreorderPrice,
+				RequiredAdvance: variant.RequiredAdvance,
+			}
+		}
+		products[i] = PublicDropProductResponse{
+			ProductID: product.ProductID, ProductName: product.ProductName,
+			ProductSlug: product.ProductSlug, SortOrder: product.SortOrder,
+			Featured: product.Featured, Variants: variants,
+		}
+	}
+	return PublicDropResponse{
+		ID: detail.ID, Code: detail.Code, Name: detail.Name, Slug: detail.Slug,
+		Theme: detail.Theme, Description: detail.Description, Status: detail.Status,
+		StartsAt: detail.StartsAt, ClosesAt: detail.ClosesAt,
+		EstimatedProductionStart: detail.EstimatedProductionStart,
+		EstimatedDeliveryStart:   detail.EstimatedDeliveryStart,
+		EstimatedDeliveryEnd:     detail.EstimatedDeliveryEnd,
+		PaymentRule:              detail.PaymentRule, Products: products,
 	}
 }
 

@@ -11,6 +11,7 @@ type Service interface {
 	// Drops
 	CreateDrop(ctx context.Context, req CreateDropRequest) (*DropResponse, error)
 	GetDrop(ctx context.Context, id string) (*DropDetailResponse, error)
+	GetCurrentPublicDrop(ctx context.Context) (*PublicDropResponse, error)
 	ListDrops(ctx context.Context, filter DropFilter) ([]DropResponse, error)
 	UpdateDrop(ctx context.Context, id string, req UpdateDropRequest) (*DropResponse, error)
 	UpdateDropStatus(ctx context.Context, id string, req UpdateDropStatusRequest) (*DropResponse, error)
@@ -124,6 +125,39 @@ func (s *service) GetDrop(ctx context.Context, id string) (*DropDetailResponse, 
 
 	resp := ToDropDetailResponse(d, productResps)
 	return &resp, nil
+}
+
+func (s *service) GetCurrentPublicDrop(ctx context.Context) (*PublicDropResponse, error) {
+	drops, err := s.repo.ListDrops(ctx, DropFilter{})
+	if err != nil {
+		return nil, err
+	}
+
+	// Prefer campaigns that can currently accept orders, then upcoming drops,
+	// then the active post-close campaign customers may still be tracking.
+	priority := []string{
+		DropStatusClosingSoon,
+		DropStatusLive,
+		DropStatusScheduled,
+		DropStatusClosed,
+		DropStatusProductionPending,
+		DropStatusInProduction,
+		DropStatusFulfilled,
+	}
+	for _, status := range priority {
+		for i := range drops {
+			if drops[i].Status == status {
+				detail, err := s.GetDrop(ctx, drops[i].ID)
+				if err != nil {
+					return nil, err
+				}
+				resp := ToPublicDropResponse(detail)
+				return &resp, nil
+			}
+		}
+	}
+
+	return nil, ErrDropNotFound
 }
 
 func (s *service) ListDrops(ctx context.Context, filter DropFilter) ([]DropResponse, error) {

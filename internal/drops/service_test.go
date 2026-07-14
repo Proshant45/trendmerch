@@ -159,6 +159,19 @@ func (r *fakeRepository) FindDropVariantByID(ctx context.Context, id string) (*D
 	return dv, nil
 }
 
+func (r *fakeRepository) FindDropVariantByDropAndVariant(ctx context.Context, dropID, variantID string) (*DropVariant, error) {
+	for _, dv := range r.dropVariants {
+		if dv.VariantID != variantID {
+			continue
+		}
+		dp, ok := r.dropProducts[dv.DropProductID]
+		if ok && dp.DropID == dropID {
+			return dv, nil
+		}
+	}
+	return nil, ErrDropVariantNotFound
+}
+
 func (r *fakeRepository) ListDropVariantsByDropProduct(ctx context.Context, dropProductID string) ([]DropVariant, error) {
 	result := []DropVariant{}
 	for _, dv := range r.dropVariants {
@@ -295,6 +308,68 @@ func TestCreateDropAutoGeneratesCodeAndSlug(t *testing.T) {
 	}
 	if resp.PaymentRule != PaymentRuleAdvanceRequired {
 		t.Errorf("expected payment rule advance_required, got %s", resp.PaymentRule)
+	}
+}
+
+func TestGetCurrentPublicDropPrefersOpenCampaignAndReturnsAssortment(t *testing.T) {
+	repo := newFakeRepository()
+	pr := newFakeProductReader()
+	pr.addProduct("prod-scheduled", "Scheduled Tee", "scheduled-tee", 90000)
+	pr.addProduct("prod-live", "Live Tee", "live-tee", 120000)
+	pr.addVariant("variant-live", "prod-live", "LIVE-M", true)
+	svc := NewService(repo, pr)
+
+	scheduled, err := svc.CreateDrop(t.Context(), CreateDropRequest{Name: "Upcoming Drop"})
+	if err != nil {
+		t.Fatalf("creating scheduled drop: %v", err)
+	}
+	repo.drops[scheduled.ID].Status = DropStatusScheduled
+
+	live, err := svc.CreateDrop(t.Context(), CreateDropRequest{Code: "DROP-002", Name: "Open Drop"})
+	if err != nil {
+		t.Fatalf("creating live drop: %v", err)
+	}
+	minimum := 24
+	dp, err := svc.AddDropProduct(t.Context(), live.ID, AddDropProductRequest{
+		ProductID:         "prod-live",
+		ProductionMinimum: &minimum,
+	})
+	if err != nil {
+		t.Fatalf("adding live product: %v", err)
+	}
+	_, err = svc.AddDropVariant(t.Context(), dp.ID, AddDropVariantRequest{
+		VariantID: "variant-live", PreorderPrice: 120000, RequiredAdvance: 50000,
+	})
+	if err != nil {
+		t.Fatalf("adding live variant: %v", err)
+	}
+	repo.drops[live.ID].Status = DropStatusLive
+
+	got, err := svc.GetCurrentPublicDrop(t.Context())
+	if err != nil {
+		t.Fatalf("getting current public drop: %v", err)
+	}
+	if got.ID != live.ID {
+		t.Fatalf("expected live drop %s, got %s", live.ID, got.ID)
+	}
+	if len(got.Products) != 1 || len(got.Products[0].Variants) != 1 {
+		t.Fatalf("expected configured assortment, got %#v", got.Products)
+	}
+}
+
+func TestGetCurrentPublicDropReturnsNotFoundWithoutPublicCampaign(t *testing.T) {
+	repo := newFakeRepository()
+	pr := newFakeProductReader()
+	svc := NewService(repo, pr)
+
+	_, err := svc.CreateDrop(t.Context(), CreateDropRequest{Name: "Draft Drop"})
+	if err != nil {
+		t.Fatalf("creating draft drop: %v", err)
+	}
+
+	_, err = svc.GetCurrentPublicDrop(t.Context())
+	if err != ErrDropNotFound {
+		t.Fatalf("expected ErrDropNotFound, got %v", err)
 	}
 }
 

@@ -30,6 +30,7 @@ type Repository interface {
 	// Drop Variants
 	CreateDropVariant(ctx context.Context, dv *DropVariant) error
 	FindDropVariantByID(ctx context.Context, id string) (*DropVariant, error)
+	FindDropVariantByDropAndVariant(ctx context.Context, dropID, variantID string) (*DropVariant, error)
 	ListDropVariantsByDropProduct(ctx context.Context, dropProductID string) ([]DropVariant, error)
 	CountDropVariantsByDropProduct(ctx context.Context, dropProductID string) (int64, error)
 	UpdateDropVariant(ctx context.Context, dv *DropVariant) error
@@ -191,6 +192,21 @@ func (r *SQLRepository) FindDropVariantByID(ctx context.Context, id string) (*Dr
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDropVariantNotFound
 		}
+		return nil, err
+	}
+	return &dv, nil
+}
+
+func (r *SQLRepository) FindDropVariantByDropAndVariant(ctx context.Context, dropID, variantID string) (*DropVariant, error) {
+	var dv DropVariant
+	err := r.db.WithContext(ctx).
+		Joins("JOIN drop_products ON drop_products.id = drop_variants.drop_product_id").
+		Where("drop_products.drop_id = ? AND drop_variants.variant_id = ?", dropID, variantID).
+		First(&dv).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrDropVariantNotFound
+	}
+	if err != nil {
 		return nil, err
 	}
 	return &dv, nil

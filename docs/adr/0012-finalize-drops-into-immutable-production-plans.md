@@ -1,0 +1,3 @@
+# ADR 0012: Finalize Drops Into Immutable Production Plans
+
+Closing a Drop only ends customer demand and begins payment and minimum-quantity reconciliation; it does not start production. An explicit idempotent Drop Finalization locks financially eligible quantities and preorder-line allocations into an immutable Production Plan from which Vendor exports and one or more Production Batches are created. The plan may be revised with audit only before any batch starts; production-time discrepancies use batch, substitution, cancellation, and refund workflows instead of rewriting history. This boundary prevents delayed manual payment review or mutable Order queries from silently changing Vendor commitments.

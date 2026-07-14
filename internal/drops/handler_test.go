@@ -66,12 +66,44 @@ func TestGetDropHandlerReturnsDetailWithProducts(t *testing.T) {
 		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	var resp DropDetailResponse
+	var resp PublicDropResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 	if len(resp.Products) != 1 {
 		t.Errorf("expected 1 product, got %d", len(resp.Products))
+	}
+}
+
+func TestGetCurrentPublicDropHandlerReturnsLiveCampaign(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	repo := newFakeRepository()
+	pr := newFakeProductReader()
+	svc := NewService(repo, pr)
+	created, err := svc.CreateDrop(t.Context(), CreateDropRequest{Name: "Public Drop"})
+	if err != nil {
+		t.Fatalf("creating drop: %v", err)
+	}
+	repo.drops[created.ID].Status = DropStatusLive
+
+	handler := NewHandler(svc)
+	router := gin.New()
+	router.GET("/drops/current", handler.GetCurrentPublicDrop)
+
+	req := httptest.NewRequest(http.MethodGet, "/drops/current", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp DropDetailResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.ID != created.ID || resp.Status != DropStatusLive {
+		t.Fatalf("expected live drop %s, got %#v", created.ID, resp)
 	}
 }
 

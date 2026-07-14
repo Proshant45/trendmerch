@@ -46,6 +46,10 @@ _Avoid_: Product availability, product creation
 The purchasable combination of a Product's Option Values, with its own SKU, price, status, and inventory identity; a Product without configurable options has one default Product Variant.
 _Avoid_: SKU item, option
 
+**Selling Mode**:
+The single customer-facing route through which a Product is currently purchasable: ready stock, preorder, or unavailable; a Product cannot be offered as ready stock and preorder at the same time.
+_Avoid_: Product type, fulfillment type, stock product, preorder product
+
 **Product Option**:
 An ordered configurable dimension of a Product, such as size, color, material, or style.
 _Avoid_: Variant type, attribute
@@ -100,13 +104,85 @@ _Avoid_: Warehouse field, stock source
 A limited preorder campaign with its own products, close date, payment rule, and production timeline.
 _Avoid_: Campaign, launch
 
+**Drop Product**:
+A reusable catalog Product selected for sale through a Drop; it may be created during Drop preparation but does not belong exclusively to that Drop. A Product may participate in multiple Drops over time, but their preorder windows cannot overlap; while one is active, the Product is not also offered as Ready Stock.
+_Avoid_: Preorder product, drop-only product, duplicate product
+
+**Drop Variant**:
+An active Product Variant explicitly selected for preorder within a Drop, with a price and required advance resolved from optional Drop or catalog defaults while drafting and snapshotted when scheduled. Selecting a Drop Product does not automatically make all of its variants available unless the admin chooses them all.
+_Avoid_: Drop SKU, preorder SKU, drop option
+
+**Required Advance**:
+The verified upfront amount needed to confirm a preorder line, defined per Drop Variant with an optional Drop default and preserved with the Order Item's commercial terms.
+_Avoid_: Partial payment, deposit field, Drop-wide multiplication
+
+**Preorder Promotion Eligibility**:
+The explicit permission for a promotion to apply to preorder demand, optionally limited to particular Drops or Products; a preorder discount does not reduce Required Advance unless its terms explicitly say so.
+_Avoid_: Universal coupon, automatic Drop discount, price override
+
+**Drop Activation**:
+The transition that makes a Drop customer-orderable and switches each of its Drop Products to preorder Selling Mode; selecting a Product for a draft or scheduled Drop does not activate its preorder offer.
+_Avoid_: Product activation, drop publication, scheduling
+
+**Drop Readiness**:
+The condition required to schedule or activate a Drop: its sales and delivery windows, payment terms, Products, selected Variants, and prices are complete and valid, its selected catalog entries are storefront-ready, and none conflicts with another Drop window.
+_Avoid_: Draft validation, publish validation, completeness flag
+
+**Drop Catalog Commitment**:
+The protection a scheduled or live Drop places on its selected Products and Variants, preventing catalog changes that would invalidate its promised preorder offer until the selection or Drop is explicitly changed.
+_Avoid_: Database lock, inventory reservation, product ownership
+
+**Drop Sales Window**:
+The interval from a Drop's opening time through its closing time during which its Drop Variants are preorderable; its boundaries automatically activate and close the Drop, and a closed window never reopens to new demand. “Closing soon” is only a label derived from the approaching close time.
+_Avoid_: Campaign duration, active dates, closing-soon status
+
+**Drop Terms**:
+The Drop's selected Products and Variants, prices, payment requirements, sales window, and delivery promise. Terms are materialized when scheduled and may change only through an intentional validated edit; they become commercially locked at Drop Activation, after which promise changes require an explicit audited operation.
+_Avoid_: Drop settings, campaign configuration, editable fields
+
+**Drop Finalization**:
+The audited decision after a Drop closes that resolves pending demand and Production Minimums, locks confirmed quantities by Drop Variant, handles ineligible preorder lines and their financial consequences, and makes the Drop ready for production.
+_Avoid_: Drop closing, production start, order export
+
 **Preorder**:
-A customer purchase tied to a drop, where production starts after the drop closes and required payment is verified or owner-approved.
+A customer Order for Drop Variants whose production begins after the Drop closes; submission records demand, while confirmation determines whether it is included in production.
 _Avoid_: Backorder, reservation
+
+**Pending Preorder**:
+A submitted Preorder awaiting commercial confirmation; it is visible to the customer and admins but does not count toward the Drop threshold or production quantity.
+_Avoid_: Pending-payment order, reserved preorder, unconfirmed sale
+
+**Confirmed Preorder**:
+A Preorder whose required payment has been verified or whose production eligibility has been explicitly approved by an Admin User; it counts toward the Drop threshold and production quantity.
+_Avoid_: Paid order, completed preorder, reserved stock
+
+**Production Minimum**:
+The minimum confirmed quantity required to produce one Drop Product, aggregated across its selected Drop Variants; an Admin User may explicitly approve production below that minimum.
+_Avoid_: Drop-wide minimum, sales target, variant stock
+
+**Partial Preorder Cancellation**:
+The cancellation of ineligible Order Items from a Preorder while eligible items remain committed; its financial outcome is recalculated without erasing the original terms or cancellation reason.
+_Avoid_: Whole-order cancellation, item deletion, order edit
+
+**Preorder Cancellation**:
+The withdrawal of preorder demand before production: customers may cancel during the live Drop window, payment awaiting verification requires a cancellation request, and post-close exceptions require Admin User approval before production starts.
+_Avoid_: Drop cancellation, return, item deletion
+
+**Preorder Checkout**:
+The authenticated workflow for ordering Drop Variants from one live Drop; the server derives their Products, prices, payment requirements, and preorder eligibility rather than accepting those facts from the customer.
+_Avoid_: Generic order creation, drop order form, client-declared preorder
+
+**Preorder Cart Boundary**:
+The rule that one Preorder contains items from exactly one Drop and no Ready Stock; a customer-facing mixed cart is checked out as separate Orders with their own terms and delivery promises.
+_Avoid_: Mixed-fulfillment order, multi-Drop order, combined shipment promise
 
 **Ready Stock**:
 Product quantity already available for confirmation and dispatch without waiting for drop production.
 _Avoid_: Inventory-first product, warehouse stock
+
+**Ready-Stock Restoration**:
+The explicit admin decision after Drop Finalization to return a Product to ready-stock Selling Mode after verifying its Available Stock; Drop closing or production progress never republishes it automatically.
+_Avoid_: Automatic reactivation, surplus receipt, Drop completion
 
 **Ready Stock Checkout**:
 The authenticated customer workflow for ordering ready-stock product variants before admin confirmation and Stock Reservation.
@@ -184,13 +260,25 @@ _Avoid_: Hidden rounding, decimal remainder
 A customer-submitted bKash, Nagad, or bank payment that requires admin verification.
 _Avoid_: Online payment, gateway payment
 
+**Timely Payment Attempt**:
+A preorder payment attempt submitted before the Drop closes; it remains eligible for verification during reconciliation and blocks Drop Finalization until resolved.
+_Avoid_: Verified-before-close payment, late admin review, automatic expiry
+
+**Payment Correction Window**:
+A Drop-defined, pre-advertised period after closing—24 hours by default—to replace a rejected Timely Payment Attempt for the same Pending Preorder; it cannot create new demand or change quantities and blocks finalization until resolved or expired.
+_Avoid_: Late payment, Drop reopening, new payment window
+
 **Payment Verification**:
 The admin decision that a submitted manual payment is valid and can affect order or production readiness.
 _Avoid_: Payment success, transaction submission
 
+**Refund Obligation**:
+The verified amount TrendMerch owes after a cancellation or adjustment; it remains financially unsettled until an actual refund is recorded and verified in the Payment lifecycle.
+_Avoid_: Completed refund, cancelled payment, automatic repayment
+
 **Payment Plan**:
-The agreed way an order will be paid, such as COD-only, full prepaid, advance then COD, or advance then manual payment.
-_Avoid_: Payment method
+The Drop-defined timing for settling a Preorder: full prepaid, advance then pre-delivery payment, or advance then COD; the customer chooses a permitted Payment Method but does not choose different payment timing.
+_Avoid_: Payment method, customer-selected plan, payment rule
 
 **COD**:
 Cash on delivery, where money is collected through the courier workflow and is not final revenue until courier payout is received.
@@ -203,6 +291,10 @@ _Avoid_: Shipping, shipment
 **Delivery Zone**:
 The delivery pricing bucket selected for an order, starting with inside Dhaka and outside Dhaka.
 _Avoid_: Delivery category, shipping zone
+
+**Preorder Delivery Charge**:
+The single delivery charge for one Preorder; partial cancellation preserves it while any line remains, and full cancellation before shipment removes it.
+_Avoid_: Per-product shipping, batch delivery fee, non-refundable delivery fee
 
 **Delivery Failure**:
 A failed courier delivery attempt that must record a reason and may affect future payment requirements for the customer.
@@ -233,8 +325,56 @@ _Avoid_: Chat message, support ticket
 ### Production and Operations
 
 **Production Batch**:
-A grouped production run for drop, custom, bulk, or restock work with locked quantities and vendor coordination.
+A Vendor-oriented production run for drop, custom, bulk, or restock work with locked Variant quantities; one Drop may be executed through multiple Production Batches, and its production state summarizes their progress.
 _Avoid_: Manufacturing job, purchase order
+
+**Production Plan**:
+The immutable output of Drop Finalization containing financially eligible quantities by Drop Variant, their preorder-line allocations, and Production Minimum decisions; Production Batches and Vendor exports derive from it, and corrections create audited revisions.
+_Avoid_: Live order export, mutable quantity report, Production Batch
+
+**Drop Production Completion**:
+The point when every committed unit across a Drop's Production Batches has completed production; it does not mean that customer Orders have been shipped or delivered.
+_Avoid_: Drop fulfillment, order completion, delivery completion
+
+**Drop Archive**:
+The removal of a production-complete Drop from active discovery and operational queues while retaining its read-only public page, commercial history, Orders, and audit records.
+_Avoid_: Drop deletion, order completion, hidden history
+
+**Drop Cancellation**:
+The audited termination of a Drop before production begins, including the cancellation and financial resolution of affected preorder lines after activation; once production starts, failures are resolved through Production Batches and affected preorder lines instead.
+_Avoid_: Batch failure, archive, closing early
+
+**Preorder Allocation**:
+The assignment of received, accepted production units directly to confirmed preorder Order Items; committed units do not become Available Stock, while genuine sellable surplus may enter On-hand Stock through inventory receipt.
+_Avoid_: Stock reservation, preorder inventory, automatic restock
+
+**Production Shortage**:
+The condition where accepted produced quantity cannot satisfy confirmed preorder demand; allocation follows confirmation-time priority, and affected lines require an explicit replacement, substitution, or cancellation outcome.
+_Avoid_: Stock shortage, overselling, silent quantity adjustment
+
+**Production Surplus**:
+Accepted produced quantity beyond confirmed preorder commitments; it remains outside Available Stock until explicitly received into inventory and never restores ready-stock Selling Mode by itself.
+_Avoid_: Unallocated preorder stock, automatic restock, free inventory
+
+**Production Batch Failure**:
+A recorded inability to complete some or all committed quantities in a Production Batch; it keeps the Drop's production unresolved until every affected unit has replacement, substitution, or cancellation treatment.
+_Avoid_: Drop cancellation, production completion, inventory shortage
+
+**Preorder Substitution**:
+A proposed replacement for an unavailable Drop Variant that becomes binding only after recorded Customer approval; absent approval by the response deadline, the affected line is cancelled with its financial consequence.
+_Avoid_: Admin replacement, automatic size change, equivalent product
+
+**Preorder Fulfillment Readiness**:
+The condition where every remaining Order Item in a Preorder has its required accepted production units allocated; initial preorder fulfillment does not split one Order into separate shipments.
+_Avoid_: Partial shipment, first-item readiness, batch completion
+
+**Preorder Production Progress**:
+The Order-level summary derived from Drop Finalization, relevant Production Batches, and Preorder Allocation: production pending, in production, or ready to ship; Delivery begins only after fulfillment readiness.
+_Avoid_: Manually edited order status, Drop status, delivery status
+
+**Customer Notice**:
+A reliable, retryable message about a material preorder, payment, production, cancellation, refund, substitution, or fulfillment event; delivery failure does not reverse the underlying business decision.
+_Avoid_: Transaction prerequisite, admin note, optional status update
 
 **Vendor**:
 An external production partner that can manufacture or finish T-shirts for TrendMerch.

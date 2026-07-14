@@ -49,6 +49,16 @@ func (h *Handler) GetDrop(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+func (h *Handler) GetCurrentPublicDrop(c *gin.Context) {
+	resp, err := h.svc.GetCurrentPublicDrop(c.Request.Context())
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 func (h *Handler) ListDrops(c *gin.Context) {
 	filter := DropFilter{
 		Status: c.Query("status"),

@@ -22,6 +22,10 @@ import {
   configureProductOptions,
   updateVariantMerchandising,
   type ProductOptionInput,
+  createCategoryImageUploadURL,
+  setCategoryImage,
+  deleteCategoryImage,
+  type SetCategoryImageInput,
 } from "@/lib/api/catalog"
 import { requireAdminToken } from "@/lib/auth/session"
 import {
@@ -408,6 +412,43 @@ export async function deleteCategoryAction(categoryId: string) {
   await deleteCategory(token, categoryId)
   revalidatePath("/admin/categories")
   revalidatePath("/admin/products")
+}
+
+export async function requestCategoryImageUploadURLAction(categoryId: string, input: unknown): Promise<CatalogActionResult<ImageUploadURLResponse>> {
+  const parsed = imageUploadURLSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, message: "Check the selected image file." }
+  const token = await requireAdminToken()
+  try {
+    return { ok: true, data: await createCategoryImageUploadURL(token, categoryId, parsed.data) }
+  } catch (error) {
+    return apiActionError(error, "Could not prepare category image upload.")
+  }
+}
+
+export async function setCategoryImageAction(categoryId: string, input: SetCategoryImageInput) {
+  const parsed = z.object({ object_key: z.string().min(1), url: z.string().min(1), alt_text: z.string().optional() }).safeParse(input)
+  if (!parsed.success) return { ok: false as const, message: "Check the category image metadata." }
+  const token = await requireAdminToken()
+  try {
+    const category = await setCategoryImage(token, categoryId, parsed.data)
+    revalidatePath("/")
+    revalidatePath("/admin/categories")
+    return { ok: true as const, data: category }
+  } catch (error) {
+    return apiActionError(error, "Could not save category image.")
+  }
+}
+
+export async function deleteCategoryImageAction(categoryId: string) {
+  const token = await requireAdminToken()
+  try {
+    const category = await deleteCategoryImage(token, categoryId)
+    revalidatePath("/")
+    revalidatePath("/admin/categories")
+    return { ok: true as const, data: category }
+  } catch (error) {
+    return apiActionError(error, "Could not remove category image.")
+  }
 }
 
 const productOptionsSchema = z.array(z.object({

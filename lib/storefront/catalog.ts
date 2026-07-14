@@ -50,7 +50,7 @@ export async function getStorefrontCatalog(
       });
 
       const categories: PublicCategory[] = options.includeCategories
-        ? Array.from(new Set(readyStock.map((product) => product.merchandiseType))).map((name, index) => ({ id: `preview-${index}`, name, slug: merchandiseTypeSlug(name), sort_order: index, status: "active" }))
+        ? Array.from(new Set(readyStock.map((product) => product.merchandiseType))).map((name, index) => ({ id: `preview-${index}`, name, slug: merchandiseTypeSlug(name), description: `Browse ${name.toLowerCase()} across the current catalogue.`, image_url: previewCategoryImage(name), sort_order: index, status: "active" }))
         : [];
       const products = preview.map<StorefrontProduct>((product) => ({ ...product, variants: [] }));
       return { categories, products, total: products.length, available: true, isPreview: true };
@@ -58,6 +58,14 @@ export async function getStorefrontCatalog(
 
     return { categories: [], products: [], total: 0, available: false, isPreview: false };
   }
+}
+
+function previewCategoryImage(name: string) {
+  const normalized = name.toLowerCase()
+  if (normalized.includes("hood")) return "/images/cha_stall_tee.jpg"
+  if (normalized.includes("cap")) return "/images/bengali_script_tee.jpg"
+  if (normalized.includes("bag")) return "/images/neon_rickshaw_back.jpg"
+  return "/images/neon_rickshaw_tee.jpg"
 }
 
 function merchandiseTypeSlug(value: string) {

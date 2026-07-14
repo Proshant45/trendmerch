@@ -29,6 +29,12 @@ export type UpdateCategoryInput = {
   parent_category_id?: string | null
 }
 
+export type SetCategoryImageInput = {
+  object_key: string
+  url: string
+  alt_text?: string
+}
+
 export async function listCategories(token: string) {
   return apiFetch<Category[]>("/admin/categories", { token })
 }
@@ -62,6 +68,33 @@ export async function updateCategory(
 
 export async function deleteCategory(token: string, id: string) {
   return apiFetch<void>(`/admin/categories/${id}`, {
+    method: "DELETE",
+    token,
+  })
+}
+
+export async function createCategoryImageUploadURL(
+  token: string,
+  categoryId: string,
+  input: CreateImageUploadURLInput,
+) {
+  return apiFetch<ImageUploadURLResponse>(`/admin/categories/${categoryId}/image/upload-url`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export async function setCategoryImage(token: string, categoryId: string, input: SetCategoryImageInput) {
+  return apiFetch<Category>(`/admin/categories/${categoryId}/image`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export async function deleteCategoryImage(token: string, categoryId: string) {
+  return apiFetch<Category>(`/admin/categories/${categoryId}/image`, {
     method: "DELETE",
     token,
   })

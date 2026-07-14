@@ -34,6 +34,11 @@ const navSections: AdminNavSection[] = [
         iconName: "reviews",
       },
       {
+        href: "/admin/homepage",
+        label: "Homepage",
+        iconName: "homepage",
+      },
+      {
         href: "/admin/payments",
         label: "Payments",
         iconName: "payments",
@@ -139,7 +144,7 @@ export default async function AdminOperationsLayout({
     items: section.items.filter(
       (item) =>
         user.role === "admin" ||
-        !["/admin/inventory", "/admin/settings/business"].includes(item.href),
+        !["/admin/inventory", "/admin/settings/business", "/admin/homepage"].includes(item.href),
     ),
   }))
 

@@ -12,6 +12,8 @@ export type PublicCategory = {
   description?: string
   sort_order: number
   status: string
+  image_url?: string
+  image_alt_text?: string
 }
 
 export type PublicAvailabilitySummary = {

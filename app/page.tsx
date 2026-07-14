@@ -11,13 +11,13 @@ import Navbar from "@/components/storefront/navbar";
 import ProductCard from "@/components/storefront/product-card";
 import { getStorefrontCatalog } from "@/lib/storefront/catalog";
 import { getStorefrontHeroSlides } from "@/lib/storefront/hero";
-import type { StorefrontProduct } from "@/lib/api/public-catalog";
+import type { PublicCategory, StorefrontProduct } from "@/lib/api/public-catalog";
 import { getCurrentStorefrontDrop } from "@/lib/api/public-drops";
 import { dropStatusLabels } from "@/lib/domain/drops";
 
 export default async function Home() {
   const [catalog, currentDrop, heroSlides] = await Promise.all([
-    getStorefrontCatalog({ sort: "newest", limit: 8 }),
+    getStorefrontCatalog({ sort: "newest", limit: 8 }, { includeCategories: true }),
     getCurrentStorefrontDrop().catch(() => null),
     getStorefrontHeroSlides(),
   ]);
@@ -40,11 +40,8 @@ export default async function Home() {
                 </div>
                 <Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-accent-ink">All merchandise <ArrowRight className="ml-2 size-4" aria-hidden /></Link>
               </div>
-              <div className="mt-8 grid border-y border-border sm:grid-cols-2 lg:grid-cols-4">
-                <FormatLink href="/shop?category=t-shirt" title="T-shirts" body="Graphic, embroidered, regular and oversized" />
-                <FormatLink href="/shop?category=hoodie" title="Hoodies" body="Layered pieces for cooler days and late nights" />
-                <FormatLink href="/shop?category=cap" title="Caps" body="Embroidered and printed headwear" />
-                <FormatLink href="/shop?category=bag" title="Bags" body="Totes, carryalls, and everyday utility" />
+              <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {catalog.categories.map((category) => <FormatLink key={category.id} category={category} />)}
               </div>
             </div>
           </section>
@@ -87,8 +84,11 @@ export default async function Home() {
   );
 }
 
-function FormatLink({ href, title, body }: { href: string; title: string; body: string }) {
-  return <Link href={href} className="group min-h-36 border-b border-border p-5 transition-colors hover:bg-muted/45 sm:border-r lg:border-b-0"><h3 className="text-xl font-semibold">{title}</h3><p className="mt-2 max-w-xs text-sm leading-6 text-muted-foreground">{body}</p><ArrowRight className="mt-5 size-4 text-brand-accent-ink transition-transform group-hover:translate-x-1" aria-hidden /></Link>;
+function FormatLink({ category }: { category: PublicCategory }) {
+  return <Link href={`/shop?category=${encodeURIComponent(category.slug)}`} className="group overflow-hidden rounded-lg border border-border bg-background transition-colors hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2">
+    {category.image_url ? <div className="relative aspect-[4/5] overflow-hidden bg-muted"><Image src={category.image_url} alt={category.image_alt_text ?? ""} fill sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]" /></div> : <div className="flex aspect-[4/5] items-end bg-muted/55 p-5"><span className="text-sm font-medium text-muted-foreground">Explore {category.name.toLowerCase()}</span></div>}
+    <div className="p-5"><div className="flex items-start justify-between gap-3"><h3 className="text-xl font-semibold">{category.name}</h3><ArrowRight className="mt-1 size-4 shrink-0 text-brand-accent-ink transition-transform group-hover:translate-x-1" aria-hidden /></div><p className="mt-2 text-sm leading-6 text-muted-foreground">{category.description || `Browse ${category.name.toLowerCase()} across the current catalogue.`}</p></div>
+  </Link>;
 }
 
 function ProductCollection({ title, body, products, href, muted = false }: { title: string; body: string; products: StorefrontProduct[]; href: string; muted?: boolean }) {

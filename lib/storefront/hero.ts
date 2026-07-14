@@ -21,6 +21,6 @@ export async function getStorefrontHeroSlides(): Promise<HeroSlide[]> {
         status: slide.status,
       }));
   } catch {
-    return previewHeroSlides;
+    return process.env.NODE_ENV === "production" ? [] : previewHeroSlides;
   }
 }

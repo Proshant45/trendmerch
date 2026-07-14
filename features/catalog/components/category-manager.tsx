@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { CategoryImageEditor } from "@/features/catalog/components/category-image-editor"
 import {
   Table,
   TableBody,
@@ -509,6 +510,8 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
                       errors={formState.fieldErrors?.description?.map((message) => ({ message }))}
                     />
                   </Field>
+
+                  <CategoryImageEditor category={editingCategory} onChange={setEditingCategory} />
                 </FieldGroup>
 
                 {formState.message && (

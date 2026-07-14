@@ -25,6 +25,9 @@ export type Category = {
   description?: string
   sort_order: number
   status: CategoryStatus
+  image_object_key?: string
+  image_url?: string
+  image_alt_text?: string
   created_at: string
   updated_at: string
 }

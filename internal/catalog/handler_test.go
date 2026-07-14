@@ -204,7 +204,7 @@ func TestPublicListProductsParsesCategorySlugFeaturedSearchAndPagination(t *test
 	router := gin.New()
 	router.GET("/products", handler.ListPublicProducts)
 
-	req := httptest.NewRequest(http.MethodGet, "/products?category_slug=gents&featured=true&search=graphic&page=1&limit=10&sort=name_asc", nil)
+	req := httptest.NewRequest(http.MethodGet, "/products?category_slug=gents&featured=true&search=graphic&page=1&limit=10&sort=name_asc&selling_mode=ready_stock", nil)
 	rec := httptest.NewRecorder()
 
 	router.ServeHTTP(rec, req)
@@ -222,6 +222,9 @@ func TestPublicListProductsParsesCategorySlugFeaturedSearchAndPagination(t *test
 	}
 	if resp.Total != 1 || len(resp.Data) != 1 || resp.Data[0].Slug != "dhaka-graphic-tee" {
 		t.Fatalf("expected only gents featured graphic product, got total=%d data=%+v", resp.Total, resp.Data)
+	}
+	if repo.lastPublicProductFilter.SellingMode != PublicProductSellingModeReadyStock {
+		t.Fatalf("expected ready-stock selling mode filter, got %q", repo.lastPublicProductFilter.SellingMode)
 	}
 }
 

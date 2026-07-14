@@ -19,3 +19,15 @@ func TestExpectedPaymentAttemptAmountUsesTotalForReadyStock(t *testing.T) {
 		t.Fatalf("expected ready-stock total 133000, got %d", got)
 	}
 }
+
+func TestOptionalPaymentAttemptTextUsesNullForEmptyValues(t *testing.T) {
+	if got := optionalPaymentAttemptText(""); got != nil {
+		t.Fatalf("expected empty rejection text to persist as NULL, got %q", *got)
+	}
+
+	value := "wrong_amount"
+	got := optionalPaymentAttemptText(value)
+	if got == nil || *got != value {
+		t.Fatalf("expected non-empty rejection text to be preserved, got %v", got)
+	}
+}

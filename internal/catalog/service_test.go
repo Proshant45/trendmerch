@@ -13,12 +13,13 @@ import (
 )
 
 type fakeRepository struct {
-	categories   map[string]*Category
-	products     map[string]*Product
-	variants     map[string]*ProductVariant
-	images       map[string]*ProductImage
-	options      map[string][]ProductOption
-	usedProducts map[string]bool
+	categories              map[string]*Category
+	products                map[string]*Product
+	variants                map[string]*ProductVariant
+	images                  map[string]*ProductImage
+	options                 map[string][]ProductOption
+	usedProducts            map[string]bool
+	lastPublicProductFilter PublicProductFilter
 }
 
 func newFakeRepository() *fakeRepository {
@@ -198,6 +199,7 @@ func (r *fakeRepository) ListProducts(ctx context.Context, filter ProductFilter)
 }
 
 func (r *fakeRepository) ListPublicProducts(ctx context.Context, filter PublicProductFilter) (int64, []Product, error) {
+	r.lastPublicProductFilter = filter
 	var prods []Product
 	for _, p := range r.products {
 		if p.Status != ProductStatusActive {

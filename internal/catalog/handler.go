@@ -198,6 +198,7 @@ func (h *Handler) ListPublicProducts(c *gin.Context) {
 		CategorySlug: c.Query("category_slug"),
 		Search:       c.Query("search"),
 		Sort:         c.Query("sort"),
+		SellingMode:  c.Query("selling_mode"),
 	}
 
 	if featuredRaw, ok := c.GetQuery("featured"); ok {

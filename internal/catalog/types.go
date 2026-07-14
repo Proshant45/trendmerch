@@ -42,6 +42,8 @@ const (
 	PublicProductSortNameDesc  = "name_desc"
 	PublicProductSortPriceAsc  = "price_asc"
 	PublicProductSortPriceDesc = "price_desc"
+
+	PublicProductSellingModeReadyStock = "ready_stock"
 )
 
 // --- GORM Models ---
@@ -280,6 +282,7 @@ type PublicProductFilter struct {
 	Page         int
 	Limit        int
 	Sort         string
+	SellingMode  string
 }
 
 type OptionalInt struct {

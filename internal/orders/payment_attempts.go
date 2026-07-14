@@ -238,8 +238,8 @@ func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, 
 			return ErrPaymentAttemptTransition
 		}
 		result.Status = PaymentAttemptRejected
-		result.RejectionReason = reason
-		result.RejectionNote = note
+		result.RejectionReason = optionalPaymentAttemptText(reason)
+		result.RejectionNote = optionalPaymentAttemptText(note)
 		result.ActorType = actor.Type
 		if actor.ID != "" {
 			result.ActorID = &actor.ID
@@ -278,5 +278,19 @@ func (s *readyStockPaymentAttempts) ListPending(ctx context.Context, limit int) 
 }
 
 func toPaymentAttemptResponse(attempt *PaymentAttempt) PaymentAttemptResponse {
-	return PaymentAttemptResponse{ID: attempt.ID, OrderID: attempt.OrderID, Method: attempt.Method, Amount: attempt.Amount, SenderPhone: attempt.SenderPhone, Status: attempt.Status, ExternalReference: attempt.ExternalReference, RejectionReason: attempt.RejectionReason, RejectionNote: attempt.RejectionNote}
+	return PaymentAttemptResponse{ID: attempt.ID, OrderID: attempt.OrderID, Method: attempt.Method, Amount: attempt.Amount, SenderPhone: attempt.SenderPhone, Status: attempt.Status, ExternalReference: attempt.ExternalReference, RejectionReason: paymentAttemptText(attempt.RejectionReason), RejectionNote: paymentAttemptText(attempt.RejectionNote)}
+}
+
+func optionalPaymentAttemptText(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+func paymentAttemptText(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }

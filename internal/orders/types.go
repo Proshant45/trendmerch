@@ -421,8 +421,8 @@ type PaymentAttempt struct {
 	SenderPhone       string    `json:"sender_phone,omitempty"`
 	ExternalReference string    `json:"external_reference,omitempty"`
 	Status            string    `json:"status"`
-	RejectionReason   string    `gorm:"column:rejection_reason;type:text;omitempty" json:"rejection_reason,omitempty"`
-	RejectionNote     string    `gorm:"column:rejection_note;type:text;omitempty" json:"rejection_note,omitempty"`
+	RejectionReason   *string   `gorm:"column:rejection_reason;type:text" json:"rejection_reason,omitempty"`
+	RejectionNote     *string   `gorm:"column:rejection_note;type:text" json:"rejection_note,omitempty"`
 	VerifiedPaymentID *string   `gorm:"type:uuid" json:"verified_payment_id,omitempty"`
 	IdempotencyKey    string    `json:"-"`
 	RequestHash       string    `json:"-"`

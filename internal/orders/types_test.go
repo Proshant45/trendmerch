@@ -42,11 +42,12 @@ func TestValidPaymentRejectionReason(t *testing.T) {
 }
 
 func TestToPaymentAttemptResponsePersistsRejectionFields(t *testing.T) {
+	reason := PaymentRejectionReasonWrongAmount
 	note := "customer sent 400 instead of 500"
 	attempt := &PaymentAttempt{
 		ID: "att-1", OrderID: "order-1", Method: PaymentMethodManualBKash, Amount: 40000,
-		Status: PaymentAttemptRejected, RejectionReason: PaymentRejectionReasonWrongAmount,
-		RejectionNote: note,
+		Status: PaymentAttemptRejected, RejectionReason: &reason,
+		RejectionNote: &note,
 	}
 	response := toPaymentAttemptResponse(attempt)
 	if response.RejectionReason != PaymentRejectionReasonWrongAmount {

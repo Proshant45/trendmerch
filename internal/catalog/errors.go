@@ -12,6 +12,7 @@ var (
 	ErrProductNotFound      = apperr.ErrNotFound
 	ErrVariantNotFound      = apperr.ErrNotFound
 	ErrProductImageNotFound = apperr.ErrNotFound
+	ErrHeroSlideNotFound    = apperr.ErrNotFound
 	ErrDuplicateSlug        = apperr.ErrDuplicateRecord
 	ErrDuplicateVariant     = apperr.ErrDuplicateRecord
 	ErrDuplicateImageObject = apperr.ErrDuplicateRecord
@@ -37,4 +38,7 @@ var (
 	ErrImageStorageNotConfigured      = errors.New("image storage is not configured")
 	ErrProductOptionMigrationRequired = errors.New("product has orders or active reservations; option axes require explicit migration")
 	ErrLastActiveVariant              = errors.New("an active product must retain at least one active variant")
+	ErrHeroSlideNotActivatable        = errors.New("hero slide does not satisfy activation requirements")
+	ErrInvalidDestinationURL          = errors.New("destination_url must be a safe internal path")
+	ErrInvalidSortOrder               = errors.New("sort_order must be non-negative")
 )

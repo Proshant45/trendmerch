@@ -35,6 +35,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	v1.GET("/products", s.catalogHandler.ListPublicProducts)
 	v1.GET("/products/:slug", s.catalogHandler.GetPublicProductBySlug)
 	v1.GET("/drops/current", s.dropsHandler.GetCurrentPublicDrop)
+	v1.GET("/hero-slides", s.catalogHandler.ListPublicHeroSlides)
 
 	// Public Reviews
 	v1.GET("/service-reviews", s.reviewsHandler.ListPublicServiceReviews)
@@ -99,6 +100,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 	catalogAdmin.GET("/categories/:id", s.catalogHandler.GetCategory)
 	catalogAdmin.PUT("/categories/:id", s.catalogHandler.UpdateCategory)
 	catalogAdmin.DELETE("/categories/:id", s.catalogHandler.DeleteCategory)
+	catalogAdmin.POST("/categories/:id/image/upload-url", s.catalogHandler.CreateCategoryImageUploadURL)
+	catalogAdmin.PUT("/categories/:id/image", s.catalogHandler.SetCategoryImage)
+	catalogAdmin.DELETE("/categories/:id/image", s.catalogHandler.DeleteCategoryImage)
 
 	// Catalog Products
 	catalogAdmin.POST("/products", s.catalogHandler.CreateProduct)
@@ -167,6 +171,11 @@ func (s *Server) RegisterRoutes() http.Handler {
 	promotionAdmin.GET("/coupons", s.ordersHandler.ListCoupons)
 	promotionAdmin.POST("/coupons", s.ordersHandler.CreateCoupon)
 	promotionAdmin.PUT("/coupons/:id", s.ordersHandler.UpdateCoupon)
+	promotionAdmin.GET("/hero-slides", s.catalogHandler.ListHeroSlides)
+	promotionAdmin.POST("/hero-slides", s.catalogHandler.CreateHeroSlide)
+	promotionAdmin.PUT("/hero-slides/:id", s.catalogHandler.UpdateHeroSlide)
+	promotionAdmin.DELETE("/hero-slides/:id", s.catalogHandler.DeleteHeroSlide)
+	promotionAdmin.POST("/hero-slides/images/upload-url", s.catalogHandler.CreateHeroSlideImageUploadURL)
 	inventoryAdmin := adminRoutes.Group("/inventory", s.requirePermission(admin.PermissionInventoryAdjust))
 	inventoryAdmin.POST("/adjustments", s.adjustInventory)
 	inventoryAdmin.GET("/reconciliation", s.inventoryReconciliation)

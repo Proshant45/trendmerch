@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -15,9 +16,20 @@ type Service interface {
 	CreateCategory(ctx context.Context, req CreateCategoryRequest) (*CategoryResponse, error)
 	GetCategory(ctx context.Context, id string) (*CategoryResponse, error)
 	ListCategories(ctx context.Context) ([]CategoryResponse, error)
-	ListPublicCategories(ctx context.Context) ([]CategoryResponse, error)
+	ListPublicCategories(ctx context.Context) ([]PublicCategoryResponse, error)
 	UpdateCategory(ctx context.Context, id string, req UpdateCategoryRequest) (*CategoryResponse, error)
 	DeleteCategory(ctx context.Context, id string) error
+	CreateCategoryImageUploadURL(ctx context.Context, categoryID string, req CreateImageUploadURLRequest) (*ImageUploadURLResponse, error)
+	SetCategoryImage(ctx context.Context, categoryID string, req SetCategoryImageRequest) (*CategoryResponse, error)
+	DeleteCategoryImage(ctx context.Context, categoryID string) (*CategoryResponse, error)
+
+	// Homepage hero slides
+	ListPublicHeroSlides(ctx context.Context) ([]PublicHeroSlideResponse, error)
+	ListHeroSlides(ctx context.Context) ([]HeroSlideResponse, error)
+	CreateHeroSlideImageUploadURL(ctx context.Context, req CreateImageUploadURLRequest) (*ImageUploadURLResponse, error)
+	CreateHeroSlide(ctx context.Context, req CreateHeroSlideRequest) (*HeroSlideResponse, error)
+	UpdateHeroSlide(ctx context.Context, id string, req UpdateHeroSlideRequest) (*HeroSlideResponse, error)
+	DeleteHeroSlide(ctx context.Context, id string) error
 
 	// Products
 	CreateProduct(ctx context.Context, req CreateProductRequest) (*ProductResponse, error)
@@ -108,15 +120,15 @@ func (s *service) ListCategories(ctx context.Context) ([]CategoryResponse, error
 	return resps, nil
 }
 
-func (s *service) ListPublicCategories(ctx context.Context) ([]CategoryResponse, error) {
+func (s *service) ListPublicCategories(ctx context.Context) ([]PublicCategoryResponse, error) {
 	categories, err := s.repo.ListPublicCategories(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	resps := make([]CategoryResponse, len(categories))
+	resps := make([]PublicCategoryResponse, len(categories))
 	for i := range categories {
-		resps[i] = ToCategoryResponse(&categories[i])
+		resps[i] = ToPublicCategoryResponse(&categories[i])
 	}
 	return resps, nil
 }
@@ -187,6 +199,199 @@ func (s *service) ensureCategoryIsNotDescendant(ctx context.Context, categoryID,
 		currentID = *category.ParentCategoryID
 	}
 	return nil
+}
+
+func (s *service) CreateCategoryImageUploadURL(ctx context.Context, categoryID string, req CreateImageUploadURLRequest) (*ImageUploadURLResponse, error) {
+	if _, err := s.repo.FindCategoryByID(ctx, categoryID); err != nil {
+		return nil, err
+	}
+	return s.createMediaUploadURL(ctx, fmt.Sprintf("categories/%s", categoryID), req)
+}
+
+func (s *service) SetCategoryImage(ctx context.Context, categoryID string, req SetCategoryImageRequest) (*CategoryResponse, error) {
+	cat, err := s.repo.FindCategoryByID(ctx, categoryID)
+	if err != nil {
+		return nil, err
+	}
+	objectKey := strings.TrimSpace(req.ObjectKey)
+	if !strings.HasPrefix(objectKey, "categories/"+categoryID+"/") || strings.TrimSpace(req.URL) == "" {
+		return nil, ErrInvalidImageObjectKey
+	}
+	cat.ImageObjectKey, cat.ImageURL, cat.ImageAltText = objectKey, strings.TrimSpace(req.URL), strings.TrimSpace(req.AltText)
+	if err := s.repo.UpdateCategory(ctx, cat); err != nil {
+		return nil, err
+	}
+	resp := ToCategoryResponse(cat)
+	return &resp, nil
+}
+
+func (s *service) DeleteCategoryImage(ctx context.Context, categoryID string) (*CategoryResponse, error) {
+	cat, err := s.repo.FindCategoryByID(ctx, categoryID)
+	if err != nil {
+		return nil, err
+	}
+	cat.ImageObjectKey, cat.ImageURL, cat.ImageAltText = "", "", ""
+	if err := s.repo.UpdateCategory(ctx, cat); err != nil {
+		return nil, err
+	}
+	resp := ToCategoryResponse(cat)
+	return &resp, nil
+}
+
+func (s *service) ListPublicHeroSlides(ctx context.Context) ([]PublicHeroSlideResponse, error) {
+	slides, err := s.repo.ListPublicHeroSlides(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PublicHeroSlideResponse, len(slides))
+	for i := range slides {
+		out[i] = ToPublicHeroSlideResponse(&slides[i])
+	}
+	return out, nil
+}
+
+func (s *service) ListHeroSlides(ctx context.Context) ([]HeroSlideResponse, error) {
+	slides, err := s.repo.ListHeroSlides(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return heroSlideResponses(slides), nil
+}
+
+func (s *service) CreateHeroSlideImageUploadURL(ctx context.Context, req CreateImageUploadURLRequest) (*ImageUploadURLResponse, error) {
+	return s.createMediaUploadURL(ctx, "hero-slides", req)
+}
+
+func (s *service) createMediaUploadURL(ctx context.Context, prefix string, req CreateImageUploadURLRequest) (*ImageUploadURLResponse, error) {
+	if s.imageSigner == nil {
+		return nil, ErrImageStorageNotConfigured
+	}
+	contentType := normalizeContentType(req.ContentType)
+	ext, ok := productImageExtension(contentType)
+	if !ok {
+		return nil, ErrInvalidImageContentType
+	}
+	if req.ContentLength <= 0 || req.ContentLength > MaxProductImageUploadBytes {
+		return nil, ErrInvalidImageContentLength
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+	objectKey := fmt.Sprintf("%s/%s%s", strings.TrimSuffix(prefix, "/"), id.String(), ext)
+	uploadURL, publicURL, expiresAt, err := s.imageSigner.PresignImageUpload(ctx, objectKey, contentType, req.ContentLength)
+	if err != nil {
+		return nil, err
+	}
+	return &ImageUploadURLResponse{ObjectKey: objectKey, UploadURL: uploadURL, PublicURL: publicURL, ExpiresAt: expiresAt}, nil
+}
+
+func (s *service) CreateHeroSlide(ctx context.Context, req CreateHeroSlideRequest) (*HeroSlideResponse, error) {
+	slide := &HeroSlide{DesktopObjectKey: strings.TrimSpace(req.DesktopObjectKey), DesktopImageURL: strings.TrimSpace(req.DesktopImageURL), MobileObjectKey: strings.TrimSpace(req.MobileObjectKey), MobileImageURL: strings.TrimSpace(req.MobileImageURL), AltText: strings.TrimSpace(req.AltText), DestinationURL: strings.TrimSpace(req.DestinationURL), SortOrder: req.SortOrder, Status: normalizeHeroStatus(req.Status)}
+	if err := validateHeroSlide(slide); err != nil {
+		return nil, err
+	}
+	if err := s.repo.CreateHeroSlide(ctx, slide); err != nil {
+		return nil, err
+	}
+	resp := ToHeroSlideResponse(slide)
+	return &resp, nil
+}
+
+func (s *service) UpdateHeroSlide(ctx context.Context, id string, req UpdateHeroSlideRequest) (*HeroSlideResponse, error) {
+	slide, err := s.findHeroSlide(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if req.DesktopObjectKey != nil {
+		slide.DesktopObjectKey = strings.TrimSpace(*req.DesktopObjectKey)
+	}
+	if req.DesktopImageURL != nil {
+		slide.DesktopImageURL = strings.TrimSpace(*req.DesktopImageURL)
+	}
+	if req.MobileObjectKey != nil {
+		slide.MobileObjectKey = strings.TrimSpace(*req.MobileObjectKey)
+	}
+	if req.MobileImageURL != nil {
+		slide.MobileImageURL = strings.TrimSpace(*req.MobileImageURL)
+	}
+	if req.AltText != nil {
+		slide.AltText = strings.TrimSpace(*req.AltText)
+	}
+	if req.DestinationURL != nil {
+		slide.DestinationURL = strings.TrimSpace(*req.DestinationURL)
+	}
+	if req.SortOrder != nil {
+		slide.SortOrder = *req.SortOrder
+	}
+	if req.Status != nil {
+		slide.Status = normalizeHeroStatus(*req.Status)
+	}
+	if err := validateHeroSlide(slide); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateHeroSlide(ctx, slide); err != nil {
+		return nil, err
+	}
+	resp := ToHeroSlideResponse(slide)
+	return &resp, nil
+}
+
+func (s *service) DeleteHeroSlide(ctx context.Context, id string) error {
+	slide, err := s.findHeroSlide(ctx, id)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	slide.DeletedAt, slide.Status = &now, HeroSlideStatusInactive
+	return s.repo.ArchiveHeroSlide(ctx, slide)
+}
+
+func (s *service) findHeroSlide(ctx context.Context, id string) (*HeroSlide, error) {
+	return s.repo.FindHeroSlideByID(ctx, id)
+}
+
+func heroSlideResponses(slides []HeroSlide) []HeroSlideResponse {
+	out := make([]HeroSlideResponse, len(slides))
+	for i := range slides {
+		out[i] = ToHeroSlideResponse(&slides[i])
+	}
+	return out
+}
+func normalizeHeroStatus(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" {
+		return HeroSlideStatusInactive
+	}
+	return value
+}
+func validateHeroSlide(slide *HeroSlide) error {
+	if slide.SortOrder < 0 {
+		return ErrInvalidSortOrder
+	}
+	if slide.Status != HeroSlideStatusActive && slide.Status != HeroSlideStatusInactive {
+		return ErrInvalidStatus
+	}
+	if slide.DestinationURL != "" && !isSafeInternalDestination(slide.DestinationURL) {
+		return ErrInvalidDestinationURL
+	}
+	if slide.DesktopObjectKey != "" && !strings.HasPrefix(slide.DesktopObjectKey, "hero-slides/") {
+		return ErrInvalidImageObjectKey
+	}
+	if slide.MobileObjectKey != "" && !strings.HasPrefix(slide.MobileObjectKey, "hero-slides/") {
+		return ErrInvalidImageObjectKey
+	}
+	if slide.Status == HeroSlideStatusActive && (slide.DesktopObjectKey == "" || slide.DesktopImageURL == "" || slide.AltText == "" || slide.DestinationURL == "") {
+		return ErrHeroSlideNotActivatable
+	}
+	return nil
+}
+func isSafeInternalDestination(value string) bool {
+	if !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") || strings.Contains(value, "\\") || strings.ContainsAny(value, "\r\n\t") {
+		return false
+	}
+	parsed, err := url.ParseRequestURI(value)
+	return err == nil && parsed.Scheme == "" && parsed.Host == ""
 }
 
 func (s *service) DeleteCategory(ctx context.Context, id string) error {

@@ -107,6 +107,113 @@ func (h *Handler) DeleteCategory(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func (h *Handler) CreateCategoryImageUploadURL(c *gin.Context) {
+	id := c.Param("id")
+	var req CreateImageUploadURLRequest
+	if id == "" || c.ShouldBindJSON(&req) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		return
+	}
+	resp, err := h.svc.CreateCategoryImageUploadURL(c.Request.Context(), id, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) SetCategoryImage(c *gin.Context) {
+	id := c.Param("id")
+	var req SetCategoryImageRequest
+	if id == "" || c.ShouldBindJSON(&req) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		return
+	}
+	resp, err := h.svc.SetCategoryImage(c.Request.Context(), id, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) DeleteCategoryImage(c *gin.Context) {
+	resp, err := h.svc.DeleteCategoryImage(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) ListPublicHeroSlides(c *gin.Context) {
+	resp, err := h.svc.ListPublicHeroSlides(c.Request.Context())
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) ListHeroSlides(c *gin.Context) {
+	resp, err := h.svc.ListHeroSlides(c.Request.Context())
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) CreateHeroSlideImageUploadURL(c *gin.Context) {
+	var req CreateImageUploadURLRequest
+	if c.ShouldBindJSON(&req) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.CreateHeroSlideImageUploadURL(c.Request.Context(), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) CreateHeroSlide(c *gin.Context) {
+	var req CreateHeroSlideRequest
+	if c.ShouldBindJSON(&req) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.CreateHeroSlide(c.Request.Context(), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) UpdateHeroSlide(c *gin.Context) {
+	var req UpdateHeroSlideRequest
+	if c.ShouldBindJSON(&req) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.UpdateHeroSlide(c.Request.Context(), c.Param("id"), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) DeleteHeroSlide(c *gin.Context) {
+	if err := h.svc.DeleteHeroSlide(c.Request.Context(), c.Param("id")); err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 // --- Products ---
 
 func (h *Handler) CreateProduct(c *gin.Context) {
@@ -410,11 +517,11 @@ func (h *Handler) DeleteProductImage(c *gin.Context) {
 
 func (h *Handler) writeError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrCategoryNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, ErrVariantNotFound), errors.Is(err, ErrProductImageNotFound):
+	case errors.Is(err, ErrCategoryNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, ErrVariantNotFound), errors.Is(err, ErrProductImageNotFound), errors.Is(err, ErrHeroSlideNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrDuplicateSlug), errors.Is(err, ErrDuplicateVariant), errors.Is(err, ErrDuplicateImageObject):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey), errors.Is(err, ErrCategoryCycle), errors.Is(err, ErrVariantLimitExceeded), errors.Is(err, ErrOptionHasNoValues), errors.Is(err, ErrInvalidProductOption), errors.Is(err, ErrInvalidOptionValue), errors.Is(err, ErrProductNotActivatable), errors.Is(err, ErrProductOptionMigrationRequired), errors.Is(err, ErrLastActiveVariant):
+	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey), errors.Is(err, ErrCategoryCycle), errors.Is(err, ErrVariantLimitExceeded), errors.Is(err, ErrOptionHasNoValues), errors.Is(err, ErrInvalidProductOption), errors.Is(err, ErrInvalidOptionValue), errors.Is(err, ErrProductNotActivatable), errors.Is(err, ErrProductOptionMigrationRequired), errors.Is(err, ErrLastActiveVariant), errors.Is(err, ErrHeroSlideNotActivatable), errors.Is(err, ErrInvalidDestinationURL), errors.Is(err, ErrInvalidSortOrder):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrImageStorageNotConfigured):
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})

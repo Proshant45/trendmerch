@@ -18,6 +18,7 @@ type fakeRepository struct {
 	variants                map[string]*ProductVariant
 	images                  map[string]*ProductImage
 	options                 map[string][]ProductOption
+	heroSlides              map[string]*HeroSlide
 	usedProducts            map[string]bool
 	lastPublicProductFilter PublicProductFilter
 }
@@ -29,8 +30,48 @@ func newFakeRepository() *fakeRepository {
 		variants:     make(map[string]*ProductVariant),
 		images:       make(map[string]*ProductImage),
 		options:      make(map[string][]ProductOption),
+		heroSlides:   make(map[string]*HeroSlide),
 		usedProducts: make(map[string]bool),
 	}
+}
+
+func (r *fakeRepository) CreateHeroSlide(_ context.Context, slide *HeroSlide) error {
+	if slide.ID == "" {
+		slide.ID = fmt.Sprintf("hero-%d", len(r.heroSlides)+1)
+	}
+	r.heroSlides[slide.ID] = slide
+	return nil
+}
+func (r *fakeRepository) FindHeroSlideByID(_ context.Context, id string) (*HeroSlide, error) {
+	slide, ok := r.heroSlides[id]
+	if !ok || slide.DeletedAt != nil {
+		return nil, ErrHeroSlideNotFound
+	}
+	return slide, nil
+}
+func (r *fakeRepository) ListHeroSlides(_ context.Context) ([]HeroSlide, error) {
+	return r.listFakeHeroSlides(false), nil
+}
+func (r *fakeRepository) ListPublicHeroSlides(_ context.Context) ([]HeroSlide, error) {
+	return r.listFakeHeroSlides(true), nil
+}
+func (r *fakeRepository) listFakeHeroSlides(activeOnly bool) []HeroSlide {
+	var slides []HeroSlide
+	for _, slide := range r.heroSlides {
+		if slide.DeletedAt == nil && (!activeOnly || slide.Status == HeroSlideStatusActive) {
+			slides = append(slides, *slide)
+		}
+	}
+	sort.Slice(slides, func(i, j int) bool { return slides[i].SortOrder < slides[j].SortOrder })
+	return slides
+}
+func (r *fakeRepository) UpdateHeroSlide(_ context.Context, slide *HeroSlide) error {
+	r.heroSlides[slide.ID] = slide
+	return nil
+}
+func (r *fakeRepository) ArchiveHeroSlide(_ context.Context, slide *HeroSlide) error {
+	r.heroSlides[slide.ID] = slide
+	return nil
 }
 
 func (r *fakeRepository) DB() *gorm.DB { return nil }

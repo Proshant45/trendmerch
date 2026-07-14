@@ -27,6 +27,14 @@ type Repository interface {
 	DeleteCategory(ctx context.Context, id string) error
 	HasProducts(ctx context.Context, categoryID string) (bool, error)
 
+	// Homepage hero slides
+	CreateHeroSlide(ctx context.Context, slide *HeroSlide) error
+	FindHeroSlideByID(ctx context.Context, id string) (*HeroSlide, error)
+	ListHeroSlides(ctx context.Context) ([]HeroSlide, error)
+	ListPublicHeroSlides(ctx context.Context) ([]HeroSlide, error)
+	UpdateHeroSlide(ctx context.Context, slide *HeroSlide) error
+	ArchiveHeroSlide(ctx context.Context, slide *HeroSlide) error
+
 	// Products
 	CreateProduct(ctx context.Context, p *Product) error
 	FindProductByID(ctx context.Context, id string) (*Product, error)
@@ -82,6 +90,41 @@ func (r *SQLRepository) CreateCategory(ctx context.Context, cat *Category) error
 		return err
 	}
 	return nil
+}
+
+func (r *SQLRepository) CreateHeroSlide(ctx context.Context, slide *HeroSlide) error {
+	return r.db.WithContext(ctx).Create(slide).Error
+}
+
+func (r *SQLRepository) FindHeroSlideByID(ctx context.Context, id string) (*HeroSlide, error) {
+	var slide HeroSlide
+	if err := r.db.WithContext(ctx).Where("id = ? AND deleted_at IS NULL", id).First(&slide).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrHeroSlideNotFound
+		}
+		return nil, err
+	}
+	return &slide, nil
+}
+
+func (r *SQLRepository) ListHeroSlides(ctx context.Context) ([]HeroSlide, error) {
+	var slides []HeroSlide
+	err := r.db.WithContext(ctx).Where("deleted_at IS NULL").Order("sort_order ASC, created_at ASC").Find(&slides).Error
+	return slides, err
+}
+
+func (r *SQLRepository) ListPublicHeroSlides(ctx context.Context) ([]HeroSlide, error) {
+	var slides []HeroSlide
+	err := r.db.WithContext(ctx).Where("deleted_at IS NULL AND status = ?", HeroSlideStatusActive).Order("sort_order ASC, created_at ASC").Find(&slides).Error
+	return slides, err
+}
+
+func (r *SQLRepository) UpdateHeroSlide(ctx context.Context, slide *HeroSlide) error {
+	return r.db.WithContext(ctx).Save(slide).Error
+}
+
+func (r *SQLRepository) ArchiveHeroSlide(ctx context.Context, slide *HeroSlide) error {
+	return r.db.WithContext(ctx).Save(slide).Error
 }
 
 func (r *SQLRepository) FindCategoryByID(ctx context.Context, id string) (*Category, error) {

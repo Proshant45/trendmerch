@@ -75,6 +75,9 @@ parent_category_id uuid null references categories(id) on delete restrict
 name text not null
 slug text not null unique  -- globally unique
 description text null
+image_object_key text null unique -- R2 object used by the storefront category card
+image_url text null
+image_alt_text text null
 sort_order int not null default 0
 status text not null default 'active' -- active, inactive
 created_at timestamptz
@@ -93,6 +96,29 @@ Indexes:
 - `slug` unique
 - `parent_category_id`
 - `status`
+
+---
+
+### `hero_slides`
+
+Admin-managed storefront campaign artwork. Only active, non-deleted rows are public.
+
+```sql
+id uuid pk
+desktop_object_key text null unique
+desktop_image_url text null
+mobile_object_key text null unique
+mobile_image_url text null
+alt_text text not null default ''
+destination_url text not null -- validated same-site path beginning with /
+sort_order int not null default 0
+status text not null default 'inactive' -- active, inactive
+created_at timestamptz
+updated_at timestamptz
+deleted_at timestamptz null
+```
+
+Activation requires desktop artwork, non-empty alt text, and a safe internal destination. Mobile artwork is optional.
 
 ---
 

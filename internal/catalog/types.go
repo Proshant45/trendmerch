@@ -13,8 +13,10 @@ import (
 // --- Constants ---
 
 const (
-	CategoryStatusActive   = "active"
-	CategoryStatusInactive = "inactive"
+	CategoryStatusActive    = "active"
+	CategoryStatusInactive  = "inactive"
+	HeroSlideStatusActive   = "active"
+	HeroSlideStatusInactive = "inactive"
 
 	ProductStatusDraft    = "draft"
 	ProductStatusActive   = "active"
@@ -56,12 +58,46 @@ type Category struct {
 	Description      string     `gorm:"type:text" json:"description,omitempty"`
 	SortOrder        int        `gorm:"not null;default:0" json:"sort_order"`
 	Status           string     `gorm:"type:text;not null;default:active" json:"status"`
+	ImageObjectKey   string     `gorm:"type:text" json:"image_object_key,omitempty"`
+	ImageURL         string     `gorm:"type:text" json:"image_url,omitempty"`
+	ImageAltText     string     `gorm:"type:text" json:"image_alt_text,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 	DeletedAt        *time.Time `json:"deleted_at,omitempty"`
 }
 
 func (Category) TableName() string { return "categories" }
+
+type HeroSlide struct {
+	ID               string     `gorm:"type:uuid;primaryKey" json:"id"`
+	DesktopObjectKey string     `gorm:"type:text" json:"desktop_object_key,omitempty"`
+	DesktopImageURL  string     `gorm:"type:text" json:"desktop_image_url,omitempty"`
+	MobileObjectKey  string     `gorm:"type:text" json:"mobile_object_key,omitempty"`
+	MobileImageURL   string     `gorm:"type:text" json:"mobile_image_url,omitempty"`
+	AltText          string     `gorm:"type:text;not null;default:''" json:"alt_text"`
+	DestinationURL   string     `gorm:"type:text;not null" json:"destination_url"`
+	SortOrder        int        `gorm:"not null;default:0" json:"sort_order"`
+	Status           string     `gorm:"type:text;not null;default:inactive" json:"status"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	DeletedAt        *time.Time `json:"deleted_at,omitempty"`
+}
+
+func (HeroSlide) TableName() string { return "hero_slides" }
+
+func (h *HeroSlide) BeforeCreate(tx *gorm.DB) error {
+	if h.ID == "" {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		h.ID = id.String()
+	}
+	if h.Status == "" {
+		h.Status = HeroSlideStatusInactive
+	}
+	return nil
+}
 
 func (c *Category) BeforeCreate(tx *gorm.DB) error {
 	if c.ID == "" {
@@ -207,6 +243,34 @@ type UpdateCategoryRequest struct {
 	ParentCategoryID OptionalString `json:"parent_category_id"`
 }
 
+type SetCategoryImageRequest struct {
+	ObjectKey string `json:"object_key" binding:"required"`
+	URL       string `json:"url" binding:"required"`
+	AltText   string `json:"alt_text"`
+}
+
+type CreateHeroSlideRequest struct {
+	DesktopObjectKey string `json:"desktop_object_key"`
+	DesktopImageURL  string `json:"desktop_image_url"`
+	MobileObjectKey  string `json:"mobile_object_key"`
+	MobileImageURL   string `json:"mobile_image_url"`
+	AltText          string `json:"alt_text"`
+	DestinationURL   string `json:"destination_url"`
+	SortOrder        int    `json:"sort_order"`
+	Status           string `json:"status"`
+}
+
+type UpdateHeroSlideRequest struct {
+	DesktopObjectKey *string `json:"desktop_object_key"`
+	DesktopImageURL  *string `json:"desktop_image_url"`
+	MobileObjectKey  *string `json:"mobile_object_key"`
+	MobileImageURL   *string `json:"mobile_image_url"`
+	AltText          *string `json:"alt_text"`
+	DestinationURL   *string `json:"destination_url"`
+	SortOrder        *int    `json:"sort_order"`
+	Status           *string `json:"status"`
+}
+
 type OptionalString struct {
 	Value string
 	Set   bool
@@ -318,8 +382,47 @@ type CategoryResponse struct {
 	Description      string    `json:"description,omitempty"`
 	SortOrder        int       `json:"sort_order"`
 	Status           string    `json:"status"`
+	ImageObjectKey   string    `json:"image_object_key,omitempty"`
+	ImageURL         string    `json:"image_url,omitempty"`
+	ImageAltText     string    `json:"image_alt_text,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+type PublicCategoryResponse struct {
+	ID               string  `json:"id"`
+	ParentCategoryID *string `json:"parent_category_id,omitempty"`
+	Name             string  `json:"name"`
+	Slug             string  `json:"slug"`
+	Description      string  `json:"description,omitempty"`
+	SortOrder        int     `json:"sort_order"`
+	Status           string  `json:"status"`
+	ImageURL         string  `json:"image_url,omitempty"`
+	ImageAltText     string  `json:"image_alt_text,omitempty"`
+}
+
+type HeroSlideResponse struct {
+	ID               string    `json:"id"`
+	DesktopObjectKey string    `json:"desktop_object_key,omitempty"`
+	DesktopImageURL  string    `json:"desktop_image_url,omitempty"`
+	MobileObjectKey  string    `json:"mobile_object_key,omitempty"`
+	MobileImageURL   string    `json:"mobile_image_url,omitempty"`
+	AltText          string    `json:"alt_text"`
+	DestinationURL   string    `json:"destination_url"`
+	SortOrder        int       `json:"sort_order"`
+	Status           string    `json:"status"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+type PublicHeroSlideResponse struct {
+	ID              string `json:"id"`
+	DesktopImageURL string `json:"desktop_image_url"`
+	MobileImageURL  string `json:"mobile_image_url,omitempty"`
+	AltText         string `json:"alt_text"`
+	DestinationURL  string `json:"destination_url"`
+	SortOrder       int    `json:"sort_order"`
+	Status          string `json:"status"`
 }
 
 type ProductResponse struct {
@@ -435,9 +538,29 @@ func ToCategoryResponse(c *Category) CategoryResponse {
 		Description:      c.Description,
 		SortOrder:        c.SortOrder,
 		Status:           c.Status,
+		ImageObjectKey:   c.ImageObjectKey,
+		ImageURL:         c.ImageURL,
+		ImageAltText:     c.ImageAltText,
 		CreatedAt:        c.CreatedAt,
 		UpdatedAt:        c.UpdatedAt,
 	}
+}
+
+func ToHeroSlideResponse(h *HeroSlide) HeroSlideResponse {
+	return HeroSlideResponse{
+		ID: h.ID, DesktopObjectKey: h.DesktopObjectKey, DesktopImageURL: h.DesktopImageURL,
+		MobileObjectKey: h.MobileObjectKey, MobileImageURL: h.MobileImageURL,
+		AltText: h.AltText, DestinationURL: h.DestinationURL, SortOrder: h.SortOrder,
+		Status: h.Status, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
+	}
+}
+
+func ToPublicCategoryResponse(c *Category) PublicCategoryResponse {
+	return PublicCategoryResponse{ID: c.ID, ParentCategoryID: c.ParentCategoryID, Name: c.Name, Slug: c.Slug, Description: c.Description, SortOrder: c.SortOrder, Status: c.Status, ImageURL: c.ImageURL, ImageAltText: c.ImageAltText}
+}
+
+func ToPublicHeroSlideResponse(h *HeroSlide) PublicHeroSlideResponse {
+	return PublicHeroSlideResponse{ID: h.ID, DesktopImageURL: h.DesktopImageURL, MobileImageURL: h.MobileImageURL, AltText: h.AltText, DestinationURL: h.DestinationURL, SortOrder: h.SortOrder, Status: h.Status}
 }
 
 func ToProductResponse(p *Product) ProductResponse {

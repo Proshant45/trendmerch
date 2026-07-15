@@ -226,6 +226,7 @@ export type ProductVariant = {
   color_hex?: string
   tshirt_type?: string // legacy wire field; do not use in new UI
   price_override?: number | null
+  shipping_weight_grams?: number | null
   resolved_price: number
   stock_quantity: number
   available_stock: number

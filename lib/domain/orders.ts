@@ -86,6 +86,7 @@ export type OrderItem = {
   quantity: number
   line_total: number
   fulfillment_type: "stock" | "preorder" | "custom" | "bulk"
+  unit_shipping_weight_grams?: number
 }
 
 export type Order = {

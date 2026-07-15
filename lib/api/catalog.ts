@@ -122,6 +122,7 @@ export type CreateProductInput = {
 
 export type UpdateVariantMerchandisingInput = {
   price_override?: number | null
+  shipping_weight_grams?: number | null
   active?: boolean
 }
 

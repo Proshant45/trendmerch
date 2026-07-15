@@ -47,6 +47,7 @@ export type InventoryVariant = {
   combination: string
   resolved_price: number
   price_override: number | null
+  shipping_weight_grams: number | null
   on_hand_quantity: number
   reserved_quantity: number
   available_quantity: number

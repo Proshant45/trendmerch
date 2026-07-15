@@ -19,12 +19,14 @@ export function GeneratedVariantsTable({ productId, variants }: { productId: str
   const [editing, setEditing] = useState<InventoryVariant | null>(null)
   const [priceOverride, setPriceOverride] = useState("")
   const [active, setActive] = useState(true)
+  const [shippingWeight, setShippingWeight] = useState("")
   const [isPending, startTransition] = useTransition()
 
   function openEditor(variant: InventoryVariant) {
     setEditing(variant)
     setPriceOverride(variant.price_override === null ? "" : String(poishaToTaka(variant.price_override)))
     setActive(variant.variant_active)
+    setShippingWeight(variant.shipping_weight_grams === null ? "" : String(variant.shipping_weight_grams))
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -34,6 +36,7 @@ export function GeneratedVariantsTable({ productId, variants }: { productId: str
     startTransition(async () => {
       const result = await updateVariantMerchandisingAction(productId, editing.variant_id, {
         price_override: parsedPrice,
+        shipping_weight_grams: shippingWeight.trim() === "" ? null : Number(shippingWeight),
         active,
       })
       if (!result.ok) {
@@ -94,6 +97,7 @@ export function GeneratedVariantsTable({ productId, variants }: { productId: str
             <div className="flex items-start justify-between border-b px-5 py-4"><div><DialogPrimitive.Title className="font-semibold">Edit Variant</DialogPrimitive.Title><DialogPrimitive.Description className="mt-1 text-sm text-muted-foreground">{editing?.combination} · <span className="font-mono" translate="no">{editing?.sku}</span></DialogPrimitive.Description></div><DialogPrimitive.Close render={<Button variant="ghost" size="icon-sm" aria-label="Close variant editor" />}><XIcon aria-hidden="true" /></DialogPrimitive.Close></div>
             <form onSubmit={submit} className="grid gap-5 p-5">
               <Field><FieldLabel htmlFor="variant-price">Price override (BDT)</FieldLabel><Input id="variant-price" type="number" min="0" step="1" inputMode="numeric" value={priceOverride} onChange={(event) => setPriceOverride(event.target.value)} placeholder={editing ? String(poishaToTaka(editing.resolved_price)) : ""} /><FieldDescription>Leave blank to inherit the product base price. Customer-facing prices are rounded to whole taka.</FieldDescription></Field>
+              <Field><FieldLabel htmlFor="variant-weight">Shipping weight (grams)</FieldLabel><Input id="variant-weight" type="number" min="1" step="1" inputMode="numeric" value={shippingWeight} onChange={(event) => setShippingWeight(event.target.value)} placeholder="Required for Pathao booking" /><FieldDescription>This value is snapshotted onto new order items. Existing orders need a backend snapshot backfill.</FieldDescription></Field>
               <label className="flex items-start gap-3 rounded-md border p-3"><input type="checkbox" className="mt-1 size-4 accent-orange-600" checked={active} onChange={(event) => setActive(event.target.checked)} /><span><span className="block text-sm font-medium">Available for sale</span><span className="text-xs text-muted-foreground">Inactive variants remain in inventory history but cannot be ordered.</span></span></label>
               <div className="flex justify-end gap-2 border-t pt-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" disabled={isPending}>{isPending ? "Saving…" : "Save Variant"}</Button></div>
             </form>

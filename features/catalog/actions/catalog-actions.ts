@@ -197,6 +197,7 @@ export async function updateProductAction(
 
 const variantMerchandisingSchema = z.object({
   price_override: z.number().int().min(0).nullable(),
+  shipping_weight_grams: z.number().int().positive().nullable(),
   active: z.boolean(),
 })
 
@@ -211,6 +212,7 @@ export async function updateVariantMerchandisingAction(
   try {
     await updateVariantMerchandising(token, variantId, {
       price_override: parsed.data.price_override === null ? null : takaToPoisha(parsed.data.price_override),
+      shipping_weight_grams: parsed.data.shipping_weight_grams,
       active: parsed.data.active,
     })
     revalidatePath(`/admin/products/${productId}`)

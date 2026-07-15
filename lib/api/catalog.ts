@@ -138,6 +138,14 @@ export async function updateVariantMerchandising(
   })
 }
 
+export async function updateProductVariantsShippingWeight(token: string, productId: string, shippingWeightGrams: number) {
+  return apiFetch<void>(`/admin/products/${productId}/variants/shipping-weight`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ shipping_weight_grams: shippingWeightGrams }),
+  })
+}
+
 export type UpdateProductInput = {
   category_id?: string
   name?: string

@@ -20,6 +20,7 @@ import {
   type ImageUploadURLResponse,
   type UpdateProductImageInput,
   configureProductOptions,
+  updateProductVariantsShippingWeight,
   updateVariantMerchandising,
   type ProductOptionInput,
   createCategoryImageUploadURL,
@@ -207,7 +208,7 @@ export async function updateVariantMerchandisingAction(
   input: unknown,
 ): Promise<CatalogActionResult<null>> {
   const parsed = variantMerchandisingSchema.safeParse(input)
-  if (!parsed.success) return { ok: false, message: "Enter a valid whole-taka price." }
+  if (!parsed.success) return { ok: false, message: "Use whole taka for price and whole grams greater than zero for weight, or leave either field blank." }
   const token = await requireAdminToken()
   try {
     await updateVariantMerchandising(token, variantId, {
@@ -221,6 +222,26 @@ export async function updateVariantMerchandisingAction(
     return { ok: true, data: null }
   } catch (error) {
     return apiActionError(error, "Could not update variant.")
+  }
+}
+
+const productVariantsShippingWeightSchema = z.number().int().positive()
+
+export async function updateProductVariantsShippingWeightAction(
+  productId: string,
+  input: unknown,
+): Promise<CatalogActionResult<null>> {
+  const parsed = productVariantsShippingWeightSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, message: "Enter a positive whole-number weight in grams." }
+  const token = await requireAdminToken()
+  try {
+    await updateProductVariantsShippingWeight(token, productId, parsed.data)
+    revalidatePath(`/admin/products/${productId}`)
+    revalidatePath("/admin/variants")
+    revalidatePath("/admin/inventory")
+    return { ok: true, data: null }
+  } catch (error) {
+    return apiActionError(error, "Could not update variant weights.")
   }
 }
 

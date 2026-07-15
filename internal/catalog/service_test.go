@@ -77,6 +77,13 @@ func (r *fakeRepository) UpdateProductSale(_ context.Context, sale *ProductSale)
 	r.sales[sale.ID] = sale
 	return nil
 }
+func (r *fakeRepository) DeleteProductSale(_ context.Context, id string) error {
+	if _, ok := r.sales[id]; !ok {
+		return ErrProductSaleNotFound
+	}
+	delete(r.sales, id)
+	return nil
+}
 
 func (r *fakeRepository) CreateHeroSlide(_ context.Context, slide *HeroSlide) error {
 	if slide.ID == "" {

@@ -30,7 +30,7 @@ CREATE INDEX idx_product_content_sections_product_sort
 CREATE TABLE product_sales (
     id          uuid PRIMARY KEY,
     product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    variant_id  uuid REFERENCES product_variants(id) ON DELETE CASCADE,
+    variant_id  uuid,
     sale_price  int NOT NULL CHECK (sale_price >= 0),
     label       text NOT NULL DEFAULT '',
     starts_at   timestamptz NOT NULL,
@@ -40,6 +40,10 @@ CREATE TABLE product_sales (
     updated_at  timestamptz NOT NULL DEFAULT now(),
     CHECK (ends_at > starts_at)
 );
+
+CREATE UNIQUE INDEX idx_product_variants_product_id_id ON product_variants(product_id, id);
+ALTER TABLE product_sales ADD CONSTRAINT product_sales_variant_belongs_to_product
+    FOREIGN KEY (product_id, variant_id) REFERENCES product_variants(product_id, id) ON DELETE CASCADE;
 
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 ALTER TABLE product_sales ADD CONSTRAINT product_sales_no_overlapping_product_windows
@@ -60,7 +64,9 @@ DROP INDEX IF EXISTS idx_product_sales_variant_window;
 DROP INDEX IF EXISTS idx_product_sales_product_window;
 ALTER TABLE IF EXISTS product_sales DROP CONSTRAINT IF EXISTS product_sales_no_overlapping_variant_windows;
 ALTER TABLE IF EXISTS product_sales DROP CONSTRAINT IF EXISTS product_sales_no_overlapping_product_windows;
+ALTER TABLE IF EXISTS product_sales DROP CONSTRAINT IF EXISTS product_sales_variant_belongs_to_product;
 DROP TABLE IF EXISTS product_sales;
+DROP INDEX IF EXISTS idx_product_variants_product_id_id;
 DROP INDEX IF EXISTS idx_product_content_sections_product_sort;
 DROP TABLE IF EXISTS product_content_sections;
 ALTER TABLE products

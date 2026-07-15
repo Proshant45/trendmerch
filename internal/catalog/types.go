@@ -781,10 +781,8 @@ func ToPublicProductResponse(p *Product) PublicProductResponse {
 
 func ToPublicVariantResponse(v *ProductVariant, basePrice int, sales []ProductSale, at time.Time) PublicVariantResponse {
 	resolved := basePrice
-	variantPrice := -1
 	if v.PriceOverride != nil {
 		resolved = *v.PriceOverride
-		variantPrice = *v.PriceOverride
 	}
 	return PublicVariantResponse{
 		ID:             v.ID,
@@ -795,7 +793,7 @@ func ToPublicVariantResponse(v *ProductVariant, basePrice int, sales []ProductSa
 		ColorHex:       v.ColorHex,
 		TShirtType:     v.TShirtType,
 		ResolvedPrice:  resolved,
-		Offer:          ResolveProductOffer(basePrice, variantPrice, v.ID, at, sales),
+		Offer:          ResolveProductOffer(basePrice, v.PriceOverride, v.ID, at, sales),
 		AvailableStock: v.AvailableStock(),
 		OptionValues:   v.OptionValues,
 	}

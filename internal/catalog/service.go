@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type Service interface {
@@ -40,6 +41,7 @@ type Service interface {
 	CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSale, error)
 	ListProductSales(ctx context.Context, productID string) ([]ProductSale, error)
 	UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSale, error)
+	DeleteProductSale(ctx context.Context, id string) error
 
 	// Public Products
 	ListPublicProducts(ctx context.Context, filter PublicProductFilter) (*PublicProductListResponse, error)
@@ -60,8 +62,6 @@ type Service interface {
 
 type service struct {
 	repo        Repository
-	contentRepo ProductContentRepository
-	salesRepo   ProductSalesRepository
 	imageSigner ImageUploadSigner
 }
 
@@ -70,9 +70,7 @@ func NewService(repo Repository) Service {
 }
 
 func NewServiceWithImageSigner(repo Repository, imageSigner ImageUploadSigner) Service {
-	contentRepo, _ := repo.(ProductContentRepository)
-	salesRepo, _ := repo.(ProductSalesRepository)
-	return &service{repo: repo, contentRepo: contentRepo, salesRepo: salesRepo, imageSigner: imageSigner}
+	return &service{repo: repo, imageSigner: imageSigner}
 }
 
 // --- Categories ---
@@ -443,21 +441,15 @@ func (s *service) CreateProduct(ctx context.Context, req CreateProductRequest) (
 		Status:          ProductStatusDraft,
 	}
 
-	if err := s.repo.CreateProduct(ctx, p); err != nil {
-		return nil, err
-	}
 	if len(sections) > 0 {
 		for i := range sections {
 			sections[i].ProductID = p.ID
 		}
-		if s.contentRepo == nil {
-			return nil, ErrInvalidProductContent
-		}
-		if err := s.contentRepo.ReplaceProductContentSections(ctx, p.ID, sections); err != nil {
-			return nil, err
-		}
-		p.ContentSections = sections
 	}
+	if err := s.persistCreatedProduct(ctx, p, sections); err != nil {
+		return nil, err
+	}
+	p.ContentSections = sections
 
 	resp := ToProductResponse(p)
 	return &resp, nil
@@ -733,16 +725,10 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 		}
 	}
 
-	if err := s.repo.UpdateProduct(ctx, p); err != nil {
+	if err := s.persistUpdatedProduct(ctx, p, replacementSections, req.ContentSections != nil); err != nil {
 		return nil, err
 	}
 	if req.ContentSections != nil {
-		if s.contentRepo == nil {
-			return nil, ErrInvalidProductContent
-		}
-		if err := s.contentRepo.ReplaceProductContentSections(ctx, p.ID, replacementSections); err != nil {
-			return nil, err
-		}
 		p.ContentSections = replacementSections
 	}
 
@@ -762,15 +748,56 @@ func normalizeContentSections(productID string, inputs []ProductContentSectionIn
 	return sections, nil
 }
 
+func (s *service) persistCreatedProduct(ctx context.Context, product *Product, sections []ProductContentSection) error {
+	if len(sections) == 0 || s.repo.DB() == nil {
+		if err := s.repo.CreateProduct(ctx, product); err != nil {
+			return err
+		}
+		if len(sections) > 0 {
+			for i := range sections {
+				sections[i].ProductID = product.ID
+			}
+			return s.repo.ReplaceProductContentSections(ctx, product.ID, sections)
+		}
+		return nil
+	}
+	return s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		repo := s.repo.WithTx(tx)
+		if err := repo.CreateProduct(ctx, product); err != nil {
+			return err
+		}
+		for i := range sections {
+			sections[i].ProductID = product.ID
+		}
+		return repo.ReplaceProductContentSections(ctx, product.ID, sections)
+	})
+}
+
+func (s *service) persistUpdatedProduct(ctx context.Context, product *Product, sections []ProductContentSection, replaceSections bool) error {
+	if !replaceSections || s.repo.DB() == nil {
+		if err := s.repo.UpdateProduct(ctx, product); err != nil {
+			return err
+		}
+		if replaceSections {
+			return s.repo.ReplaceProductContentSections(ctx, product.ID, sections)
+		}
+		return nil
+	}
+	return s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		repo := s.repo.WithTx(tx)
+		if err := repo.UpdateProduct(ctx, product); err != nil {
+			return err
+		}
+		return repo.ReplaceProductContentSections(ctx, product.ID, sections)
+	})
+}
+
 func (s *service) CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSale, error) {
 	sale, err := s.validateProductSale(ctx, "", req)
 	if err != nil {
 		return nil, err
 	}
-	if s.salesRepo == nil {
-		return nil, ErrInvalidProductSale
-	}
-	if err := s.salesRepo.CreateProductSale(ctx, sale); err != nil {
+	if err := s.repo.CreateProductSale(ctx, sale); err != nil {
 		return nil, err
 	}
 	return sale, nil
@@ -780,17 +807,11 @@ func (s *service) ListProductSales(ctx context.Context, productID string) ([]Pro
 	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
 		return nil, err
 	}
-	if s.salesRepo == nil {
-		return nil, ErrInvalidProductSale
-	}
-	return s.salesRepo.ListProductSales(ctx, productID)
+	return s.repo.ListProductSales(ctx, productID)
 }
 
 func (s *service) UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSale, error) {
-	if s.salesRepo == nil {
-		return nil, ErrInvalidProductSale
-	}
-	existing, err := s.salesRepo.FindProductSaleByID(ctx, id)
+	existing, err := s.repo.FindProductSaleByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -802,10 +823,14 @@ func (s *service) UpdateProductSale(ctx context.Context, id string, req ProductS
 		return nil, err
 	}
 	sale.ID, sale.CreatedAt = existing.ID, existing.CreatedAt
-	if err := s.salesRepo.UpdateProductSale(ctx, sale); err != nil {
+	if err := s.repo.UpdateProductSale(ctx, sale); err != nil {
 		return nil, err
 	}
 	return sale, nil
+}
+
+func (s *service) DeleteProductSale(ctx context.Context, id string) error {
+	return s.repo.DeleteProductSale(ctx, id)
 }
 
 func (s *service) validateProductSale(ctx context.Context, excludeID string, req ProductSaleRequest) (*ProductSale, error) {
@@ -826,10 +851,7 @@ func (s *service) validateProductSale(ctx context.Context, excludeID string, req
 	if req.SalePrice < 0 || req.SalePrice >= regularPrice || !req.EndsAt.After(req.StartsAt) {
 		return nil, ErrInvalidProductSale
 	}
-	if s.salesRepo == nil {
-		return nil, ErrInvalidProductSale
-	}
-	existing, err := s.salesRepo.ListProductSales(ctx, req.ProductID)
+	existing, err := s.repo.ListProductSales(ctx, req.ProductID)
 	if err != nil {
 		return nil, err
 	}

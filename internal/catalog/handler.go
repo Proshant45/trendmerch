@@ -322,6 +322,14 @@ func (h *Handler) UpdateProductSale(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+func (h *Handler) DeleteProductSale(c *gin.Context) {
+	if err := h.svc.DeleteProductSale(c.Request.Context(), c.Param("id")); err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func (h *Handler) DeleteProduct(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {

@@ -9,10 +9,11 @@ import (
 
 type CatalogProductReader struct {
 	catalogRepo catalog.Repository
+	offerReader catalog.OfferReader
 }
 
 func NewCatalogProductReader(catalogRepo catalog.Repository) CatalogReader {
-	return &CatalogProductReader{catalogRepo: catalogRepo}
+	return &CatalogProductReader{catalogRepo: catalogRepo, offerReader: catalog.NewOfferReader(catalogRepo)}
 }
 
 func (r *CatalogProductReader) GetProduct(ctx context.Context, productID string) (*CatalogProductInfo, error) {
@@ -39,19 +40,10 @@ func (r *CatalogProductReader) GetVariant(ctx context.Context, variantID string)
 		JOIN product_options po ON po.id=pov.product_option_id WHERE vov.variant_id=?`, variantID).Scan(&combination).Error; err != nil {
 		return nil, err
 	}
-	var sales []catalog.ProductSale
-	if err := r.catalogRepo.DB().WithContext(ctx).Where("product_id = ? AND active = true AND starts_at <= ? AND ends_at > ?", v.ProductID, time.Now().UTC(), time.Now().UTC()).Find(&sales).Error; err != nil {
-		return nil, err
-	}
-	product, err := r.catalogRepo.FindProductByID(ctx, v.ProductID)
+	offer, err := r.offerReader.ResolveVariantOffer(ctx, v.ID, time.Now().UTC())
 	if err != nil {
 		return nil, ErrProductNotFound
 	}
-	variantPrice := -1
-	if v.PriceOverride != nil {
-		variantPrice = *v.PriceOverride
-	}
-	offer := catalog.ResolveProductOffer(product.BasePrice, variantPrice, v.ID, time.Now().UTC(), sales)
 	var salePrice *int
 	if offer.OnSale {
 		price := offer.Price

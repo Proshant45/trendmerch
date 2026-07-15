@@ -176,6 +176,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	promotionAdmin.GET("/products/:id/sales", s.catalogHandler.ListProductSales)
 	promotionAdmin.POST("/product-sales", s.catalogHandler.CreateProductSale)
 	promotionAdmin.PUT("/product-sales/:id", s.catalogHandler.UpdateProductSale)
+	promotionAdmin.DELETE("/product-sales/:id", s.catalogHandler.DeleteProductSale)
 	promotionAdmin.GET("/hero-slides", s.catalogHandler.ListHeroSlides)
 	promotionAdmin.POST("/hero-slides", s.catalogHandler.CreateHeroSlide)
 	promotionAdmin.PUT("/hero-slides/:id", s.catalogHandler.UpdateHeroSlide)

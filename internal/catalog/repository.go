@@ -44,6 +44,12 @@ type Repository interface {
 	ListPublicProducts(ctx context.Context, filter PublicProductFilter) (int64, []Product, error)
 	UpdateProduct(ctx context.Context, p *Product) error
 	DeleteProduct(ctx context.Context, id string) error
+	ReplaceProductContentSections(ctx context.Context, productID string, sections []ProductContentSection) error
+	CreateProductSale(ctx context.Context, sale *ProductSale) error
+	FindProductSaleByID(ctx context.Context, id string) (*ProductSale, error)
+	ListProductSales(ctx context.Context, productID string) ([]ProductSale, error)
+	UpdateProductSale(ctx context.Context, sale *ProductSale) error
+	DeleteProductSale(ctx context.Context, id string) error
 
 	// Variants
 	FindVariantByID(ctx context.Context, id string) (*ProductVariant, error)
@@ -62,17 +68,6 @@ type Repository interface {
 	UpdateProductImage(ctx context.Context, image *ProductImage) error
 	UpdateProductImageReplacingPrimary(ctx context.Context, image *ProductImage) error
 	DeleteProductImage(ctx context.Context, id string) error
-}
-
-type ProductContentRepository interface {
-	ReplaceProductContentSections(ctx context.Context, productID string, sections []ProductContentSection) error
-}
-
-type ProductSalesRepository interface {
-	CreateProductSale(ctx context.Context, sale *ProductSale) error
-	FindProductSaleByID(ctx context.Context, id string) (*ProductSale, error)
-	ListProductSales(ctx context.Context, productID string) ([]ProductSale, error)
-	UpdateProductSale(ctx context.Context, sale *ProductSale) error
 }
 
 type SQLRepository struct {
@@ -134,6 +129,17 @@ func (r *SQLRepository) UpdateProductSale(ctx context.Context, sale *ProductSale
 		return ErrOverlappingProductSale
 	}
 	return err
+}
+
+func (r *SQLRepository) DeleteProductSale(ctx context.Context, id string) error {
+	result := r.db.WithContext(ctx).Delete(&ProductSale{}, "id = ?", id)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrProductSaleNotFound
+	}
+	return nil
 }
 
 // --- Categories ---
@@ -867,11 +873,20 @@ func lockProduct(tx *gorm.DB, productID string) error {
 }
 
 func publicProductSortOrder(sort string) string {
+	const offerPrice = `COALESCE((SELECT MIN(COALESCE(
+		(SELECT variant_sale.sale_price FROM product_sales variant_sale
+		 WHERE variant_sale.variant_id=pv.id AND variant_sale.active=true
+		   AND variant_sale.starts_at<=CURRENT_TIMESTAMP AND variant_sale.ends_at>CURRENT_TIMESTAMP LIMIT 1),
+		(SELECT product_sale.sale_price FROM product_sales product_sale
+		 WHERE product_sale.product_id=products.id AND product_sale.variant_id IS NULL AND product_sale.active=true
+		   AND product_sale.starts_at<=CURRENT_TIMESTAMP AND product_sale.ends_at>CURRENT_TIMESTAMP LIMIT 1),
+		pv.price_override, products.base_price))
+		FROM product_variants pv WHERE pv.product_id=products.id AND pv.active=true), products.base_price)`
 	sortOrders := map[string]string{
 		PublicProductSortNameAsc:   "products.name asc",
 		PublicProductSortNameDesc:  "products.name desc",
-		PublicProductSortPriceAsc:  "products.base_price asc",
-		PublicProductSortPriceDesc: "products.base_price desc",
+		PublicProductSortPriceAsc:  offerPrice + " asc",
+		PublicProductSortPriceDesc: offerPrice + " desc",
 	}
 	if order, ok := sortOrders[sort]; ok {
 		return order

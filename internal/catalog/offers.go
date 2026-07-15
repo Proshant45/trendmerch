@@ -1,14 +1,37 @@
 package catalog
 
-import "time"
+import (
+	"context"
+	"time"
+)
+
+type OfferReader interface {
+	ResolveVariantOffer(ctx context.Context, variantID string, at time.Time) (ProductOffer, error)
+}
+
+type repositoryOfferReader struct{ repo Repository }
+
+func NewOfferReader(repo Repository) OfferReader { return &repositoryOfferReader{repo: repo} }
+
+func (r *repositoryOfferReader) ResolveVariantOffer(ctx context.Context, variantID string, at time.Time) (ProductOffer, error) {
+	variant, err := r.repo.FindVariantByID(ctx, variantID)
+	if err != nil {
+		return ProductOffer{}, err
+	}
+	product, err := r.repo.FindProductByID(ctx, variant.ProductID)
+	if err != nil {
+		return ProductOffer{}, err
+	}
+	return ResolveProductOffer(product.BasePrice, variant.PriceOverride, variant.ID, at, product.Sales), nil
+}
 
 // ResolveProductOffer returns the storefront price at a point in time. A
 // variant-targeted sale takes precedence over a product-wide sale. Sales that
 // do not reduce the ordinary resolved variant price are intentionally ignored.
-func ResolveProductOffer(basePrice, variantPrice int, variantID string, at time.Time, sales []ProductSale) ProductOffer {
+func ResolveProductOffer(basePrice int, variantPrice *int, variantID string, at time.Time, sales []ProductSale) ProductOffer {
 	regularPrice := basePrice
-	if variantPrice >= 0 {
-		regularPrice = variantPrice
+	if variantPrice != nil {
+		regularPrice = *variantPrice
 	}
 	offer := ProductOffer{Price: regularPrice}
 	var selected *ProductSale

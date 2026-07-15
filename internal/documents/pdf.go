@@ -46,6 +46,17 @@ func (c *pdfCanvas) line(x1, top1, x2, top2, r, g, b float64) {
 	fmt.Fprintf(&c.content, "%.3f %.3f %.3f RG %.1f %.1f m %.1f %.1f l S 0 0 0 RG\n", r, g, b, x1, pdfHeight-top1, x2, pdfHeight-top2)
 }
 
+func (c *pdfCanvas) fillPath(points []float64, r, g, b float64) {
+	if len(points) < 4 {
+		return
+	}
+	fmt.Fprintf(&c.content, "%.3f %.3f %.3f rg %.1f %.1f m ", r, g, b, points[0], pdfHeight-points[1])
+	for index := 2; index+1 < len(points); index += 2 {
+		fmt.Fprintf(&c.content, "%.1f %.1f l ", points[index], pdfHeight-points[index+1])
+	}
+	c.content.WriteString("h f 0 0 0 rg\n")
+}
+
 func (c *pdfCanvas) wrappedText(x, top, width, size, lineHeight float64, bold bool, value string, maxLines int) float64 {
 	lines := wrapPDFText(value, width, size)
 	if maxLines > 0 && len(lines) > maxLines {
@@ -110,14 +121,15 @@ func renderStyledPDF(data *renderData) []byte {
 
 func drawDocumentHeader(c *pdfCanvas, data *renderData, continuation bool) {
 	c.fillRect(0, 0, pdfWidth, 12, brandR, brandG, brandB)
-	c.fillRect(46, 45, 4, 64, brandR, brandG, brandB)
-	c.textColor(brandR, brandG, brandB, 62, 53, 9, true, "TRENDMERCH")
+	drawLogo(c, 46, 39)
 	title := strings.ToUpper(data.Title)
 	if continuation {
 		title += " / CONTINUED"
 	}
-	c.textColor(0.09, 0.12, 0.18, 62, 82, 25, true, title)
-	c.textColor(0.38, 0.42, 0.48, 62, 104, 9, false, data.Document.DocumentNumber)
+	// Keep the document title clear of the logo mark and wordmark. The logo
+	// occupies the left side of the header through roughly x=170.
+	c.textColor(0.08, 0.08, 0.08, 46, 78, 20, true, title)
+	c.textColor(0.38, 0.38, 0.38, 46, 98, 8.5, false, data.Document.DocumentNumber)
 
 	issued := dhakaDocumentTime(data.Document.IssuedAt)
 	c.textColor(0.38, 0.42, 0.48, 403, 56, 7.5, true, "ISSUED")
@@ -125,7 +137,15 @@ func drawDocumentHeader(c *pdfCanvas, data *renderData, continuation bool) {
 	r, g, b := statusColor(data.Document.Status)
 	c.fillRect(403, 83, 130, 24, r, g, b)
 	c.textColor(1, 1, 1, 415, 99, 8.5, true, strings.ToUpper(strings.ReplaceAll(data.Document.Status, "_", " ")))
-	c.line(46, 126, 549, 126, 0.86, 0.87, 0.89)
+	c.line(46, 126, 549, 126, 0.86, 0.86, 0.86)
+}
+
+// drawLogo mirrors the folded-garment mark from the frontend's
+// public/brand/trendmerch-logo.svg asset and keeps the invoice monochrome.
+func drawLogo(c *pdfCanvas, x, top float64) {
+	c.fillPath([]float64{x + 0, top + 4, x + 17, top + 1, x + 28, top + 5, x + 6, top + 10, x + 10, top + 12, x + 10, top + 16, x + 0, top + 14}, 0.08, 0.08, 0.08)
+	c.fillPath([]float64{x + 14, top + 11, x + 26, top + 8, x + 26, top + 18, x + 14, top + 20}, 0.08, 0.08, 0.08)
+	c.textColor(0.08, 0.08, 0.08, x+34, top+14, 7.5, true, "TrendMerch")
 }
 
 func statusColor(status string) (float64, float64, float64) {
@@ -252,8 +272,8 @@ func drawInvoiceTotals(c *pdfCanvas, top float64, invoice *InvoiceSnapshot) {
 }
 
 func drawTotalRow(c *pdfCanvas, x, top float64, label string, value int, bold bool) {
-	c.textColor(0.20, 0.23, 0.28, x, top+12, 8.5, bold, label)
-	c.textColor(0.09, 0.12, 0.18, 474, top+12, 8.5, bold, pdfMoney(value))
+	c.textColor(0.20, 0.20, 0.20, x, top+12, 8.5, bold, label)
+	c.textColor(0.09, 0.09, 0.09, 474, top+12, 8.5, bold, pdfMoney(value))
 }
 
 func drawPaymentPDF(c *pdfCanvas, data *renderData) {
@@ -265,18 +285,18 @@ func drawPaymentPDF(c *pdfCanvas, data *renderData) {
 	}
 	drawPartyBlock(c, 46, 151, 220, issuerLabel, payment.Issuer.TradingName, payment.Issuer.Address, payment.Issuer.Phone, payment.Issuer.Email)
 	drawPartyBlock(c, 310, 151, 239, customerLabel, payment.Customer.Name, payment.Customer.BillingAddress, payment.Customer.Phone, payment.Customer.Email)
-	c.fillRect(46, 260, 503, 112, 0.09, 0.12, 0.18)
+	c.fillRect(46, 260, 503, 112, 0.08, 0.08, 0.08)
 	amountLabel := "PAYMENT RECEIVED"
 	if refund {
 		amountLabel = "REFUND PAID"
 	}
-	c.textColor(0.72, 0.74, 0.78, 64, 286, 8, true, amountLabel)
+	c.textColor(0.72, 0.72, 0.72, 64, 286, 8, true, amountLabel)
 	c.textColor(1, 1, 1, 64, 326, 29, true, pdfMoney(payment.Amount))
-	c.textColor(brandR, brandG, brandB, 64, 352, 9, true, strings.ToUpper(payment.Purpose))
-	c.textColor(0.72, 0.74, 0.78, 390, 286, 7.5, true, "METHOD")
+	c.textColor(1, 1, 1, 64, 352, 9, true, strings.ToUpper(payment.Purpose))
+	c.textColor(0.72, 0.72, 0.72, 390, 286, 7.5, true, "METHOD")
 	c.textColor(1, 1, 1, 390, 304, 9, true, strings.ToUpper(strings.ReplaceAll(payment.Method, "_", " ")))
 	if payment.ExternalReference != "" {
-		c.textColor(0.72, 0.74, 0.78, 390, 330, 7.5, true, "REFERENCE")
+		c.textColor(0.72, 0.72, 0.72, 390, 330, 7.5, true, "REFERENCE")
 		c.textColor(1, 1, 1, 390, 348, 9, true, truncatePDF(payment.ExternalReference, 24))
 	}
 	drawReferenceRow(c, 46, 405, "ORDER", payment.OrderNumber)
@@ -285,12 +305,12 @@ func drawPaymentPDF(c *pdfCanvas, data *renderData) {
 	}
 	drawReferenceRow(c, 310, 405, "NET PAID", pdfMoney(payment.TotalPaid))
 	drawReferenceRow(c, 310, 439, "REMAINING BALANCE", pdfMoney(payment.RemainingBalance))
-	c.fillRect(46, 507, 503, 62, 0.96, 0.96, 0.97)
+	c.fillRect(46, 507, 503, 62, 0.96, 0.96, 0.96)
 	note := "This receipt confirms a verified customer payment. It does not replace the related invoice."
 	if refund {
 		note = "This refund receipt confirms money paid back to the customer. The related credit note adjusts the invoice."
 	}
-	c.textColor(0.42, 0.45, 0.50, 62, 530, 7.5, true, "DOCUMENT NOTE")
+	c.textColor(0.42, 0.42, 0.42, 62, 530, 7.5, true, "DOCUMENT NOTE")
 	c.wrappedText(62, 549, 465, 8.5, 12, false, note, 2)
 }
 

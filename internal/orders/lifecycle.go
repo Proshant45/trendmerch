@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,12 +24,15 @@ var (
 	ErrDeliveryFailureReason  = errors.New("delivery failure reason is required")
 	ErrCatalogItemUnsellable  = errors.New("order item is no longer sellable")
 	ErrReservationCoverage    = errors.New("order reservations do not cover every stock item")
+	ErrPreorderApprovalReason = errors.New("preorder approval reason is required")
 )
 
 type LifecycleActor struct{ Type, ID string }
 
 type ReadyStockLifecycle interface {
 	Confirm(context.Context, string, string, LifecycleActor) (*OrderResponse, error)
+	ConfirmPreorder(context.Context, string, string, LifecycleActor) (*OrderResponse, error)
+	ApprovePreorder(context.Context, string, string, string, LifecycleActor) (*OrderResponse, error)
 	Cancel(context.Context, string, string, string, LifecycleActor) (*OrderResponse, error)
 	Dispatch(context.Context, string, string, LifecycleActor) (*OrderResponse, error)
 	Deliver(context.Context, string, string, LifecycleActor) (*OrderResponse, error)
@@ -237,6 +241,48 @@ func (s *readyStockLifecycle) Confirm(ctx context.Context, orderID, key string, 
 			return err
 		}
 		return recordLifecycle(tx, order.ID, from, OrderStatusConfirmed, "", key, requestHash, actor, "OrderConfirmed")
+	})
+}
+
+func (s *readyStockLifecycle) ConfirmPreorder(ctx context.Context, orderID, key string, actor LifecycleActor) (*OrderResponse, error) {
+	requestHash := operationRequestHash("confirm_preorder", struct{}{})
+	return s.run(ctx, orderID, key, OrderStatusConfirmed, requestHash, actor, func(tx *gorm.DB, order *Order) error {
+		if order.OrderStatus != OrderStatusPendingConfirmation || order.OrderType != OrderTypePreorder {
+			return ErrInvalidOrderTransition
+		}
+		paidAmount := order.Total - order.AmountDue
+		if order.PaymentStatus != PaymentStatusAdvancePaid && order.PaymentStatus != PaymentStatusPaid && (order.PaymentStatus != PaymentStatusPartiallyPaid || paidAmount < order.AdvanceRequired) {
+			return ErrPaymentNotSettled
+		}
+		now := time.Now().UTC()
+		from := order.OrderStatus
+		order.OrderStatus, order.ConfirmedAt = OrderStatusConfirmed, &now
+		if err := tx.Save(order).Error; err != nil {
+			return err
+		}
+		return recordLifecycle(tx, order.ID, from, OrderStatusConfirmed, "payment_verified", key, requestHash, actor, "PreorderConfirmed")
+	})
+}
+
+func (s *readyStockLifecycle) ApprovePreorder(ctx context.Context, orderID, key, reason string, actor LifecycleActor) (*OrderResponse, error) {
+	if len([]rune(strings.TrimSpace(reason))) == 0 {
+		return nil, ErrPreorderApprovalReason
+	}
+	reason = strings.TrimSpace(reason)
+	requestHash := operationRequestHash("approve_preorder", struct {
+		Reason string `json:"reason"`
+	}{Reason: reason})
+	return s.run(ctx, orderID, key, OrderStatusConfirmed, requestHash, actor, func(tx *gorm.DB, order *Order) error {
+		if order.OrderStatus != OrderStatusPendingConfirmation || order.OrderType != OrderTypePreorder {
+			return ErrInvalidOrderTransition
+		}
+		now := time.Now().UTC()
+		from := order.OrderStatus
+		order.OrderStatus, order.ConfirmedAt = OrderStatusConfirmed, &now
+		if err := tx.Save(order).Error; err != nil {
+			return err
+		}
+		return recordLifecycle(tx, order.ID, from, OrderStatusConfirmed, reason, key, requestHash, actor, "PreorderApproved")
 	})
 }
 

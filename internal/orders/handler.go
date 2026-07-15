@@ -55,6 +55,8 @@ type cancelOrderRequest struct {
 }
 
 func (h *Handler) ConfirmReadyStock(c *gin.Context)  { h.lifecycleCommand(c, "confirm") }
+func (h *Handler) ConfirmPreorder(c *gin.Context)    { h.lifecycleCommand(c, "confirm_preorder") }
+func (h *Handler) ApprovePreorder(c *gin.Context)    { h.lifecycleCommand(c, "approve_preorder") }
 func (h *Handler) DispatchReadyStock(c *gin.Context) { h.lifecycleCommand(c, "dispatch") }
 func (h *Handler) DeliverReadyStock(c *gin.Context)  { h.lifecycleCommand(c, "deliver") }
 func (h *Handler) FailDelivery(c *gin.Context)       { h.lifecycleCommand(c, "delivery_failed") }
@@ -78,6 +80,17 @@ func (h *Handler) lifecycleCommand(c *gin.Context, command string) {
 	switch command {
 	case "confirm":
 		response, err = h.lifecycle.Confirm(c.Request.Context(), c.Param("id"), key, actor)
+	case "confirm_preorder":
+		response, err = h.lifecycle.ConfirmPreorder(c.Request.Context(), c.Param("id"), key, actor)
+	case "approve_preorder":
+		var req struct {
+			Reason string `json:"reason" binding:"required"`
+		}
+		if bindErr := c.ShouldBindJSON(&req); bindErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "preorder approval reason is required"})
+			return
+		}
+		response, err = h.lifecycle.ApprovePreorder(c.Request.Context(), c.Param("id"), key, req.Reason, actor)
 	case "dispatch":
 		response, err = h.lifecycle.Dispatch(c.Request.Context(), c.Param("id"), key, actor)
 	case "deliver":

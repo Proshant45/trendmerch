@@ -147,6 +147,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	orderAdmin.GET("/orders/:id", s.ordersHandler.GetOrder)
 	orderAdmin.PUT("/orders/:id", s.ordersHandler.UpdateOrder)
 	orderAdmin.POST("/orders/:id/confirm", s.ordersHandler.ConfirmReadyStock)
+	orderAdmin.POST("/orders/:id/confirm-preorder", s.ordersHandler.ConfirmPreorder)
+	orderAdmin.POST("/orders/:id/approve-preorder", s.ordersHandler.ApprovePreorder)
 	orderAdmin.POST("/orders/:id/cancel", s.ordersHandler.CancelReadyStock)
 	orderAdmin.POST("/orders/:id/dispatch", s.ordersHandler.DispatchReadyStock)
 	orderAdmin.POST("/orders/:id/deliver", s.ordersHandler.DeliverReadyStock)

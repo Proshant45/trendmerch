@@ -34,7 +34,7 @@ func TestShippingWeightSnapshotBackfillOnlyRepairsMissingValues(t *testing.T) {
 	if err := db.Exec("INSERT INTO categories (id,name,slug) VALUES (?, 'Shipping', 'shipping-weight-test')", categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status) VALUES (?,?,'Weighted Shirt','weighted-shirt',55000,'active')", productID, categoryID).Error; err != nil {
+	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status,selling_mode) VALUES (?,?,'Weighted Shirt','weighted-shirt',55000,'active','ready_stock')", productID, categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Exec("INSERT INTO product_variants (id,product_id,size,color_name,shipping_weight_grams) VALUES (?,?,'M','Black',800)", variantID, productID).Error; err != nil {
@@ -89,7 +89,7 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if err := db.Exec("INSERT INTO categories (id,name,slug) VALUES (?, 'Apparel', 'apparel-ledger')", categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status) VALUES (?,?,'Ledger Shirt','ledger-shirt',55000,'active')", productID, categoryID).Error; err != nil {
+	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status,selling_mode) VALUES (?,?,'Ledger Shirt','ledger-shirt',55000,'active','ready_stock')", productID, categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Exec("INSERT INTO product_variants (id,product_id,size,color_name,stock_quantity) VALUES (?,?,'M','Black',0)", variantID, productID).Error; err != nil {
@@ -435,7 +435,7 @@ func TestCatalogConcurrentUpdatesCannotDeactivateEveryVariantOfActiveProduct(t *
 	if err := db.Exec("INSERT INTO categories (id,name,slug) VALUES (?, 'Concurrency', 'variant-concurrency')", categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status) VALUES (?,?,'Concurrent Product','concurrent-product',55000,'active')", productID, categoryID).Error; err != nil {
+	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status,selling_mode) VALUES (?,?,'Concurrent Product','concurrent-product',55000,'active','ready_stock')", productID, categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
 	variantIDs := []string{"01980b53-aeaa-7000-8000-000000000028", "01980b53-aeaa-7000-8000-000000000029"}
@@ -550,7 +550,7 @@ func TestOrderInventoryAndNumberingIntegration(t *testing.T) {
 	if err := db.Exec("INSERT INTO categories (id, name, slug) VALUES (?, 'Tees', 'tees')", categoryID).Error; err != nil {
 		t.Fatalf("seed catalog: %v", err)
 	}
-	if err := db.Exec("INSERT INTO products (id, category_id, name, slug, base_price, status) VALUES (?, ?, 'Last Tee', 'last-tee', 500, 'active')", productID, categoryID).Error; err != nil {
+	if err := db.Exec("INSERT INTO products (id, category_id, name, slug, base_price, status, selling_mode) VALUES (?, ?, 'Last Tee', 'last-tee', 500, 'active', 'ready_stock')", productID, categoryID).Error; err != nil {
 		t.Fatalf("seed product: %v", err)
 	}
 	if err := db.Exec("INSERT INTO product_variants (id, product_id, size, color_name, stock_quantity) VALUES (?, ?, 'L', 'Black', 1)", variantID, productID).Error; err != nil {

@@ -736,7 +736,7 @@ func TestCreatePreorderCheckoutUsesAuthenticatedCustomerAndDropTerms(t *testing.
 	dr := newFakeDropReader()
 	cr.addProduct("prod-1", "Campaign Tee", 100000)
 	cr.addVariant("var-1", "prod-1", "M", "Black", nil, 0)
-	dr.addDrop("drop-1", "DROP-001", "closing_soon", "cod_remaining_allowed", intPtr(50000))
+	dr.addDrop("drop-1", "DROP-001", "live", "cod_remaining_allowed", intPtr(50000))
 	dr.addPreorderVariant("drop-1", "prod-1", "var-1", 120000, 50000)
 	svc := testNewService(repo, cr, dr)
 

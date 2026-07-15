@@ -36,7 +36,14 @@ type ReadyStockPaymentAttempts interface {
 	ListPending(context.Context, int) ([]PaymentAttemptResponse, error)
 }
 
-type readyStockPaymentAttempts struct{ db *gorm.DB }
+type readyStockPaymentAttempts struct {
+	db         *gorm.DB
+	dropReader DropReader
+}
+
+func NewReadyStockPaymentAttemptsWithDropReader(db *gorm.DB, reader DropReader) ReadyStockPaymentAttempts {
+	return &readyStockPaymentAttempts{db: db, dropReader: reader}
+}
 
 type paymentAttemptCommand struct {
 	ID               string    `gorm:"type:uuid;primaryKey"`
@@ -92,11 +99,27 @@ func (s *readyStockPaymentAttempts) Submit(ctx context.Context, customerID, orde
 		if activeCount > 0 {
 			return ErrPaymentAttemptTransition
 		}
+		var replacementID *string
+		if strings.TrimSpace(cmd.ReplacesAttemptID) != "" {
+			var original PaymentAttempt
+			if err := tx.Where("id=? AND order_id=? AND status=? AND correction_deadline>=?", cmd.ReplacesAttemptID, order.ID, PaymentAttemptRejected, time.Now().UTC()).First(&original).Error; err != nil {
+				return ErrPaymentAttemptTransition
+			}
+			replacementID = &original.ID
+		} else {
+			var openCorrections int64
+			if err := tx.Model(&PaymentAttempt{}).Where("order_id=? AND status=? AND correction_deadline>=?", order.ID, PaymentAttemptRejected, time.Now().UTC()).Count(&openCorrections).Error; err != nil {
+				return err
+			}
+			if openCorrections > 0 {
+				return ErrPaymentAttemptTransition
+			}
+		}
 		status := PaymentAttemptSubmitted
 		if cmd.Amount != expectedPaymentAttemptAmount(&order) {
 			status = PaymentAttemptAmountMismatch
 		}
-		result = PaymentAttempt{ID: newLifecycleID(), OrderID: order.ID, CustomerID: customerID, Method: method, Amount: cmd.Amount, Currency: "BDT", SenderPhone: strings.TrimSpace(cmd.SenderPhone), ExternalReference: strings.TrimSpace(cmd.ExternalReference), Status: status, IdempotencyKey: key, RequestHash: hash, ActorType: "customer"}
+		result = PaymentAttempt{ID: newLifecycleID(), OrderID: order.ID, CustomerID: customerID, Method: method, Amount: cmd.Amount, Currency: "BDT", SenderPhone: strings.TrimSpace(cmd.SenderPhone), ExternalReference: strings.TrimSpace(cmd.ExternalReference), Status: status, IdempotencyKey: key, RequestHash: hash, ActorType: "customer", ReplacesAttemptID: replacementID}
 		if err := tx.Create(&result).Error; err != nil {
 			return err
 		}
@@ -188,6 +211,9 @@ func (s *readyStockPaymentAttempts) Verify(ctx context.Context, attemptID, key s
 		if _, err := documents.NewService(tx).IssueReceipt(ctx, order.ID, payment.ID, purpose, key+":receipt", documents.Actor{Type: actor.Type, ID: actor.ID}); err != nil {
 			return err
 		}
+		if err := resolvePendingPreorderCancellation(ctx, tx, &order, attempt.Amount, key, actor); err != nil {
+			return err
+		}
 		result = attempt
 		return nil
 	})
@@ -252,6 +278,22 @@ func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, 
 		if actor.ID != "" {
 			result.ActorID = &actor.ID
 		}
+		var dropID string
+		if err := tx.Table("order_items").Select("drop_id").Where("order_id=? AND drop_id IS NOT NULL", result.OrderID).Limit(1).Scan(&dropID).Error; err != nil {
+			return err
+		}
+		if dropID != "" && s.dropReader != nil {
+			drop, err := s.dropReader.GetDrop(ctx, dropID)
+			if err != nil {
+				return err
+			}
+			if drop.ClosesAt != nil && !result.CreatedAt.After(*drop.ClosesAt) {
+				deadline := time.Now().UTC().Add(time.Duration(drop.CorrectionWindowMinutes) * time.Minute)
+				result.CorrectionDeadline = &deadline
+				payload := []byte(`{"order_id":"` + result.OrderID + `","correction_deadline":"` + deadline.Format(time.RFC3339) + `"}`)
+				if err := tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: "PaymentCorrectionDeadlineSet", AggregateType: "order", AggregateID: result.OrderID, Payload: payload}).Error; err != nil { return err }
+			}
+		}
 		if err := tx.Save(&result).Error; err != nil {
 			return err
 		}
@@ -261,6 +303,13 @@ func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, 
 		if err := tx.Model(&Order{}).Where("id = ? AND payment_status = ?", result.OrderID, PaymentStatusPendingVerification).Update("payment_status", PaymentStatusRejected).Error; err != nil {
 			return err
 		}
+		var order Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id=?", result.OrderID).Error; err != nil {
+			return err
+		}
+		if err := resolvePendingPreorderCancellation(ctx, tx, &order, 0, key, actor); err != nil {
+			return err
+		}
 		return tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: "PaymentAttemptRejected", AggregateType: "payment_attempt", AggregateID: result.ID, Payload: []byte(`{"order_id":"` + result.OrderID + `"}`)}).Error
 	})
 	if err != nil {
@@ -268,6 +317,69 @@ func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, 
 	}
 	response := toPaymentAttemptResponse(&result)
 	return &response, nil
+}
+
+// resolvePendingPreorderCancellation closes the payment-verification race in
+// the same transaction as the verification decision. A customer request wins
+// regardless of whether the submitted payment is accepted; accepted money is
+// represented as a refund obligation instead of being silently discarded.
+func resolvePendingPreorderCancellation(ctx context.Context, tx *gorm.DB, order *Order, verifiedAmount int, key string, actor LifecycleActor) error {
+	var request struct {
+		ID, Reason string
+	}
+	err := tx.Table("preorder_cancellation_requests").Select("id,reason").Where("order_id=? AND status='pending'", order.ID).Clauses(clause.Locking{Strength: "UPDATE"}).First(&request).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if err := tx.Table("preorder_cancellation_requests").Where("id=?", request.ID).Updates(map[string]any{"status": "approved", "resolved_at": now}).Error; err != nil {
+		return err
+	}
+	var items []OrderItem
+	if err := tx.Where("order_id=?", order.ID).Find(&items).Error; err != nil {
+		return err
+	}
+	for _, item := range items {
+		remaining := item.Quantity - item.CancelledQuantity
+		if remaining <= 0 {
+			continue
+		}
+		cancellation := map[string]any{"id": newLifecycleID(), "order_item_id": item.ID, "quantity": remaining, "reason": request.Reason, "actor_type": "system", "idempotency_key": key + ":cancel:" + item.ID, "created_at": now}
+		if err := tx.Table("preorder_line_cancellations").Create(cancellation).Error; err != nil {
+			return err
+		}
+		if err := tx.Table("order_items").Where("id=?", item.ID).Update("cancelled_quantity", item.Quantity).Error; err != nil {
+			return err
+		}
+	}
+	if verifiedAmount > 0 {
+		obligation := map[string]any{"id": newLifecycleID(), "order_id": order.ID, "source_type": "preorder_cancellation_request", "source_id": request.ID, "amount": verifiedAmount, "status": "due", "reason": request.Reason, "created_at": now, "updated_at": now}
+		if err := tx.Table("refund_obligations").Create(obligation).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: "RefundObligationCreated", AggregateType: "order", AggregateID: order.ID, Payload: []byte(`{"order_id":"` + order.ID + `"}`)}).Error; err != nil { return err }
+		order.PaymentStatus = PaymentStatusPartiallyRefunded
+	} else {
+		order.PaymentStatus = PaymentStatusRejected
+	}
+	order.OrderStatus = OrderStatusCancelled
+	order.AmountDue = 0
+	order.DeliveryCharge = 0
+	order.Total = 0
+	order.CancelledAt = &now
+	if err := tx.Save(order).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("order_id=?", order.ID).Delete(&CouponRedemption{}).Error; err != nil {
+		return err
+	}
+	if err := documents.NewService(tx).HandleCancellation(ctx, order.ID, request.Reason, key+":cancellation-documents", documents.Actor{Type: actor.Type, ID: actor.ID}); err != nil {
+		return err
+	}
+	return tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: "PreorderCancellationApproved", AggregateType: "order", AggregateID: order.ID, Payload: []byte(`{"order_id":"` + order.ID + `"}`)}).Error
 }
 
 func (s *readyStockPaymentAttempts) ListPending(ctx context.Context, limit int) ([]PaymentAttemptResponse, error) {

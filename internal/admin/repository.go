@@ -82,9 +82,9 @@ func (r *SQLRepository) Create(ctx context.Context, user *User) error {
 		if err := tx.Create(user).Error; err != nil {
 			return err
 		}
-		permissions := []string{PermissionCatalogManage, PermissionOrdersManage}
+		permissions := []string{PermissionCatalogManage, PermissionOrdersManage, PermissionDropsManage}
 		if user.Role == UserRoleAdmin {
-			permissions = []string{PermissionCatalogManage, PermissionInventoryAdjust, PermissionOrdersManage, PermissionPaymentsManage, PermissionPromotionsManage}
+			permissions = []string{PermissionCatalogManage, PermissionInventoryAdjust, PermissionOrdersManage, PermissionPaymentsManage, PermissionPromotionsManage, PermissionDropsManage, PermissionDropsActivate, PermissionDropsCancel, PermissionDropsFinalize, PermissionDropsProductionManage, PermissionDropsMinimumOverride, PermissionDropsPromiseChange, PermissionDropsReadyStockRestore, PermissionRefundsManage}
 		}
 		for _, permission := range permissions {
 			if err := tx.Exec("INSERT INTO admin_permissions(user_id,permission) VALUES (?,?) ON CONFLICT DO NOTHING", user.ID, permission).Error; err != nil {

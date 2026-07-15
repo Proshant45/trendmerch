@@ -132,6 +132,7 @@ type Product struct {
 	BasePrice        int       `gorm:"not null" json:"base_price"`
 	IsFeatured       bool      `gorm:"column:is_featured;not null;default:false" json:"is_featured"`
 	Status           string    `gorm:"type:text;not null;default:draft" json:"status"`
+	SellingMode      string    `gorm:"type:text;not null;default:unavailable" json:"selling_mode"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 

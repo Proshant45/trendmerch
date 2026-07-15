@@ -12,16 +12,18 @@ import (
 // --- Status Constants ---
 
 const (
-	DropStatusDraft             = "draft"
-	DropStatusScheduled         = "scheduled"
-	DropStatusLive              = "live"
-	DropStatusClosingSoon       = "closing_soon"
-	DropStatusClosed            = "closed"
-	DropStatusProductionPending = "production_pending"
-	DropStatusInProduction      = "in_production"
-	DropStatusFulfilled         = "fulfilled"
-	DropStatusArchived          = "archived"
-	DropStatusCancelled         = "cancelled"
+	DropStatusDraft              = "draft"
+	DropStatusScheduled          = "scheduled"
+	DropStatusLive               = "live"
+	DropStatusClosed             = "closed"
+	DropStatusProductionPending  = "production_pending"
+	DropStatusInProduction       = "in_production"
+	DropStatusProductionComplete = "production_complete"
+	// DropStatusFulfilled is retained as a source-compatibility alias. It is not
+	// persisted or exposed by the lifecycle API.
+	DropStatusFulfilled = DropStatusProductionComplete
+	DropStatusArchived  = "archived"
+	DropStatusCancelled = "cancelled"
 )
 
 // terminalStatuses are statuses from which no further transitions are allowed.
@@ -34,8 +36,7 @@ var terminalStatuses = map[string]bool{
 var allowedTransitions = map[string]map[string]bool{
 	DropStatusDraft:             {DropStatusScheduled: true, DropStatusLive: true, DropStatusCancelled: true},
 	DropStatusScheduled:         {DropStatusLive: true, DropStatusCancelled: true},
-	DropStatusLive:              {DropStatusClosingSoon: true, DropStatusClosed: true, DropStatusCancelled: true},
-	DropStatusClosingSoon:       {DropStatusClosed: true, DropStatusCancelled: true},
+	DropStatusLive:              {DropStatusClosed: true, DropStatusCancelled: true},
 	DropStatusClosed:            {DropStatusProductionPending: true, DropStatusCancelled: true},
 	DropStatusProductionPending: {DropStatusInProduction: true, DropStatusCancelled: true},
 	DropStatusInProduction:      {DropStatusFulfilled: true},
@@ -46,7 +47,7 @@ var allowedTransitions = map[string]map[string]bool{
 func IsValidDropStatus(s string) bool {
 	switch s {
 	case DropStatusDraft, DropStatusScheduled, DropStatusLive,
-		DropStatusClosingSoon, DropStatusClosed, DropStatusProductionPending,
+		DropStatusClosed, DropStatusProductionPending,
 		DropStatusInProduction, DropStatusFulfilled, DropStatusArchived,
 		DropStatusCancelled:
 		return true
@@ -150,9 +151,19 @@ type Drop struct {
 	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start,omitempty"`
 	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end,omitempty"`
 	PaymentRule              string     `gorm:"type:text;not null;default:advance_required" json:"payment_rule"`
+	CorrectionWindowMinutes  int        `gorm:"not null;default:1440" json:"correction_window_minutes"`
+	ActiveTermsVersion       int        `gorm:"not null;default:0" json:"active_terms_version"`
 	AdvanceAmount            *int       `gorm:"column:advance_amount" json:"advance_amount,omitempty"`
 	MinimumOrderThreshold    *int       `json:"minimum_order_threshold,omitempty"`
 	SocialPostURL            string     `gorm:"type:text" json:"social_post_url,omitempty"`
+	ScheduledAt              *time.Time `json:"scheduled_at,omitempty"`
+	ActivatedAt              *time.Time `json:"activated_at,omitempty"`
+	ClosedAt                 *time.Time `json:"closed_at,omitempty"`
+	FinalizedAt              *time.Time `json:"finalized_at,omitempty"`
+	ProductionCompletedAt    *time.Time `json:"production_completed_at,omitempty"`
+	CancelledAt              *time.Time `json:"cancelled_at,omitempty"`
+	ArchivedAt               *time.Time `json:"archived_at,omitempty"`
+	LegacyLifecycle          bool       `json:"legacy_lifecycle"`
 	CreatedAt                time.Time  `json:"created_at"`
 	UpdatedAt                time.Time  `json:"updated_at"`
 }
@@ -172,6 +183,9 @@ func (d *Drop) BeforeCreate(tx *gorm.DB) error {
 	}
 	if d.PaymentRule == "" {
 		d.PaymentRule = PaymentRuleAdvanceRequired
+	}
+	if d.CorrectionWindowMinutes == 0 {
+		d.CorrectionWindowMinutes = 1440
 	}
 	d.Slug = strings.ToLower(strings.TrimSpace(d.Slug))
 	return nil
@@ -196,6 +210,15 @@ type DropVariant struct {
 	RequiredAdvance int       `gorm:"not null" json:"required_advance"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type ActiveTermVariant struct {
+	ID              string
+	DropID          string
+	ProductID       string
+	VariantID       string
+	PreorderPrice   int
+	RequiredAdvance int
 }
 
 func (DropVariant) TableName() string { return "drop_variants" }

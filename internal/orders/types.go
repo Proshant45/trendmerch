@@ -235,16 +235,18 @@ type CatalogVariantInfo struct {
 }
 
 type DropInfo struct {
-	ID            string
-	Code          string
-	Status        string
-	PaymentRule   string
-	AdvanceAmount *int
-	StartsAt      *time.Time
-	ClosesAt      *time.Time
+	ID                      string
+	Code                    string
+	Status                  string
+	PaymentRule             string
+	AdvanceAmount           *int
+	StartsAt                *time.Time
+	ClosesAt                *time.Time
+	CorrectionWindowMinutes int
 }
 
 type PreorderVariantInfo struct {
+	TermVariantID   string
 	DropID          string
 	ProductID       string
 	VariantID       string
@@ -311,6 +313,7 @@ type Order struct {
 	CouponType              string      `gorm:"type:text" json:"coupon_type,omitempty"`
 	CouponDiscount          int         `gorm:"not null;default:0" json:"coupon_discount"`
 	CouponShippingDiscount  int         `gorm:"not null;default:0" json:"coupon_shipping_discount"`
+	SubstitutionAdjustment  int         `gorm:"not null;default:0" json:"substitution_adjustment"`
 	RoundingAdjustment      int         `gorm:"not null;default:0" json:"rounding_adjustment"`
 	Total                   int         `gorm:"not null" json:"total"`
 	AdvanceRequired         int         `gorm:"not null;default:0" json:"advance_required"`
@@ -359,6 +362,7 @@ type OrderItem struct {
 	ProductID               *string   `gorm:"type:uuid" json:"product_id,omitempty"`
 	VariantID               *string   `gorm:"type:uuid" json:"variant_id,omitempty"`
 	DropID                  *string   `gorm:"type:uuid" json:"drop_id,omitempty"`
+	DropTermVariantID       *string   `gorm:"type:uuid" json:"drop_term_variant_id,omitempty"`
 	ProductNameSnapshot     string    `gorm:"type:text;not null" json:"product_name_snapshot"`
 	VariantLabelSnapshot    string    `gorm:"type:text" json:"variant_label_snapshot,omitempty"`
 	TshirtTypeSnapshot      string    `gorm:"type:text" json:"tshirt_type_snapshot,omitempty"`
@@ -367,6 +371,9 @@ type OrderItem struct {
 	UnitPrice               int       `gorm:"not null" json:"unit_price"`
 	Quantity                int       `gorm:"not null" json:"quantity"`
 	LineTotal               int       `gorm:"not null" json:"line_total"`
+	RequiredAdvanceSnapshot int       `gorm:"not null;default:0" json:"required_advance_snapshot"`
+	CancelledQuantity       int       `gorm:"not null;default:0" json:"cancelled_quantity"`
+	AllocatedQuantity       int       `gorm:"not null;default:0" json:"allocated_quantity"`
 	FulfillmentType         string    `gorm:"type:text;not null" json:"fulfillment_type"`
 	UnitShippingWeightGrams *int      `json:"unit_shipping_weight_grams,omitempty"`
 	CreatedAt               time.Time `json:"created_at"`
@@ -386,19 +393,23 @@ func (oi *OrderItem) BeforeCreate(tx *gorm.DB) error {
 }
 
 type Coupon struct {
-	ID               string     `gorm:"type:uuid;primaryKey" json:"id"`
-	Code             string     `gorm:"type:text;uniqueIndex;not null" json:"code"`
-	DiscountType     string     `gorm:"type:text;not null" json:"discount_type"`
-	Value            int        `json:"value"`
-	MaxDiscount      *int       `json:"max_discount,omitempty"`
-	MinimumSubtotal  int        `json:"minimum_subtotal"`
-	StartsAt         *time.Time `json:"starts_at,omitempty"`
-	EndsAt           *time.Time `json:"ends_at,omitempty"`
-	UsageLimit       *int       `json:"usage_limit,omitempty"`
-	PerCustomerLimit *int       `json:"per_customer_limit,omitempty"`
-	Active           bool       `json:"active"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	ID                     string     `gorm:"type:uuid;primaryKey" json:"id"`
+	Code                   string     `gorm:"type:text;uniqueIndex;not null" json:"code"`
+	DiscountType           string     `gorm:"type:text;not null" json:"discount_type"`
+	Value                  int        `json:"value"`
+	MaxDiscount            *int       `json:"max_discount,omitempty"`
+	MinimumSubtotal        int        `json:"minimum_subtotal"`
+	StartsAt               *time.Time `json:"starts_at,omitempty"`
+	EndsAt                 *time.Time `json:"ends_at,omitempty"`
+	UsageLimit             *int       `json:"usage_limit,omitempty"`
+	PerCustomerLimit       *int       `json:"per_customer_limit,omitempty"`
+	Active                 bool       `json:"active"`
+	ReducesRequiredAdvance bool       `json:"reduces_required_advance"`
+	EligibleOrderTypes     []string   `gorm:"-" json:"eligible_order_types"`
+	DropIDs                []string   `gorm:"-" json:"drop_ids"`
+	ProductIDs             []string   `gorm:"-" json:"product_ids"`
+	CreatedAt              time.Time  `json:"created_at"`
+	UpdatedAt              time.Time  `json:"updated_at"`
 }
 
 func (Coupon) TableName() string { return "coupons" }
@@ -417,24 +428,26 @@ type CouponRedemption struct {
 func (CouponRedemption) TableName() string { return "coupon_redemptions" }
 
 type PaymentAttempt struct {
-	ID                string    `gorm:"type:uuid;primaryKey" json:"id"`
-	OrderID           string    `gorm:"type:uuid;not null" json:"order_id"`
-	CustomerID        string    `gorm:"type:uuid;not null" json:"customer_id"`
-	Method            string    `json:"method"`
-	Amount            int       `json:"amount"`
-	Currency          string    `json:"currency"`
-	SenderPhone       string    `json:"sender_phone,omitempty"`
-	ExternalReference string    `json:"external_reference,omitempty"`
-	Status            string    `json:"status"`
-	RejectionReason   *string   `gorm:"column:rejection_reason;type:text" json:"rejection_reason,omitempty"`
-	RejectionNote     *string   `gorm:"column:rejection_note;type:text" json:"rejection_note,omitempty"`
-	VerifiedPaymentID *string   `gorm:"type:uuid" json:"verified_payment_id,omitempty"`
-	IdempotencyKey    string    `json:"-"`
-	RequestHash       string    `json:"-"`
-	ActorType         string    `json:"actor_type"`
-	ActorID           *string   `gorm:"type:uuid" json:"actor_id,omitempty"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID                 string     `gorm:"type:uuid;primaryKey" json:"id"`
+	OrderID            string     `gorm:"type:uuid;not null" json:"order_id"`
+	CustomerID         string     `gorm:"type:uuid;not null" json:"customer_id"`
+	Method             string     `json:"method"`
+	Amount             int        `json:"amount"`
+	Currency           string     `json:"currency"`
+	SenderPhone        string     `json:"sender_phone,omitempty"`
+	ExternalReference  string     `json:"external_reference,omitempty"`
+	Status             string     `json:"status"`
+	RejectionReason    *string    `gorm:"column:rejection_reason;type:text" json:"rejection_reason,omitempty"`
+	RejectionNote      *string    `gorm:"column:rejection_note;type:text" json:"rejection_note,omitempty"`
+	VerifiedPaymentID  *string    `gorm:"type:uuid" json:"verified_payment_id,omitempty"`
+	ReplacesAttemptID  *string    `gorm:"type:uuid" json:"replaces_attempt_id,omitempty"`
+	CorrectionDeadline *time.Time `json:"correction_deadline,omitempty"`
+	IdempotencyKey     string     `json:"-"`
+	RequestHash        string     `json:"-"`
+	ActorType          string     `json:"actor_type"`
+	ActorID            *string    `gorm:"type:uuid" json:"actor_id,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 func (PaymentAttempt) TableName() string { return "payment_attempts" }
@@ -467,6 +480,7 @@ type CreateOrderRequest struct {
 	OrderType              string                   `json:"order_type" binding:"required"`
 	DeliveryCharge         int                      `json:"delivery_charge"`
 	Discount               int                      `json:"discount"`
+	CouponCode             string                   `json:"coupon_code"`
 	PaymentPlan            string                   `json:"payment_plan"`
 	PrimaryPaymentMethod   string                   `json:"primary_payment_method"`
 	RemainingPaymentMethod string                   `json:"remaining_payment_method"`
@@ -487,6 +501,7 @@ type CreatePreorderCheckoutRequest struct {
 	Area                 string                   `json:"area"`
 	DeliveryZone         string                   `json:"delivery_zone" binding:"required"`
 	PrimaryPaymentMethod string                   `json:"primary_payment_method" binding:"required"`
+	CouponCode           string                   `json:"coupon_code"`
 	NotesCustomer        string                   `json:"notes_customer"`
 	Items                []CreateOrderItemRequest `json:"items" binding:"required,min=1"`
 }
@@ -547,6 +562,7 @@ type ManualPaymentAttemptRequest struct {
 	Amount            int    `json:"amount"`
 	SenderPhone       string `json:"sender_phone"`
 	ExternalReference string `json:"external_reference"`
+	ReplacesAttemptID string `json:"replaces_attempt_id,omitempty"`
 }
 
 type ReadyStockQuoteRequest struct {

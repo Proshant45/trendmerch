@@ -19,6 +19,7 @@ import (
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/drops"
+	"trendmerch-api/internal/notices"
 	"trendmerch-api/internal/orders"
 	"trendmerch-api/internal/reviews"
 	"trendmerch-api/internal/server"
@@ -101,7 +102,7 @@ func main() {
 	}
 
 	catalogRepo := catalog.NewRepository(db.DB())
-	catalogSvc := catalog.NewServiceWithImageSigner(catalogRepo, imageSigner)
+	catalogSvc := catalog.NewServiceWithDependencies(catalogRepo, imageSigner, drops.NewCatalogCommitmentReader(db.DB()))
 	catalogHandler := catalog.NewHandler(catalogSvc)
 
 	// Drops module
@@ -109,6 +110,17 @@ func main() {
 	dropsRepo := drops.NewRepository(db.DB())
 	dropsSvc := drops.NewService(dropsRepo, productReader)
 	dropsHandler := drops.NewHandler(dropsSvc)
+	dropsLifecycle := drops.NewLifecycleService(dropsRepo, productReader, drops.NewLifecycleStore(db.DB()))
+	dropsHandler.SetLifecycleService(dropsLifecycle)
+	productionSvc := drops.NewProductionService(db.DB())
+	dropsHandler.SetProductionService(productionSvc)
+	stopDropWorker := drops.StartWindowWorker(drops.NewDueWindowReader(db.DB()), dropsLifecycle, time.Minute)
+	defer stopDropWorker()
+	stopProductionWorker := drops.StartProductionWorker(productionSvc, time.Minute)
+	defer stopProductionWorker()
+	noticeService := notices.NewService(notices.NewRepository(db.DB()), notices.ConsoleAdapter{}, notices.ConsoleAdapter{})
+	stopNoticeWorker := notices.StartWorker(noticeService, time.Minute)
+	defer stopNoticeWorker()
 
 	// Orders module
 	ordersCatalogReader := orders.NewCatalogProductReader(catalogRepo)
@@ -118,7 +130,7 @@ func main() {
 	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader, ordersCustomerReader, orders.NewPostgresTransactionRunner(db.DB()))
 	ordersHandler := orders.NewCompleteReadyStockHandler(ordersSvc, orders.NewReadyStockLifecycle(db.DB()), orders.NewReadyStockFinancial(db.DB()), orders.NewReadyStockReturns(db.DB()))
 	ordersHandler.SetReadyStockCheckout(orders.NewReadyStockCheckout(db.DB(), ordersCatalogReader, ordersCustomerReader))
-	ordersHandler.SetReadyStockPaymentAttempts(orders.NewReadyStockPaymentAttempts(db.DB()))
+	ordersHandler.SetReadyStockPaymentAttempts(orders.NewReadyStockPaymentAttemptsWithDropReader(db.DB(), ordersDropReader))
 	ordersHandler.SetCouponAdminService(orders.NewCouponAdminService(db.DB()))
 	documentsHandler := documents.NewHandler(documents.NewService(db.DB()))
 	tokenStore, err := courier.NewSQLTokenStore(db.DB(), cfg.Pathao.TokenEncryptionKey)

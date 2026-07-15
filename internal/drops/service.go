@@ -136,7 +136,6 @@ func (s *service) GetCurrentPublicDrop(ctx context.Context) (*PublicDropResponse
 	// Prefer campaigns that can currently accept orders, then upcoming drops,
 	// then the active post-close campaign customers may still be tracking.
 	priority := []string{
-		DropStatusClosingSoon,
 		DropStatusLive,
 		DropStatusScheduled,
 		DropStatusClosed,

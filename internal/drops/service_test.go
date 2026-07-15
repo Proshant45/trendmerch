@@ -172,6 +172,15 @@ func (r *fakeRepository) FindDropVariantByDropAndVariant(ctx context.Context, dr
 	return nil, ErrDropVariantNotFound
 }
 
+func (r *fakeRepository) FindActiveTermVariant(ctx context.Context, dropID, variantID string) (*ActiveTermVariant, error) {
+	dv, err := r.FindDropVariantByDropAndVariant(ctx, dropID, variantID)
+	if err != nil {
+		return nil, err
+	}
+	dp := r.dropProducts[dv.DropProductID]
+	return &ActiveTermVariant{ID: "term-" + dv.ID, DropID: dropID, ProductID: dp.ProductID, VariantID: variantID, PreorderPrice: dv.PreorderPrice, RequiredAdvance: dv.RequiredAdvance}, nil
+}
+
 func (r *fakeRepository) ListDropVariantsByDropProduct(ctx context.Context, dropProductID string) ([]DropVariant, error) {
 	result := []DropVariant{}
 	for _, dv := range r.dropVariants {
@@ -489,9 +498,7 @@ func TestUpdateDropStatusValidForwardTransitions(t *testing.T) {
 		{"draft to scheduled", DropStatusDraft, DropStatusScheduled, true, false, true},
 		{"draft to cancelled", DropStatusDraft, DropStatusCancelled, false, false, false},
 		{"scheduled to live", DropStatusScheduled, DropStatusLive, true, false, true},
-		{"live to closing_soon", DropStatusLive, DropStatusClosingSoon, false, false, false},
 		{"live to closed", DropStatusLive, DropStatusClosed, false, true, false},
-		{"closing_soon to closed", DropStatusClosingSoon, DropStatusClosed, false, true, false},
 		{"closed to production_pending", DropStatusClosed, DropStatusProductionPending, false, false, false},
 		{"production_pending to in_production", DropStatusProductionPending, DropStatusInProduction, false, false, false},
 		{"in_production to fulfilled", DropStatusInProduction, DropStatusFulfilled, false, false, false},

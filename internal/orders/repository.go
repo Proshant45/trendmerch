@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -27,6 +28,132 @@ type Repository interface {
 
 type ShippingWeightSnapshotRepository interface {
 	BackfillMissingShippingWeightSnapshots(ctx context.Context, orderID string) (bool, error)
+}
+
+type PreorderPromotionRepository interface {
+	ApplyPreorderCoupon(context.Context, *Order, string) error
+}
+
+func (r *SQLRepository) ApplyPreorderCoupon(ctx context.Context, order *Order, code string) error {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	var coupon Coupon
+	if err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("code=?", code).First(&coupon).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrCouponNotFound
+	} else if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if !coupon.Active || (coupon.StartsAt != nil && now.Before(*coupon.StartsAt)) || (coupon.EndsAt != nil && !now.Before(*coupon.EndsAt)) {
+		return ErrCouponInactive
+	}
+	var eligible bool
+	if err := r.db.WithContext(ctx).Raw(`SELECT 'preorder'=ANY(eligible_order_types) FROM coupons WHERE id=?`, coupon.ID).Scan(&eligible).Error; err != nil || !eligible {
+		if err != nil {
+			return err
+		}
+		return ErrCouponNotEligible
+	}
+	var dropID string
+	for _, item := range order.Items {
+		if item.DropID != nil {
+			dropID = *item.DropID
+			break
+		}
+	}
+	var dropScopes int64
+	if err := r.db.WithContext(ctx).Table("coupon_drop_scopes").Where("coupon_id=?", coupon.ID).Count(&dropScopes).Error; err != nil {
+		return err
+	}
+	if dropScopes > 0 {
+		var matched int64
+		if err := r.db.WithContext(ctx).Table("coupon_drop_scopes").Where("coupon_id=? AND drop_id=?", coupon.ID, dropID).Count(&matched).Error; err != nil {
+			return err
+		}
+		if matched == 0 {
+			return ErrCouponNotEligible
+		}
+	}
+	var productScopes int64
+	if err := r.db.WithContext(ctx).Table("coupon_product_scopes").Where("coupon_id=?", coupon.ID).Count(&productScopes).Error; err != nil {
+		return err
+	}
+	eligibleSubtotal := 0
+	for _, item := range order.Items {
+		if item.ProductID == nil {
+			continue
+		}
+		if productScopes > 0 {
+			var matched int64
+			if err := r.db.WithContext(ctx).Table("coupon_product_scopes").Where("coupon_id=? AND product_id=?", coupon.ID, *item.ProductID).Count(&matched).Error; err != nil {
+				return err
+			}
+			if matched == 0 {
+				continue
+			}
+		}
+		eligibleSubtotal += item.LineTotal
+	}
+	if eligibleSubtotal < coupon.MinimumSubtotal || eligibleSubtotal == 0 {
+		return ErrCouponNotEligible
+	}
+	if coupon.UsageLimit != nil {
+		var uses int64
+		if err := r.db.WithContext(ctx).Model(&CouponRedemption{}).Where("coupon_id=?", coupon.ID).Count(&uses).Error; err != nil {
+			return err
+		}
+		if uses >= int64(*coupon.UsageLimit) {
+			return ErrCouponUsageExceeded
+		}
+	}
+	if coupon.PerCustomerLimit != nil && order.CustomerID != nil {
+		var uses int64
+		if err := r.db.WithContext(ctx).Model(&CouponRedemption{}).Where("coupon_id=? AND customer_id=?", coupon.ID, *order.CustomerID).Count(&uses).Error; err != nil {
+			return err
+		}
+		if uses >= int64(*coupon.PerCustomerLimit) {
+			return ErrCouponUsageExceeded
+		}
+	}
+	discount, shippingDiscount := 0, 0
+	switch coupon.DiscountType {
+	case CouponTypePercentage:
+		discount = (eligibleSubtotal*coupon.Value + 50) / 100
+		if coupon.MaxDiscount != nil && discount > *coupon.MaxDiscount {
+			discount = *coupon.MaxDiscount
+		}
+	case CouponTypeFixed:
+		discount = coupon.Value
+		if discount > eligibleSubtotal {
+			discount = eligibleSubtotal
+		}
+	case CouponTypeFreeShipping:
+		shippingDiscount = order.DeliveryCharge
+	default:
+		return ErrCouponNotEligible
+	}
+	rawTotal := order.Subtotal + order.DeliveryCharge - order.Discount - discount - shippingDiscount
+	if rawTotal < 0 {
+		rawTotal = 0
+	}
+	order.Total, order.RoundingAdjustment = roundPoishaToTaka(rawTotal)
+	order.CouponDiscount, order.CouponShippingDiscount = discount, shippingDiscount
+	order.CouponID, order.CouponCode, order.CouponType = &coupon.ID, coupon.Code, coupon.DiscountType
+	if order.PaymentPlan == PaymentPlanFullPrepaid || order.PaymentPlan == PaymentPlanManualFull {
+		order.AdvanceRequired = order.Total
+	} else if coupon.ReducesRequiredAdvance {
+		order.AdvanceRequired -= discount
+		if order.AdvanceRequired < 0 {
+			order.AdvanceRequired = 0
+		}
+	}
+	if order.AdvanceRequired > order.Total {
+		order.AdvanceRequired = order.Total
+	}
+	order.AmountDue = order.Total
+	if err := r.db.WithContext(ctx).Save(order).Error; err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Create(&CouponRedemption{ID: uuid.NewString(), CouponID: coupon.ID, OrderID: order.ID, CustomerID: valueOrEmpty(order.CustomerID), Code: coupon.Code, Discount: discount, ShippingDiscount: shippingDiscount}).Error
 }
 
 func (r *SQLRepository) FindCheckoutIdempotency(ctx context.Context, key string) (*checkoutIdempotencyRecord, error) {

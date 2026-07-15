@@ -10,16 +10,20 @@ import (
 )
 
 type CouponCreateRequest struct {
-	Code             string     `json:"code"`
-	DiscountType     string     `json:"discount_type"`
-	Value            int        `json:"value"`
-	MaxDiscount      *int       `json:"max_discount"`
-	MinimumSubtotal  int        `json:"minimum_subtotal"`
-	StartsAt         *time.Time `json:"starts_at"`
-	EndsAt           *time.Time `json:"ends_at"`
-	UsageLimit       *int       `json:"usage_limit"`
-	PerCustomerLimit *int       `json:"per_customer_limit"`
-	Active           bool       `json:"active"`
+	Code                   string     `json:"code"`
+	DiscountType           string     `json:"discount_type"`
+	Value                  int        `json:"value"`
+	MaxDiscount            *int       `json:"max_discount"`
+	MinimumSubtotal        int        `json:"minimum_subtotal"`
+	StartsAt               *time.Time `json:"starts_at"`
+	EndsAt                 *time.Time `json:"ends_at"`
+	UsageLimit             *int       `json:"usage_limit"`
+	PerCustomerLimit       *int       `json:"per_customer_limit"`
+	Active                 bool       `json:"active"`
+	EligibleOrderTypes     []string   `json:"eligible_order_types"`
+	DropIDs                []string   `json:"drop_ids"`
+	ProductIDs             []string   `json:"product_ids"`
+	ReducesRequiredAdvance bool       `json:"reduces_required_advance"`
 }
 
 type CouponAdminService interface {
@@ -38,7 +42,12 @@ func (s *couponAdminService) Create(ctx context.Context, req CouponCreateRequest
 		return nil, err
 	}
 	coupon.ID = uuid.NewString()
-	if err := s.db.WithContext(ctx).Create(coupon).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(coupon).Error; err != nil {
+			return err
+		}
+		return saveCouponConfiguration(tx, coupon.ID, req)
+	}); err != nil {
 		return nil, err
 	}
 	return coupon, nil
@@ -52,6 +61,11 @@ func (s *couponAdminService) List(ctx context.Context, includeInactive bool) ([]
 	}
 	if err := query.Find(&coupons).Error; err != nil {
 		return nil, err
+	}
+	for i := range coupons {
+		if err := s.loadConfiguration(ctx, &coupons[i]); err != nil {
+			return nil, err
+		}
 	}
 	return coupons, nil
 }
@@ -67,7 +81,12 @@ func (s *couponAdminService) Update(ctx context.Context, id string, req CouponCr
 	}
 	updated.ID = coupon.ID
 	updated.CreatedAt = coupon.CreatedAt
-	if err := s.db.WithContext(ctx).Save(updated).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(updated).Error; err != nil {
+			return err
+		}
+		return saveCouponConfiguration(tx, updated.ID, req)
+	}); err != nil {
 		return nil, err
 	}
 	return updated, nil
@@ -102,5 +121,55 @@ func normalizeCoupon(req CouponCreateRequest) (*Coupon, error) {
 	if req.PerCustomerLimit != nil && *req.PerCustomerLimit <= 0 {
 		return nil, ErrCouponNotEligible
 	}
-	return &Coupon{Code: code, DiscountType: req.DiscountType, Value: req.Value, MaxDiscount: req.MaxDiscount, MinimumSubtotal: req.MinimumSubtotal, StartsAt: req.StartsAt, EndsAt: req.EndsAt, UsageLimit: req.UsageLimit, PerCustomerLimit: req.PerCustomerLimit, Active: req.Active}, nil
+	orderTypes := req.EligibleOrderTypes
+	if len(orderTypes) == 0 {
+		orderTypes = []string{OrderTypeReadyStock}
+	}
+	for _, orderType := range orderTypes {
+		if orderType != OrderTypeReadyStock && orderType != OrderTypePreorder {
+			return nil, ErrCouponNotEligible
+		}
+	}
+	return &Coupon{Code: code, DiscountType: req.DiscountType, Value: req.Value, MaxDiscount: req.MaxDiscount, MinimumSubtotal: req.MinimumSubtotal, StartsAt: req.StartsAt, EndsAt: req.EndsAt, UsageLimit: req.UsageLimit, PerCustomerLimit: req.PerCustomerLimit, Active: req.Active, ReducesRequiredAdvance: req.ReducesRequiredAdvance, EligibleOrderTypes: orderTypes, DropIDs: req.DropIDs, ProductIDs: req.ProductIDs}, nil
+}
+
+func saveCouponConfiguration(tx *gorm.DB, couponID string, req CouponCreateRequest) error {
+	orderTypes := req.EligibleOrderTypes
+	if len(orderTypes) == 0 {
+		orderTypes = []string{OrderTypeReadyStock}
+	}
+	if err := tx.Exec(`UPDATE coupons SET eligible_order_types=string_to_array(?,','),reduces_required_advance=? WHERE id=?`, strings.Join(orderTypes, ","), req.ReducesRequiredAdvance, couponID).Error; err != nil {
+		return err
+	}
+	if err := tx.Exec(`DELETE FROM coupon_drop_scopes WHERE coupon_id=?`, couponID).Error; err != nil {
+		return err
+	}
+	if err := tx.Exec(`DELETE FROM coupon_product_scopes WHERE coupon_id=?`, couponID).Error; err != nil {
+		return err
+	}
+	for _, id := range req.DropIDs {
+		if err := tx.Exec(`INSERT INTO coupon_drop_scopes(coupon_id,drop_id) VALUES(?,?)`, couponID, id).Error; err != nil {
+			return err
+		}
+	}
+	for _, id := range req.ProductIDs {
+		if err := tx.Exec(`INSERT INTO coupon_product_scopes(coupon_id,product_id) VALUES(?,?)`, couponID, id).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *couponAdminService) loadConfiguration(ctx context.Context, coupon *Coupon) error {
+	var csv string
+	if err := s.db.WithContext(ctx).Raw(`SELECT array_to_string(eligible_order_types,',') FROM coupons WHERE id=?`, coupon.ID).Scan(&csv).Error; err != nil {
+		return err
+	}
+	if csv != "" {
+		coupon.EligibleOrderTypes = strings.Split(csv, ",")
+	}
+	if err := s.db.WithContext(ctx).Table("coupon_drop_scopes").Where("coupon_id=?", coupon.ID).Pluck("drop_id", &coupon.DropIDs).Error; err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Table("coupon_product_scopes").Where("coupon_id=?", coupon.ID).Pluck("product_id", &coupon.ProductIDs).Error
 }

@@ -67,8 +67,13 @@ type Service interface {
 }
 
 type service struct {
-	repo        Repository
-	imageSigner ImageUploadSigner
+	repo            Repository
+	imageSigner     ImageUploadSigner
+	dropCommitments DropCommitmentReader
+}
+
+type DropCommitmentReader interface {
+	IsCatalogCommitted(context.Context, string, string) (bool, error)
 }
 
 func NewService(repo Repository) Service {
@@ -77,6 +82,10 @@ func NewService(repo Repository) Service {
 
 func NewServiceWithImageSigner(repo Repository, imageSigner ImageUploadSigner) Service {
 	return &service{repo: repo, imageSigner: imageSigner}
+}
+
+func NewServiceWithDependencies(repo Repository, imageSigner ImageUploadSigner, commitments DropCommitmentReader) Service {
+	return &service{repo: repo, imageSigner: imageSigner, dropCommitments: commitments}
 }
 
 // --- Categories ---
@@ -462,6 +471,11 @@ func (s *service) CreateProduct(ctx context.Context, req CreateProductRequest) (
 }
 
 func (s *service) ConfigureProductOptions(ctx context.Context, productID string, req ConfigureProductOptionsRequest) (*ProductOptionsResponse, error) {
+	if committed, err := s.dropCatalogCommitted(ctx, productID, ""); err != nil {
+		return nil, err
+	} else if committed {
+		return nil, ErrDropCatalogCommitted
+	}
 	product, err := s.repo.FindProductByID(ctx, productID)
 	if err != nil {
 		return nil, err
@@ -644,6 +658,13 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 	p, err := s.repo.FindProductByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if req.Status != nil && *req.Status != ProductStatusActive {
+		if committed, checkErr := s.dropCatalogCommitted(ctx, id, ""); checkErr != nil {
+			return nil, checkErr
+		} else if committed {
+			return nil, ErrDropCatalogCommitted
+		}
 	}
 	var replacementSections []ProductContentSection
 	if req.ContentSections != nil {
@@ -990,6 +1011,11 @@ func (s *service) validateProductActivation(ctx context.Context, product *Produc
 }
 
 func (s *service) DeleteProduct(ctx context.Context, id string) error {
+	if committed, err := s.dropCatalogCommitted(ctx, id, ""); err != nil {
+		return err
+	} else if committed {
+		return ErrDropCatalogCommitted
+	}
 	return s.repo.DeleteProduct(ctx, id)
 }
 
@@ -1068,6 +1094,13 @@ func (s *service) UpdateVariantMerchandising(ctx context.Context, id string, req
 	if err != nil {
 		return nil, err
 	}
+	if req.Active != nil && !*req.Active {
+		if committed, checkErr := s.dropCatalogCommitted(ctx, v.ProductID, id); checkErr != nil {
+			return nil, checkErr
+		} else if committed {
+			return nil, ErrDropCatalogCommitted
+		}
+	}
 	p, err := s.repo.FindProductByID(ctx, v.ProductID)
 	if err != nil {
 		return nil, err
@@ -1116,6 +1149,13 @@ func (s *service) UpdateVariantMerchandising(ctx context.Context, id string, req
 	}
 	resp := ToVariantResponse(v, p.BasePrice)
 	return &resp, nil
+}
+
+func (s *service) dropCatalogCommitted(ctx context.Context, productID, variantID string) (bool, error) {
+	if s.dropCommitments == nil {
+		return false, nil
+	}
+	return s.dropCommitments.IsCatalogCommitted(ctx, productID, variantID)
 }
 
 func (s *service) UpdateProductVariantsShippingWeight(ctx context.Context, productID string, req UpdateProductVariantsShippingWeightRequest) error {

@@ -468,13 +468,7 @@ func (r *SQLRepository) ListPublicProducts(ctx context.Context, filter PublicPro
 	) SELECT id FROM visible`
 	query := r.db.WithContext(ctx).Model(&Product{}).Where("products.status = ? AND products.category_id IN ("+visibleCategories+") AND EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id=products.id AND pi.is_primary=true AND pi.deleted_at IS NULL) AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id=products.id AND pv.active=true)", ProductStatusActive)
 	if filter.SellingMode == PublicProductSellingModeReadyStock {
-		query = query.Where(`NOT EXISTS (
-			SELECT 1
-			FROM drop_products dp
-			JOIN drops d ON d.id = dp.drop_id
-			WHERE dp.product_id = products.id
-			  AND d.status IN ('live', 'closing_soon')
-		)`)
+		query = query.Where("products.selling_mode = 'ready_stock'")
 	}
 
 	if filter.CategorySlug != "" {
@@ -622,7 +616,7 @@ func (r *SQLRepository) VariantIsSellable(ctx context.Context, id string) (bool,
 			WHERE child.status='active' AND child.deleted_at IS NULL
 		)
 		SELECT 1 FROM product_variants variant JOIN products product ON product.id=variant.product_id
-		WHERE variant.id=? AND variant.active=true AND product.status='active'
+		WHERE variant.id=? AND variant.active=true AND product.status='active' AND product.selling_mode='ready_stock'
 		AND product.category_id IN (SELECT id FROM visible)
 	)`
 	var sellable bool

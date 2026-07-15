@@ -273,7 +273,7 @@ func (s *readyStockCheckout) resolve(ctx context.Context, db *gorm.DB, zone, cod
 	for _, item := range items {
 		resolved.subtotal += item.LineTotal
 	}
-	resolved.discount, resolved.couponDiscount, resolved.couponShippingDiscount, resolved.coupon, err = s.applyCoupon(ctx, db, code, customerID, resolved.subtotal, resolved.deliveryCharge)
+	resolved.discount, resolved.couponDiscount, resolved.couponShippingDiscount, resolved.coupon, err = s.applyCoupon(ctx, db, code, customerID, items, resolved.deliveryCharge)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +285,7 @@ func (s *readyStockCheckout) resolve(ctx context.Context, db *gorm.DB, zone, cod
 	return resolved, nil
 }
 
-func (s *readyStockCheckout) applyCoupon(ctx context.Context, db *gorm.DB, code, customerID string, subtotal, delivery int) (int, int, int, *Coupon, error) {
+func (s *readyStockCheckout) applyCoupon(ctx context.Context, db *gorm.DB, code, customerID string, items []OrderItem, delivery int) (int, int, int, *Coupon, error) {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	if code == "" {
 		return 0, 0, 0, nil, nil
@@ -300,7 +300,41 @@ func (s *readyStockCheckout) applyCoupon(ctx context.Context, db *gorm.DB, code,
 	if !coupon.Active || (coupon.StartsAt != nil && now.Before(*coupon.StartsAt)) || (coupon.EndsAt != nil && !now.Before(*coupon.EndsAt)) {
 		return 0, 0, 0, nil, ErrCouponInactive
 	}
-	if subtotal < coupon.MinimumSubtotal {
+	var eligibleOrderType bool
+	if err := db.WithContext(ctx).Raw(`SELECT 'ready_stock'=ANY(eligible_order_types) FROM coupons WHERE id=?`, coupon.ID).Scan(&eligibleOrderType).Error; err != nil {
+		return 0, 0, 0, nil, err
+	}
+	if !eligibleOrderType {
+		return 0, 0, 0, nil, ErrCouponNotEligible
+	}
+	var dropScopes int64
+	if err := db.WithContext(ctx).Table("coupon_drop_scopes").Where("coupon_id=?", coupon.ID).Count(&dropScopes).Error; err != nil {
+		return 0, 0, 0, nil, err
+	}
+	if dropScopes > 0 {
+		return 0, 0, 0, nil, ErrCouponNotEligible
+	}
+	var productScopes int64
+	if err := db.WithContext(ctx).Table("coupon_product_scopes").Where("coupon_id=?", coupon.ID).Count(&productScopes).Error; err != nil {
+		return 0, 0, 0, nil, err
+	}
+	eligibleSubtotal := 0
+	for _, item := range items {
+		if item.ProductID == nil {
+			continue
+		}
+		if productScopes > 0 {
+			var matched int64
+			if err := db.WithContext(ctx).Table("coupon_product_scopes").Where("coupon_id=? AND product_id=?", coupon.ID, *item.ProductID).Count(&matched).Error; err != nil {
+				return 0, 0, 0, nil, err
+			}
+			if matched == 0 {
+				continue
+			}
+		}
+		eligibleSubtotal += item.LineTotal
+	}
+	if eligibleSubtotal < coupon.MinimumSubtotal || eligibleSubtotal == 0 {
 		return 0, 0, 0, nil, ErrCouponNotEligible
 	}
 	var totalUses int64
@@ -324,14 +358,14 @@ func (s *readyStockCheckout) applyCoupon(ctx context.Context, db *gorm.DB, code,
 	discount, shippingDiscount := 0, 0
 	switch coupon.DiscountType {
 	case CouponTypePercentage:
-		discount = (subtotal*coupon.Value + 50) / 100
+		discount = (eligibleSubtotal*coupon.Value + 50) / 100
 		if coupon.MaxDiscount != nil && discount > *coupon.MaxDiscount {
 			discount = *coupon.MaxDiscount
 		}
 	case CouponTypeFixed:
 		discount = coupon.Value
-		if discount > subtotal {
-			discount = subtotal
+		if discount > eligibleSubtotal {
+			discount = eligibleSubtotal
 		}
 	case CouponTypeFreeShipping:
 		shippingDiscount = delivery

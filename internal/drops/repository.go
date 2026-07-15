@@ -31,6 +31,7 @@ type Repository interface {
 	CreateDropVariant(ctx context.Context, dv *DropVariant) error
 	FindDropVariantByID(ctx context.Context, id string) (*DropVariant, error)
 	FindDropVariantByDropAndVariant(ctx context.Context, dropID, variantID string) (*DropVariant, error)
+	FindActiveTermVariant(ctx context.Context, dropID, variantID string) (*ActiveTermVariant, error)
 	ListDropVariantsByDropProduct(ctx context.Context, dropProductID string) ([]DropVariant, error)
 	CountDropVariantsByDropProduct(ctx context.Context, dropProductID string) (int64, error)
 	UpdateDropVariant(ctx context.Context, dv *DropVariant) error
@@ -38,12 +39,57 @@ type Repository interface {
 	HasOverlappingProductWindow(ctx context.Context, productID, excludingDropID string, startsAt, closesAt time.Time) (bool, error)
 }
 
+func (r *SQLRepository) FindActiveTermVariant(ctx context.Context, dropID, variantID string) (*ActiveTermVariant, error) {
+	var result ActiveTermVariant
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT dtv.id, dtp.product_id, dtv.variant_id, dtv.preorder_price, dtv.required_advance, dtv2.drop_id
+		FROM drop_term_variants dtv
+		JOIN drop_term_products dtp ON dtp.id = dtv.term_product_id
+		JOIN drop_term_versions dtv2 ON dtv2.id = dtp.term_version_id
+		JOIN drops d ON d.id = dtv2.drop_id AND d.active_terms_version = dtv2.version
+		WHERE d.id = ? AND d.status = 'live' AND dtv2.state = 'active' AND dtv.variant_id = ?`, dropID, variantID).Scan(&result).Error
+	if err != nil {
+		return nil, err
+	}
+	if result.ID == "" {
+		return nil, ErrDropVariantNotFound
+	}
+	return &result, nil
+}
+
 type SQLRepository struct {
 	db *gorm.DB
 }
 
+type CatalogCommitmentReader struct{ db *gorm.DB }
+
+func NewCatalogCommitmentReader(db *gorm.DB) *CatalogCommitmentReader {
+	return &CatalogCommitmentReader{db: db}
+}
+
+func (r *CatalogCommitmentReader) IsCatalogCommitted(ctx context.Context, productID, variantID string) (bool, error) {
+	query := `SELECT EXISTS(SELECT 1 FROM drop_term_products dtp JOIN drop_term_versions dtv ON dtv.id=dtp.term_version_id JOIN drops d ON d.id=dtv.drop_id WHERE dtp.product_id=? AND d.status IN ('scheduled','live') AND dtv.version=d.active_terms_version`
+	args := []any{productID}
+	if variantID != "" {
+		query += ` AND EXISTS(SELECT 1 FROM drop_term_variants dv WHERE dv.term_product_id=dtp.id AND dv.variant_id=?)`
+		args = append(args, variantID)
+	}
+	query += `)`
+	var committed bool
+	err := r.db.WithContext(ctx).Raw(query, args...).Scan(&committed).Error
+	return committed, err
+}
+
 func NewRepository(db *gorm.DB) Repository {
 	return &SQLRepository{db: db}
+}
+
+func NewDueWindowReader(db *gorm.DB) DueWindowReader { return &SQLRepository{db: db} }
+
+func (r *SQLRepository) ListDueWindows(ctx context.Context, now time.Time) ([]DueWindow, error) {
+	var due []DueWindow
+	err := r.db.WithContext(ctx).Table("drops").Select("id,status").Where("legacy_lifecycle=false AND ((status='scheduled' AND starts_at<=?) OR (status='live' AND closes_at<=?))", now, now).Order("COALESCE(starts_at,closes_at),id").Find(&due).Error
+	return due, err
 }
 
 // --- Drops ---

@@ -294,6 +294,46 @@ func (s *readyStockLifecycle) Cancel(ctx context.Context, orderID, reason, key s
 		if order.OrderStatus != OrderStatusPendingConfirmation && order.OrderStatus != OrderStatusConfirmed {
 			return ErrInvalidOrderTransition
 		}
+		if order.OrderType == OrderTypePreorder {
+			var dropID string
+			if err := tx.Raw(`SELECT drop_id FROM order_items WHERE order_id=? AND drop_id IS NOT NULL LIMIT 1`, order.ID).Scan(&dropID).Error; err != nil {
+				return err
+			}
+			var dropStatus string
+			if err := tx.Table("drops").Select("status").Where("id=?", dropID).Scan(&dropStatus).Error; err != nil {
+				return err
+			}
+			if actor.Type == "customer" && dropStatus != "live" {
+				return ErrInvalidOrderTransition
+			}
+			if order.PaymentStatus == PaymentStatusPendingVerification {
+				request := struct {
+					ID, OrderID, Status, Reason, ActorType string
+					ActorID                                *string
+					CreatedAt                              time.Time
+				}{ID: newLifecycleID(), OrderID: order.ID, Status: "pending", Reason: strings.TrimSpace(reason), ActorType: actor.Type, ActorID: &actor.ID, CreatedAt: time.Now().UTC()}
+				if err := tx.Table("preorder_cancellation_requests").Create(&request).Error; err != nil {
+					return err
+				}
+				return recordLifecycle(tx, order.ID, order.OrderStatus, order.OrderStatus, reason, key, requestHash, actor, "PreorderCancellationRequested")
+			}
+			request := map[string]any{"id": newLifecycleID(), "order_id": order.ID, "status": "pending", "reason": strings.TrimSpace(reason), "actor_type": actor.Type, "created_at": time.Now().UTC()}
+			if actor.ID != "" {
+				request["actor_id"] = actor.ID
+			}
+			if err := tx.Table("preorder_cancellation_requests").Create(request).Error; err != nil {
+				return err
+			}
+			paidAmount := order.Total - order.AmountDue
+			if paidAmount < 0 {
+				paidAmount = 0
+			}
+			from := order.OrderStatus
+			if err := resolvePendingPreorderCancellation(ctx, tx, order, paidAmount, key, actor); err != nil {
+				return err
+			}
+			return recordLifecycle(tx, order.ID, from, OrderStatusCancelled, reason, key, requestHash, actor, "PreorderCancelled")
+		}
 		var delivery deliveryRecord
 		if err := tx.Where("order_id = ?", order.ID).First(&delivery).Error; err == nil && delivery.Status == "dispatched" {
 			return ErrAlreadyDispatched
@@ -326,8 +366,24 @@ func (s *readyStockLifecycle) Cancel(ctx context.Context, orderID, reason, key s
 func (s *readyStockLifecycle) Dispatch(ctx context.Context, orderID, key string, actor LifecycleActor) (*OrderResponse, error) {
 	requestHash := operationRequestHash("dispatch", struct{}{})
 	return s.run(ctx, orderID, key, "dispatched", requestHash, actor, func(tx *gorm.DB, order *Order) error {
-		if order.OrderStatus != OrderStatusConfirmed {
+		if order.OrderStatus != OrderStatusConfirmed && order.OrderStatus != OrderStatusReadyToShip {
 			return ErrInvalidOrderTransition
+		}
+		preorderDispatch := order.OrderStatus == OrderStatusReadyToShip
+		if preorderDispatch {
+			switch order.PaymentPlan {
+			case PaymentPlanAdvanceThenCOD:
+				if order.PaymentStatus != PaymentStatusAdvancePaid && order.PaymentStatus != PaymentStatusPartiallyPaid && order.PaymentStatus != PaymentStatusPaid {
+					return ErrPaymentNotSettled
+				}
+				if order.AmountDue > 0 {
+					order.PaymentStatus = PaymentStatusCODPending
+				}
+			default:
+				if order.AmountDue != 0 || order.PaymentStatus != PaymentStatusPaid {
+					return ErrPaymentNotSettled
+				}
+			}
 		}
 		var reservations []inventory.Reservation
 		if err := tx.Where("order_item_id IN (SELECT id FROM order_items WHERE order_id = ?) AND state = ?", order.ID, inventory.ReservationActive).Find(&reservations).Error; err != nil {
@@ -376,6 +432,9 @@ func (s *readyStockLifecycle) Dispatch(ctx context.Context, orderID, key string,
 			return err
 		}
 		order.DeliveryStatus = DeliveryStatusShipped
+		if preorderDispatch {
+			order.OrderStatus = OrderStatusShipped
+		}
 		if err := tx.Save(order).Error; err != nil {
 			return err
 		}

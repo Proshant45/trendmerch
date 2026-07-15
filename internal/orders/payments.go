@@ -181,6 +181,9 @@ func (s *readyStockFinancial) RecordRefund(ctx context.Context, orderID, key str
 		if err := tx.Create(&refund).Error; err != nil {
 			return err
 		}
+		if err := settleRefundObligations(tx, order.ID, cmd.Amount); err != nil {
+			return err
+		}
 		if err := documents.NewService(tx).EnsureCredit(ctx, order.ID, refunded+cmd.Amount, reason, key, documents.Actor{Type: actor.Type, ID: actor.ID}); err != nil {
 			return err
 		}
@@ -190,6 +193,40 @@ func (s *readyStockFinancial) RecordRefund(ctx context.Context, orderID, key str
 		_, err = documents.NewService(tx).IssueRefundReceipt(ctx, order.ID, refund.ID, "refund", key+":refund-receipt", documents.Actor{Type: actor.Type, ID: actor.ID})
 		return err
 	})
+}
+
+func settleRefundObligations(tx *gorm.DB, orderID string, amount int) error {
+	type obligation struct {
+		ID                    string
+		Amount, SettledAmount int
+	}
+	var due []obligation
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Table("refund_obligations").Where("order_id=? AND status IN ('due','partially_settled')", orderID).Order("created_at,id").Find(&due).Error; err != nil {
+		return err
+	}
+	remaining := amount
+	for _, item := range due {
+		capacity := item.Amount - item.SettledAmount
+		if capacity > remaining {
+			capacity = remaining
+		}
+		if capacity <= 0 {
+			continue
+		}
+		settled := item.SettledAmount + capacity
+		status := "partially_settled"
+		if settled == item.Amount {
+			status = "settled"
+		}
+		if err := tx.Table("refund_obligations").Where("id=?", item.ID).Updates(map[string]any{"settled_amount": settled, "status": status, "updated_at": time.Now().UTC()}).Error; err != nil {
+			return err
+		}
+		remaining -= capacity
+		if remaining == 0 {
+			break
+		}
+	}
+	return nil
 }
 
 func (s *readyStockFinancial) RecordCODCollection(ctx context.Context, orderID, key string, cmd CODCollectionCommand, actor LifecycleActor) (*OrderResponse, error) {

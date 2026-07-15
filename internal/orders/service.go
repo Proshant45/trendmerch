@@ -154,16 +154,20 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 		// Resolve fulfillment type
 		fulfillmentType := "stock"
 		var dropIDPtr *string
+		var dropTermVariantID *string
+		requiredAdvanceSnapshot := 0
 		if itemReq.DropID != "" {
 			fulfillmentType = "preorder"
 			dropIDPtr = &itemReq.DropID
+			dropTermVariantID = &preorderVariant.TermVariantID
+			requiredAdvanceSnapshot = preorderVariant.RequiredAdvance
 
 			// Validate Drop campaign is active
 			dropInfo, err := s.dropReader.GetDrop(ctx, itemReq.DropID)
 			if err != nil {
 				return nil, err
 			}
-			if dropInfo.Status != "live" && dropInfo.Status != "closing_soon" {
+			if dropInfo.Status != "live" {
 				return nil, ErrDropNotLive
 			}
 			now := time.Now().UTC()
@@ -202,6 +206,7 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 			ProductID:               &itemReq.ProductID,
 			VariantID:               &itemReq.VariantID,
 			DropID:                  dropIDPtr,
+			DropTermVariantID:       dropTermVariantID,
 			ProductNameSnapshot:     prodInfo.Name,
 			VariantLabelSnapshot:    varInfo.CombinationLabel,
 			TshirtTypeSnapshot:      varInfo.TShirtType,
@@ -210,6 +215,7 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 			UnitPrice:               unitPrice,
 			Quantity:                qty,
 			LineTotal:               lineTotal,
+			RequiredAdvanceSnapshot: requiredAdvanceSnapshot,
 			FulfillmentType:         fulfillmentType,
 			UnitShippingWeightGrams: varInfo.ShippingWeightGrams,
 		})
@@ -307,6 +313,15 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 	if err := repo.CreateOrder(ctx, o); err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(req.CouponCode) != "" {
+		promotions, ok := repo.(PreorderPromotionRepository)
+		if !ok || o.OrderType != OrderTypePreorder {
+			return nil, ErrCouponNotEligible
+		}
+		if err := promotions.ApplyPreorderCoupon(ctx, o, req.CouponCode); err != nil {
+			return nil, err
+		}
+	}
 
 	resp := ToOrderResponse(o)
 	return &resp, nil
@@ -358,6 +373,7 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		PrimaryPaymentMethod:   req.PrimaryPaymentMethod,
 		RemainingPaymentMethod: remainingPaymentMethod,
 		NotesCustomer:          req.NotesCustomer,
+		CouponCode:             req.CouponCode,
 		Items:                  req.Items,
 	}
 	requestHash := operationRequestHash("preorder_checkout", struct {

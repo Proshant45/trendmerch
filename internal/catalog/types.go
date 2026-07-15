@@ -440,6 +440,10 @@ type UpdateVariantMerchandisingRequest struct {
 	Active              *bool       `json:"active"`
 }
 
+type UpdateProductVariantsShippingWeightRequest struct {
+	ShippingWeightGrams int `json:"shipping_weight_grams" binding:"required"`
+}
+
 type CreateImageUploadURLRequest struct {
 	Filename      string `json:"filename"`
 	ContentType   string `json:"content_type" binding:"required"`

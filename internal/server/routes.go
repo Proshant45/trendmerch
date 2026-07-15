@@ -121,6 +121,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 	// Catalog Variants
 	catalogAdmin.PUT("/products/:id/options", s.catalogHandler.ConfigureProductOptions)
+	catalogAdmin.PUT("/products/:id/variants/shipping-weight", s.catalogHandler.UpdateProductVariantsShippingWeight)
 	catalogAdmin.PUT("/variants/:id/merchandising", s.catalogHandler.UpdateVariantMerchandising)
 
 	// Catalog Product Images

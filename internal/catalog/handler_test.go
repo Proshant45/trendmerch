@@ -253,3 +253,49 @@ func TestCreateProductHandlerRejectsFractionalPrice(t *testing.T) {
 		t.Fatalf("expected status 400, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestUpdateProductVariantsShippingWeightHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Shipping"})
+	price := 50000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Weighted Tee", BasePrice: &price})
+	handler := NewHandler(svc)
+	router := gin.New()
+	router.PUT("/products/:id/variants/shipping-weight", handler.UpdateProductVariantsShippingWeight)
+
+	t.Run("updates all variants", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPut, "/products/"+product.ID+"/variants/shipping-weight", strings.NewReader(`{"shipping_weight_grams":650}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("expected status 204, got %d: %s", rec.Code, rec.Body.String())
+		}
+		variants, _ := svc.ListVariants(t.Context(), product.ID)
+		if len(variants) == 0 || variants[0].ShippingWeightGrams == nil || *variants[0].ShippingWeightGrams != 650 {
+			t.Fatalf("weight was not updated: %#v", variants)
+		}
+	})
+
+	t.Run("rejects invalid weight", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPut, "/products/"+product.ID+"/variants/shipping-weight", strings.NewReader(`{"shipping_weight_grams":0}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("returns not found", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPut, "/products/missing/variants/shipping-weight", strings.NewReader(`{"shipping_weight_grams":650}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected status 404, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+}

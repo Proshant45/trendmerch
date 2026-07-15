@@ -481,6 +481,16 @@ func (r *fakeRepository) UpdateVariant(ctx context.Context, v *ProductVariant) e
 	return nil
 }
 
+func (r *fakeRepository) UpdateProductVariantsShippingWeight(ctx context.Context, productID string, weight int) error {
+	for _, variant := range r.variants {
+		if variant.ProductID == productID {
+			value := weight
+			variant.ShippingWeightGrams = &value
+		}
+	}
+	return nil
+}
+
 func (r *fakeRepository) ReserveStock(ctx context.Context, variantID string, quantity int) error {
 	v, err := r.FindVariantByID(ctx, variantID)
 	if err != nil || !v.Active || v.AvailableStock() < quantity {
@@ -1039,6 +1049,41 @@ func TestUpdateVariantMerchandisingCanReactivateVariant(t *testing.T) {
 	}
 	if !updated.Active {
 		t.Error("expected variant response to be active")
+	}
+}
+
+func TestUpdateProductVariantsShippingWeightAppliesToEveryVariant(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Bulk Weight"})
+	price := 50000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Weighted Tee", BasePrice: &price})
+	_, err := svc.ConfigureProductOptions(t.Context(), product.ID, ConfigureProductOptionsRequest{Options: []ProductOptionInput{{Name: "Size", Values: []ProductOptionValueInput{{Label: "M"}, {Label: "L"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = svc.UpdateProductVariantsShippingWeight(t.Context(), product.ID, UpdateProductVariantsShippingWeightRequest{ShippingWeightGrams: 650})
+	if err != nil {
+		t.Fatalf("UpdateProductVariantsShippingWeight() error = %v", err)
+	}
+	variants, _ := svc.ListVariants(t.Context(), product.ID)
+	for _, variant := range variants {
+		if *repo.variants[variant.ID].ShippingWeightGrams != 650 {
+			t.Fatalf("variant %s weight was not updated", variant.ID)
+		}
+	}
+}
+
+func TestUpdateProductVariantsShippingWeightRejectsNonPositiveWeight(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Bulk Weight"})
+	price := 50000
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Weighted Tee", BasePrice: &price})
+
+	if err := svc.UpdateProductVariantsShippingWeight(t.Context(), product.ID, UpdateProductVariantsShippingWeightRequest{}); !errors.Is(err, ErrInvalidShippingWeight) {
+		t.Fatalf("expected ErrInvalidShippingWeight, got %v", err)
 	}
 }
 

@@ -499,6 +499,24 @@ func (h *Handler) UpdateVariantMerchandising(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+func (h *Handler) UpdateProductVariantsShippingWeight(c *gin.Context) {
+	productID := c.Param("id")
+	if productID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing product id"})
+		return
+	}
+	var req UpdateProductVariantsShippingWeightRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	if err := h.svc.UpdateProductVariantsShippingWeight(c.Request.Context(), productID, req); err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func (h *Handler) ConfigureProductOptions(c *gin.Context) {
 	productID := c.Param("id")
 	if productID == "" {
@@ -625,7 +643,7 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrDuplicateSlug), errors.Is(err, ErrDuplicateVariant), errors.Is(err, ErrDuplicateImageObject), errors.Is(err, ErrOverlappingProductSale):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrInvalidProductContent), errors.Is(err, ErrInvalidProductSale), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey), errors.Is(err, ErrCategoryCycle), errors.Is(err, ErrVariantLimitExceeded), errors.Is(err, ErrOptionHasNoValues), errors.Is(err, ErrInvalidProductOption), errors.Is(err, ErrInvalidOptionValue), errors.Is(err, ErrProductNotActivatable), errors.Is(err, ErrProductOptionMigrationRequired), errors.Is(err, ErrLastActiveVariant), errors.Is(err, ErrHeroSlideNotActivatable), errors.Is(err, ErrInvalidDestinationURL), errors.Is(err, ErrInvalidSortOrder):
+	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrInvalidShippingWeight), errors.Is(err, ErrInvalidProductContent), errors.Is(err, ErrInvalidProductSale), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey), errors.Is(err, ErrCategoryCycle), errors.Is(err, ErrVariantLimitExceeded), errors.Is(err, ErrOptionHasNoValues), errors.Is(err, ErrInvalidProductOption), errors.Is(err, ErrInvalidOptionValue), errors.Is(err, ErrProductNotActivatable), errors.Is(err, ErrProductOptionMigrationRequired), errors.Is(err, ErrLastActiveVariant), errors.Is(err, ErrHeroSlideNotActivatable), errors.Is(err, ErrInvalidDestinationURL), errors.Is(err, ErrInvalidSortOrder):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrImageStorageNotConfigured):
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})

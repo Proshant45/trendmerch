@@ -55,6 +55,7 @@ type Service interface {
 	// Variants
 	ListVariants(ctx context.Context, productID string) ([]VariantResponse, error)
 	UpdateVariantMerchandising(ctx context.Context, id string, req UpdateVariantMerchandisingRequest) (*VariantResponse, error)
+	UpdateProductVariantsShippingWeight(ctx context.Context, productID string, req UpdateProductVariantsShippingWeightRequest) error
 	ConfigureProductOptions(ctx context.Context, productID string, req ConfigureProductOptionsRequest) (*ProductOptionsResponse, error)
 
 	// Product Images
@@ -1115,6 +1116,19 @@ func (s *service) UpdateVariantMerchandising(ctx context.Context, id string, req
 	}
 	resp := ToVariantResponse(v, p.BasePrice)
 	return &resp, nil
+}
+
+func (s *service) UpdateProductVariantsShippingWeight(ctx context.Context, productID string, req UpdateProductVariantsShippingWeightRequest) error {
+	if req.ShippingWeightGrams <= 0 {
+		return ErrInvalidShippingWeight
+	}
+	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
+		return err
+	}
+	if err := s.repo.UpdateProductVariantsShippingWeight(ctx, productID, req.ShippingWeightGrams); err != nil {
+		return err
+	}
+	return nil
 }
 
 // --- Product Images ---

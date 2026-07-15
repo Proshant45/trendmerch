@@ -62,6 +62,7 @@ type Repository interface {
 	VariantIsSellable(ctx context.Context, id string) (bool, error)
 	ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error)
 	UpdateVariant(ctx context.Context, v *ProductVariant) error
+	UpdateProductVariantsShippingWeight(ctx context.Context, productID string, weight int) error
 	ConfigureProductOptions(ctx context.Context, productID string, options []ProductOption, combinations []VariantCombination, requireUnusedVariants bool) ([]ProductOption, []ProductVariant, error)
 	ListProductOptions(ctx context.Context, productID string) ([]ProductOption, error)
 	ProductVariantsAreUsed(ctx context.Context, productID string) (bool, error)
@@ -667,6 +668,10 @@ func (r *SQLRepository) UpdateVariant(ctx context.Context, v *ProductVariant) er
 		return err
 	}
 	return nil
+}
+
+func (r *SQLRepository) UpdateProductVariantsShippingWeight(ctx context.Context, productID string, weight int) error {
+	return r.db.WithContext(ctx).Model(&ProductVariant{}).Where("product_id = ?", productID).Update("shipping_weight_grams", weight).Error
 }
 
 func (r *SQLRepository) ConfigureProductOptions(ctx context.Context, productID string, options []ProductOption, combinations []VariantCombination, requireUnusedVariants bool) ([]ProductOption, []ProductVariant, error) {

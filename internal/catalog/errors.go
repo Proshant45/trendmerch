@@ -30,6 +30,7 @@ var (
 	ErrInvalidOptionValue             = errors.New("invalid product option value")
 	ErrProductNotActivatable          = errors.New("product does not satisfy activation requirements")
 	ErrInvalidPrice                   = errors.New("invalid price")
+	ErrInvalidShippingWeight          = errors.New("invalid shipping weight")
 	ErrInsufficientStock              = errors.New("insufficient stock")
 	ErrCategoryHasProducts            = errors.New("category has products")
 	ErrInvalidTShirtType              = errors.New("invalid tshirt type")

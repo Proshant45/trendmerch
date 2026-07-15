@@ -50,11 +50,14 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       if (!slides.length) return;
       const nextIndex = ((index % positionCount) + positionCount) % positionCount;
       setActiveIndex(nextIndex);
-      frameRefs.current[nextIndex]?.scrollIntoView({
-        behavior: reducedMotion ? "auto" : "smooth",
-        block: "nearest",
-        inline: "start",
-      });
+      const rail = railRef.current;
+      const frame = frameRefs.current[nextIndex];
+      if (!rail || !frame) return;
+
+      // scrollIntoView can move the document vertically when autoplay runs
+      // while the user is reading another section. Scroll only this rail.
+      const left = frame.getBoundingClientRect().left - rail.getBoundingClientRect().left + rail.scrollLeft;
+      rail.scrollTo({ left, behavior: reducedMotion ? "auto" : "smooth" });
     },
     [positionCount, reducedMotion, slides.length],
   );

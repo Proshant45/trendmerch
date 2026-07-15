@@ -15,6 +15,18 @@ import { HERO_SLIDE_STATUSES, type AdminHeroSlide, type HeroSlideInput } from "@
 type Asset = { objectKey: string; url: string }
 const emptySlide: HeroSlideInput = { alt_text: "", destination_url: "/shop", sort_order: 0, status: "inactive" }
 
+function normalizeSlides(slides: AdminHeroSlide[]) {
+  const seen = new Set<string>()
+
+  return slides
+    .filter((slide) => {
+      if (seen.has(slide.id)) return false
+      seen.add(slide.id)
+      return true
+    })
+    .sort((a, b) => a.sort_order - b.sort_order)
+}
+
 async function uploadAsset(file: File): Promise<Asset> {
   const prepared = await prepareProductImageUpload(file)
   const upload = await requestHeroImageUploadURLAction({ filename: prepared.filename, content_type: prepared.contentType, content_length: prepared.contentLength })
@@ -25,7 +37,7 @@ async function uploadAsset(file: File): Promise<Asset> {
 }
 
 export function HeroSlideManager({ initialSlides }: { initialSlides: AdminHeroSlide[] }) {
-  const [slides, setSlides] = useState(initialSlides)
+  const [slides, setSlides] = useState(() => normalizeSlides(initialSlides))
   const [creating, setCreating] = useState(false)
 
   async function create(form: HTMLFormElement) {
@@ -45,7 +57,7 @@ export function HeroSlideManager({ initialSlides }: { initialSlides: AdminHeroSl
       }
       const result = await createHeroSlideAction(input)
       if (!result.ok) throw new Error(result.message)
-      setSlides((current) => [...current, result.data].sort((a, b) => a.sort_order - b.sort_order))
+      setSlides((current) => normalizeSlides([...current, result.data]))
       form.reset(); toast.success("Hero slide created.")
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not create slide.") }
     finally { setCreating(false) }
@@ -56,10 +68,10 @@ export function HeroSlideManager({ initialSlides }: { initialSlides: AdminHeroSl
       <form className="grid gap-4 rounded-lg border p-4" onSubmit={(event) => { event.preventDefault(); void create(event.currentTarget) }}>
         <div><h2 className="font-semibold">Add hero slide</h2><p className="mt-1 text-sm text-muted-foreground">Inactive drafts may be incomplete. Desktop artwork, description, and destination are required before activation; the mobile crop stays optional.</p></div>
         <SlideFields prefix="new" disabled={creating} />
-        <Button className="justify-self-end" disabled={creating}>{creating ? <Loader2Icon className="animate-spin" aria-hidden /> : <PlusIcon aria-hidden />} Add slide</Button>
+        <Button type="submit" className="justify-self-end" disabled={creating}>{creating ? <Loader2Icon className="animate-spin" aria-hidden /> : <PlusIcon aria-hidden />} Add slide</Button>
       </form>
       <div className="grid gap-4 xl:grid-cols-2">
-        {slides.map((slide) => <HeroSlideCard key={`${slide.id}-${slide.updated_at}`} slide={slide} onChange={(next) => setSlides((current) => current.map((item) => item.id === next.id ? next : item).sort((a, b) => a.sort_order - b.sort_order))} onArchive={() => setSlides((current) => current.filter((item) => item.id !== slide.id))} />)}
+        {slides.map((slide) => <HeroSlideCard key={slide.id} slide={slide} onChange={(next) => setSlides((current) => normalizeSlides(current.map((item) => item.id === next.id ? next : item)))} onArchive={() => setSlides((current) => current.filter((item) => item.id !== slide.id))} />)}
       </div>
       {slides.length === 0 && <div className="grid place-items-center rounded-lg border border-dashed py-12 text-center"><ImageIcon className="size-8 text-muted-foreground" aria-hidden /><p className="mt-3 font-medium">No hero slides yet</p><p className="mt-1 text-sm text-muted-foreground">Add the first campaign above. Inactive slides are never shown publicly.</p></div>}
     </div>
@@ -107,7 +119,7 @@ function HeroSlideCard({ slide, onChange, onArchive }: { slide: AdminHeroSlide; 
   }
   return <form className="overflow-hidden rounded-lg border" onSubmit={(event) => { event.preventDefault(); void save(event.currentTarget) }}>
     <div className="relative aspect-[4/5] bg-muted">{slide.desktop_image_url ? <Image src={slide.desktop_image_url} alt="" fill sizes="(min-width: 1280px) 40vw, 90vw" className="object-cover" /> : <ImageIcon className="absolute left-1/2 top-1/2 size-8 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />}{slide.mobile_image_url && <div className="absolute bottom-3 right-3 w-24 overflow-hidden rounded-md border-2 border-background bg-muted shadow-sm"><div className="relative aspect-square"><Image src={slide.mobile_image_url} alt="" fill sizes="96px" className="object-cover" /></div><Button type="button" variant="secondary" size="sm" className="w-full rounded-none" onClick={() => void removeMobile()} disabled={busy}>Remove</Button></div>}</div>
-    <div className="grid gap-4 p-4"><SlideFields prefix={slide.id} slide={slide} disabled={busy} /><div className="flex justify-between"><Button type="button" variant="outline" onClick={() => void archive()} disabled={busy}><Trash2Icon aria-hidden /> Archive</Button><Button disabled={busy}>{busy && <Loader2Icon className="animate-spin" aria-hidden />} Save changes</Button></div></div>
+    <div className="grid gap-4 p-4"><SlideFields prefix={slide.id} slide={slide} disabled={busy} /><div className="flex justify-between"><Button type="button" variant="outline" onClick={() => void archive()} disabled={busy}><Trash2Icon aria-hidden /> Archive</Button><Button type="submit" disabled={busy}>{busy && <Loader2Icon className="animate-spin" aria-hidden />} Save changes</Button></div></div>
   </form>
 }
 

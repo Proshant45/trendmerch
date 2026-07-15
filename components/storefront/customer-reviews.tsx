@@ -322,7 +322,7 @@ export default function CustomerReviews() {
           <button
             onClick={handleOpenModal}
             type="button"
-            className="inline-flex min-h-11 items-center justify-center self-start rounded-md bg-foreground px-5 text-sm font-semibold text-background transition-colors duration-200 hover:bg-foreground/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 md:self-auto"
+            className="inline-flex items-center justify-center self-start rounded-md bg-foreground px-4 py-2 text-xs font-semibold text-background transition-colors duration-200 hover:bg-foreground/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 md:self-auto"
           >
             Write feedback
           </button>
@@ -333,7 +333,7 @@ export default function CustomerReviews() {
             <button
               onClick={() => setFilter("all")}
               aria-pressed={filter === "all"}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors duration-200 ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ${
                 filter === "all"
                   ? "bg-foreground text-background"
                   : "bg-background text-muted-foreground ring-1 ring-border hover:text-foreground hover:ring-foreground/30"
@@ -344,7 +344,7 @@ export default function CustomerReviews() {
             <button
               onClick={() => setFilter("5star")}
               aria-pressed={filter === "5star"}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors duration-200 ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ${
                 filter === "5star"
                   ? "bg-foreground text-background"
                   : "bg-background text-muted-foreground ring-1 ring-border hover:text-foreground hover:ring-foreground/30"
@@ -355,7 +355,7 @@ export default function CustomerReviews() {
             <button
               onClick={() => setFilter("verified")}
               aria-pressed={filter === "verified"}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors duration-200 ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ${
                 filter === "verified"
                   ? "bg-foreground text-background"
                   : "bg-background text-muted-foreground ring-1 ring-border hover:text-foreground hover:ring-foreground/30"
@@ -369,7 +369,7 @@ export default function CustomerReviews() {
 
         {filteredReviews.length > 0 ? (
           <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="list">
-            {filteredReviews.map((review) => (
+            {filteredReviews.slice(0, 6).map((review) => (
               <li key={review.id}>
                 <ReviewCard review={review} />
               </li>

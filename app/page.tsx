@@ -23,6 +23,10 @@ export default async function Home() {
   ]);
   const bestSellers = catalog.products.slice(0, 3);
   const latestStock = catalog.products.slice(3, 6);
+  const rootCategoryIds = new Set(catalog.categories.map((category) => category.id))
+  const rootCategories = catalog.categories
+    .filter((category) => !category.parent_category_id || !rootCategoryIds.has(category.parent_category_id))
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
 
   return (
     <CartProvider>
@@ -38,7 +42,7 @@ export default async function Home() {
                 <Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground">All categories <ArrowRight className="ml-2 size-4" aria-hidden /></Link>
               </div>
               <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {catalog.categories.map((category) => <FormatLink key={category.id} category={category} />)}
+                {rootCategories.map((category) => <FormatLink key={category.id} category={category} />)}
               </div>
             </div>
           </section>

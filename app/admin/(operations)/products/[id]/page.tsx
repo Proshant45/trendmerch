@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, ImageIcon, ListTreeIcon, Settings2Icon } from "lucide-react"
+import { BadgePercentIcon, ChevronLeftIcon, FileTextIcon, ImageIcon, ListTreeIcon, Settings2Icon } from "lucide-react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
@@ -11,6 +11,8 @@ import { GeneratedVariantsTable } from "@/features/catalog/components/generated-
 import { ProductForm } from "@/features/catalog/components/product-form"
 import { ProductImageManager } from "@/features/catalog/components/product-image-manager"
 import { ProductOptionsManager } from "@/features/catalog/components/product-options-manager"
+import { ProductContentManager } from "@/features/catalog/components/product-content-manager"
+import { ProductSaleManager } from "@/features/catalog/components/product-sale-manager"
 import { getProduct, listCategories } from "@/lib/api/catalog"
 import { ApiError } from "@/lib/api/client"
 import { listInventoryVariants } from "@/lib/api/inventory"
@@ -26,6 +28,8 @@ const tabs = [
   { id: "variants", label: "Options & Variants", icon: ListTreeIcon },
   { id: "details", label: "Product Details", icon: Settings2Icon },
   { id: "images", label: "Images", icon: ImageIcon },
+  { id: "content", label: "Storefront Content", icon: FileTextIcon },
+  { id: "sales", label: "Special Sales", icon: BadgePercentIcon },
 ] as const
 
 function isEffectivelyActive(categoryId: string, categories: Awaited<ReturnType<typeof listCategories>>) {
@@ -144,6 +148,14 @@ export default async function ProductDetailPage({ params, searchParams }: PagePr
               <ProductImageManager productId={product.id} productName={product.name} initialImages={product.images ?? []} />
             </CardContent>
           </Card>
+        )}
+
+        {activeTab === "content" && (
+          <Card className="rounded-md"><CardHeader className="border-b"><CardTitle className="text-base">Storefront Content</CardTitle></CardHeader><CardContent className="pt-6"><ProductContentManager productId={product.id} initialSections={product.content_sections ?? []} /></CardContent></Card>
+        )}
+
+        {activeTab === "sales" && (
+          <Card className="rounded-md"><CardHeader className="border-b"><CardTitle className="text-base">Special Sales</CardTitle></CardHeader><CardContent className="pt-6"><ProductSaleManager productId={product.id} variants={product.variants ?? []} initialSales={product.sales ?? []} /></CardContent></Card>
         )}
       </div>
     </>

@@ -181,7 +181,7 @@ export function ProductForm({
         )}
 
         <Field data-invalid={Boolean(state.fieldErrors?.description)}>
-          <FieldLabel htmlFor="product-description">Description</FieldLabel>
+          <FieldLabel htmlFor="product-description">Legacy Description</FieldLabel>
           <Textarea
             id="product-description"
             name="description"
@@ -194,6 +194,25 @@ export function ProductForm({
             errors={state.fieldErrors?.description?.map((message) => ({ message }))}
           />
         </Field>
+
+        <Field data-invalid={Boolean(state.fieldErrors?.short_description)}>
+          <FieldLabel htmlFor="product-short-description">Storefront Summary</FieldLabel>
+          <Textarea id="product-short-description" name="short_description" defaultValue={product?.short_description} disabled={isPending} placeholder="A concise product summary for cards and the top of the detail page." rows={2} />
+        </Field>
+
+        <Field data-invalid={Boolean(state.fieldErrors?.long_description)}>
+          <FieldLabel htmlFor="product-long-description">Full Story</FieldLabel>
+          <Textarea id="product-long-description" name="long_description" defaultValue={product?.long_description} disabled={isPending} placeholder="Describe the concept, construction, feel, and intended use." rows={6} />
+        </Field>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field><FieldLabel htmlFor="product-fabric">Fabric / Material</FieldLabel><Input id="product-fabric" name="fabric" defaultValue={product?.fabric} disabled={isPending} placeholder="e.g. Combed cotton" /></Field>
+          <Field><FieldLabel htmlFor="product-gsm">GSM</FieldLabel><Input id="product-gsm" name="gsm" type="number" min="1" step="1" defaultValue={product?.gsm ?? undefined} disabled={isPending} placeholder="e.g. 220" /></Field>
+          <Field><FieldLabel htmlFor="product-fit">Fit / Shape</FieldLabel><Input id="product-fit" name="fit" defaultValue={product?.fit} disabled={isPending} placeholder="e.g. Relaxed fit" /></Field>
+          <Field><FieldLabel htmlFor="product-print-method">Decoration Method</FieldLabel><Input id="product-print-method" name="print_method" defaultValue={product?.print_method} disabled={isPending} placeholder="e.g. Screen print" /></Field>
+          <Field><FieldLabel htmlFor="product-origin">Country of Origin</FieldLabel><Input id="product-origin" name="country_of_origin" defaultValue={product?.country_of_origin} disabled={isPending} placeholder="e.g. Bangladesh" /></Field>
+          <Field><FieldLabel htmlFor="product-care">Care Instructions</FieldLabel><Input id="product-care" name="care_instructions" defaultValue={product?.care_instructions} disabled={isPending} placeholder="e.g. Wash cold, inside out" /></Field>
+        </div>
       </FieldGroup>
 
       {state.message && (

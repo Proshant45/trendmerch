@@ -136,6 +136,16 @@ export type Product = {
   name: string
   slug: string
   description?: string
+  short_description?: string
+  long_description?: string
+  fabric?: string
+  gsm?: number | null
+  fit?: string
+  print_method?: string
+  care_instructions?: string
+  country_of_origin?: string
+  content_sections?: ProductContentSection[]
+  sales?: ProductSale[]
   base_price: number // integer poisha
   status: ProductStatus
   created_at: string
@@ -143,6 +153,25 @@ export type Product = {
   variants?: ProductVariant[]
   images?: ProductImage[]
   options?: ProductOption[]
+}
+
+export type ProductContentSection = {
+  id: string
+  section_type: string
+  title: string
+  body: string
+  sort_order: number
+}
+
+export type ProductSale = {
+  id: string
+  product_id: string
+  variant_id?: string | null
+  sale_price: number
+  label: string
+  starts_at: string
+  ends_at: string
+  active: boolean
 }
 
 export type OptionPresentation = "text" | "color" | "image"

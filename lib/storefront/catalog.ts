@@ -54,7 +54,7 @@ export async function getStorefrontCatalog(
       const categories: PublicCategory[] = options.includeCategories
         ? Array.from(new Set(readyStock.map((product) => product.merchandiseType))).map((name, index) => ({ id: `preview-${index}`, name, slug: merchandiseTypeSlug(name), description: `Browse ${name.toLowerCase()} across the current catalogue.`, image_url: previewCategoryImage(name), sort_order: index, status: "active" }))
         : [];
-      const products = preview.map<StorefrontProduct>((product) => ({ ...product, variants: [] }));
+      const products = preview.map<StorefrontProduct>((product) => ({ ...product, variants: [], contentSections: [] }));
       return { categories, products, total: products.length, available: true, isPreview: true };
     }
 

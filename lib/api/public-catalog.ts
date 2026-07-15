@@ -32,9 +32,22 @@ export type PublicVariant = {
   color_hex?: string
   tshirt_type?: string
   resolved_price: number
+  offer: PublicProductOffer
   available_stock: number
   option_values?: PublicOptionValue[]
 }
+
+export type PublicProductOffer = {
+  price: number
+  compare_at_price?: number
+  on_sale: boolean
+  discount_amount: number
+  discount_percentage: number
+  sale_label?: string
+  sale_ends_at?: string
+}
+
+export type PublicProductContentSection = { id: string; section_type: string; title: string; body: string; sort_order: number }
 
 export type PublicOptionValue = {
   id: string
@@ -67,6 +80,15 @@ export type PublicProduct = {
   name: string
   slug: string
   description?: string
+  short_description?: string
+  long_description?: string
+  fabric?: string
+  gsm?: number
+  fit?: string
+  print_method?: string
+  care_instructions?: string
+  country_of_origin?: string
+  content_sections?: PublicProductContentSection[]
   base_price: number
   is_featured: boolean
   /** Optional vNext merchandising fields. The current backend may omit these. */
@@ -138,6 +160,11 @@ export type StorefrontVariant = {
   label: string
   options: StorefrontOptionValue[]
   price: number
+  compareAtPrice?: number
+  onSale: boolean
+  saleLabel?: string
+  discountPercentage?: number
+  saleEndsAt?: string
   availableStock: number
   requiredAdvance?: number
 }
@@ -156,6 +183,7 @@ export type StorefrontOptionValue = {
 // variant_id (and its price/stock) at add-to-cart time.
 export type StorefrontProduct = Product & {
   variants: StorefrontVariant[]
+  contentSections: PublicProductContentSection[]
 }
 
 export function toStorefrontVariant(
@@ -167,7 +195,12 @@ export function toStorefrontVariant(
     id: variant.id,
     label: options.map((option) => option.label).join(" / ") || variant.sku || "Default",
     options,
-    price: poishaToTaka(variant.resolved_price),
+    price: poishaToTaka(variant.offer?.price ?? variant.resolved_price),
+    compareAtPrice: variant.offer?.compare_at_price === undefined ? undefined : poishaToTaka(variant.offer.compare_at_price),
+    onSale: variant.offer?.on_sale ?? false,
+    saleLabel: variant.offer?.sale_label,
+    discountPercentage: variant.offer?.discount_percentage,
+    saleEndsAt: variant.offer?.sale_ends_at,
     availableStock: variant.available_stock,
   }
 }
@@ -252,6 +285,15 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
     if (min === null) return variant.price
     return Math.min(min, variant.price)
   }, null)
+  const promotedOffer = variants.filter((variant) => variant.onSale).sort((a, b) => a.price - b.price)[0]
+
+  const specifications = Object.fromEntries([
+    ["Material", product.fabric],
+    ["Weight", product.gsm ? `${product.gsm} GSM` : undefined],
+    ["Fit", product.fit],
+    ["Decoration", product.print_method],
+    ["Origin", product.country_of_origin],
+  ].filter((entry): entry is [string, string] => Boolean(entry[1])))
 
   return {
     id: product.slug,
@@ -260,12 +302,13 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
     image: images[0] ?? PLACEHOLDER_IMAGE,
     hoverImage: images[1],
     type: "ready_stock",
-    badgeText: publicBadge(product),
-    description: product.description,
+    badgeText: promotedOffer?.saleLabel || (promotedOffer ? `${promotedOffer.discountPercentage}% off` : publicBadge(product)),
+    description: product.short_description ?? product.description,
     category: "",
     merchandiseType: product.merchandise_type ?? "Merchandise",
     inspiration: product.inspiration,
-    specifications: product.specifications,
+    specifications,
     variants,
+    contentSections: [...(product.content_sections ?? [])].sort((a, b) => a.sort_order - b.sort_order),
   }
 }

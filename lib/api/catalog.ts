@@ -8,6 +8,8 @@ import type {
   ProductStatus,
   ProductVariant,
   ProductOption,
+  ProductContentSection,
+  ProductSale,
 } from "@/lib/domain/catalog"
 
 // --- Categories API ---
@@ -107,6 +109,14 @@ export type CreateProductInput = {
   name: string
   slug?: string
   description?: string
+  short_description?: string
+  long_description?: string
+  fabric?: string
+  gsm?: number | null
+  fit?: string
+  print_method?: string
+  care_instructions?: string
+  country_of_origin?: string
   base_price: number // integer poisha
 }
 
@@ -132,8 +142,56 @@ export type UpdateProductInput = {
   name?: string
   slug?: string
   description?: string
+  short_description?: string
+  long_description?: string
+  fabric?: string
+  gsm?: number | null
+  fit?: string
+  print_method?: string
+  care_instructions?: string
+  country_of_origin?: string
   base_price?: number
   status?: ProductStatus
+}
+
+export type ProductContentSectionInput = Omit<ProductContentSection, "id">
+export type UpdateProductContentSectionInput = Omit<ProductContentSectionInput, "sort_order">
+export type ProductSaleInput = Omit<ProductSale, "id">
+
+export async function listProductContentSections(token: string, productId: string) {
+  return apiFetch<ProductContentSection[]>(`/admin/products/${productId}/content-sections`, { token })
+}
+
+export async function createProductContentSection(token: string, productId: string, input: ProductContentSectionInput) {
+  return apiFetch<ProductContentSection>(`/admin/products/${productId}/content-sections`, { method: "POST", token, body: JSON.stringify(input) })
+}
+
+export async function updateProductContentSection(token: string, id: string, input: UpdateProductContentSectionInput) {
+  return apiFetch<ProductContentSection>(`/admin/product-content-sections/${id}`, { method: "PUT", token, body: JSON.stringify(input) })
+}
+
+export async function reorderProductContentSections(token: string, productId: string, sectionIds: string[]) {
+  return apiFetch<ProductContentSection[]>(`/admin/products/${productId}/content-sections/order`, { method: "PUT", token, body: JSON.stringify({ section_ids: sectionIds }) })
+}
+
+export async function deleteProductContentSection(token: string, id: string) {
+  return apiFetch<void>(`/admin/product-content-sections/${id}`, { method: "DELETE", token })
+}
+
+export async function listProductSales(token: string, productId: string) {
+  return apiFetch<ProductSale[]>(`/admin/products/${productId}/sales`, { token })
+}
+
+export async function createProductSale(token: string, input: ProductSaleInput) {
+  return apiFetch<ProductSale>("/admin/product-sales", { method: "POST", token, body: JSON.stringify(input) })
+}
+
+export async function updateProductSale(token: string, id: string, input: ProductSaleInput) {
+  return apiFetch<ProductSale>(`/admin/product-sales/${id}`, { method: "PUT", token, body: JSON.stringify(input) })
+}
+
+export async function deleteProductSale(token: string, id: string) {
+  return apiFetch<void>(`/admin/product-sales/${id}`, { method: "DELETE", token })
 }
 
 export type ProductFilters = {

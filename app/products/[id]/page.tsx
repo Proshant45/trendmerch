@@ -114,6 +114,7 @@ function ProductDetails({ id }: { id: string }) {
   const images = orderedImageUrls(publicProduct)
   const gallery = images.length ? images : [product.image]
   const price = selectedVariant?.price ?? product.price
+  const compareAtPrice = selectedVariant?.compareAtPrice
   const inStock = Boolean(selectedVariant && selectedVariant.availableStock > 0)
   const canPurchase = variants.length > 0 && inStock
   const specifications = Object.entries(product.specifications ?? {})
@@ -219,12 +220,11 @@ function ProductDetails({ id }: { id: string }) {
             <h1 className="mt-3 text-balance text-4xl font-bold leading-[1.05] tracking-[-0.035em] sm:text-5xl">
               {product.name}
             </h1>
-            <p className="mt-5 font-mono text-2xl font-bold text-brand-accent-ink">
-              {price.toLocaleString("en-BD")} BDT
-            </p>
+            <div className="mt-5 flex flex-wrap items-baseline gap-3 font-mono"><span className="text-2xl font-bold text-brand-accent-ink">{price.toLocaleString("en-BD")} BDT</span>{compareAtPrice ? <span className="text-base text-muted-foreground line-through">{compareAtPrice.toLocaleString("en-BD")} BDT</span> : null}{selectedVariant?.discountPercentage ? <span className="rounded bg-brand-accent/10 px-2 py-1 text-xs font-bold text-brand-accent-ink">Save {selectedVariant.discountPercentage}%</span> : null}</div>
             <p className="mt-5 max-w-prose text-pretty text-sm leading-6 text-muted-foreground">
-              {product.description ?? "A TrendMerch concept made tangible with production details selected for this merchandise type."}
+              {publicProduct.short_description ?? product.description ?? "A TrendMerch concept made tangible with production details selected for this merchandise type."}
             </p>
+            {publicProduct.long_description ? <p className="mt-4 max-w-prose whitespace-pre-line text-sm leading-6 text-muted-foreground">{publicProduct.long_description}</p> : null}
 
             {optionGroups.length ? (
               <div className="mt-8 space-y-7">
@@ -323,6 +323,7 @@ function ProductDetails({ id }: { id: string }) {
                 </p>
               )}
             </div>
+            {product.contentSections.map((section) => <section key={section.id} className="border-b border-border py-5"><h2 className="text-sm font-semibold">{section.title}</h2><p className="mt-2 whitespace-pre-line text-sm leading-6 text-muted-foreground">{section.body}</p></section>)}
           </section>
         </div>
 

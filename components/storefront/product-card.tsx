@@ -42,6 +42,7 @@ export default function ProductCard({
   const displayPrice = availableVariants.length
     ? Math.min(...availableVariants.map((variant) => variant.price))
     : price
+  const displayOffer = availableVariants.filter((variant) => variant.price === displayPrice)[0]
   const productHref = type === "preorder" ? "/drop#drop-products" : `/products/${id}`
   const availabilityLabel = !purchasable
     ? unavailableLabel
@@ -107,9 +108,10 @@ export default function ProductCard({
             {name}
           </h3>
         </Link>
-        <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
-          {displayPrice.toLocaleString("en-BD")} BDT
-        </p>
+        <div className="mt-1 flex flex-wrap items-baseline gap-2 text-sm tabular-nums">
+          <span className="font-semibold text-foreground">{displayPrice.toLocaleString("en-BD")} BDT</span>
+          {displayOffer?.compareAtPrice ? <span className="text-xs text-muted-foreground line-through">{displayOffer.compareAtPrice.toLocaleString("en-BD")} BDT</span> : null}
+        </div>
       </div>
     </article>
   )

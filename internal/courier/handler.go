@@ -41,7 +41,26 @@ func (h *Handler) Book(c *gin.Context) {
 	respond(c, v, err)
 }
 func (h *Handler) AdminDetail(c *gin.Context) {
-	v, err := h.svc.AdminDetail(c.Request.Context(), c.Param("id"))
+	v, err := h.svc.AdminSummary(c.Request.Context(), c.Param("id"))
+	respond(c, v, err)
+}
+func (h *Handler) AdminDeliveryDetail(c *gin.Context) {
+	v, err := h.svc.AdminDeliveryDetail(c.Request.Context(), c.Param("deliveryID"))
+	respond(c, v, err)
+}
+func (h *Handler) AdminDeliveries(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	var reconciliation *bool
+	if raw := c.Query("reconciliation_required"); raw != "" {
+		value, err := strconv.ParseBool(raw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid reconciliation filter"})
+			return
+		}
+		reconciliation = &value
+	}
+	v, err := h.svc.AdminDeliveries(c.Request.Context(), AdminListFilter{Search: strings.TrimSpace(c.Query("search")), BookingState: strings.TrimSpace(c.Query("booking_state")), ProviderStatus: strings.TrimSpace(c.Query("provider_status")), ReconciliationRequired: reconciliation, Page: page, Limit: limit})
 	respond(c, v, err)
 }
 func (h *Handler) Stores(c *gin.Context) { v, e := h.svc.Stores(c); respond(c, v, e) }

@@ -163,6 +163,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	orderAdmin.POST("/orders/:id/delivery-failed", s.ordersHandler.FailDelivery)
 	orderAdmin.POST("/orders/:id/retry-delivery", s.ordersHandler.RetryDelivery)
 	if s.courierHandler != nil {
+		orderAdmin.GET("/deliveries", s.courierHandler.AdminDeliveries)
+		orderAdmin.GET("/deliveries/:deliveryID", s.courierHandler.AdminDeliveryDetail)
 		orderAdmin.GET("/orders/:id/delivery", s.courierHandler.AdminDetail)
 		orderAdmin.POST("/orders/:id/delivery/quote", s.courierHandler.Quote)
 		orderAdmin.POST("/orders/:id/delivery/book", s.courierHandler.Book)

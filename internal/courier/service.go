@@ -111,6 +111,34 @@ type AdminDetail struct {
 	CODSettlement CODSettlement `json:"cod_settlement"`
 }
 
+type AdminSummary struct {
+	Delivery *Delivery `json:"delivery,omitempty"`
+}
+
+type AdminListItem struct {
+	Delivery
+	OrderNumber    string `json:"order_number"`
+	CustomerName   string `json:"customer_name"`
+	CustomerPhone  string `json:"customer_phone"`
+	OrderStatus    string `json:"order_status"`
+	PaymentStatus  string `json:"payment_status"`
+	DeliveryStatus string `json:"delivery_status"`
+	PaymentPlan    string `json:"payment_plan"`
+}
+
+type AdminList struct {
+	Data  []AdminListItem `json:"data"`
+	Total int64           `json:"total"`
+	Page  int             `json:"page"`
+	Limit int             `json:"limit"`
+}
+
+type AdminListFilter struct {
+	Search, BookingState, ProviderStatus string
+	ReconciliationRequired               *bool
+	Page, Limit                          int
+}
+
 type Service struct {
 	db             *gorm.DB
 	adapter        Adapter
@@ -247,8 +275,14 @@ func (s *Service) Get(ctx context.Context, id string) (*Delivery, error) {
 	return &d, err
 }
 
-func (s *Service) AdminDetail(ctx context.Context, orderID string) (*AdminDetail, error) {
-	return s.adminReader.Detail(ctx, orderID)
+func (s *Service) AdminSummary(ctx context.Context, orderID string) (*AdminSummary, error) {
+	return s.adminReader.SummaryByOrder(ctx, orderID)
+}
+func (s *Service) AdminDeliveryDetail(ctx context.Context, deliveryID string) (*AdminDetail, error) {
+	return s.adminReader.DetailByID(ctx, deliveryID)
+}
+func (s *Service) AdminDeliveries(ctx context.Context, filter AdminListFilter) (*AdminList, error) {
+	return s.adminReader.List(ctx, filter)
 }
 func (s *Service) Stores(c context.Context) ([]Location, error) { return s.adapter.Stores(c) }
 func (s *Service) Cities(c context.Context) ([]Location, error) { return s.adapter.Cities(c) }

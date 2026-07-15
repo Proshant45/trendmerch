@@ -43,6 +43,7 @@ Money:
 - All money is integer BDT **poisha**. Customer settlement rounds to nearest whole taka (half-up) with an explicit order `rounding_adjustment`. Prices are VAT-inclusive.
 - A ready-stock Product Sale has an explicit sale price and UTC sales window. A Variant-targeted sale takes precedence over a Product-wide sale. A sale price must be below the ordinary Resolved Variant Price.
 - Ready-stock checkout resolves the active Product Sale on the server and snapshots that unit price on the Order Item. Coupons apply after Product Sale pricing. Drop preorder prices do not inherit ready-stock Product Sales.
+- Product Content Sections are ordered storefront blocks owned by one Product. Reordering must provide every current section exactly once; partial, duplicate, or cross-Product reorder requests are rejected.
 
 ## 3. Drop / Preorder Rules
 

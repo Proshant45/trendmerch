@@ -219,6 +219,7 @@ product_sales (
 Variant-targeted sales take precedence over product-wide sales. Active sales for the same target may not overlap. Coupons apply after sale pricing.
 
 Ordered storefront detail blocks are stored in `product_content_sections` with `section_type`, `title`, `body`, and `sort_order`.
+Catalog administrators manage these blocks through dedicated create, list, update, reorder, and delete endpoints. Public responses expose only `id`, `section_type`, `title`, `body`, and `sort_order`; persistence ownership and timestamps remain internal.
 
 Activation (status → `active`) requires an effectively active category, at least one active variant, a primary image, and valid resolved prices. Zero stock is allowed. Archive is terminal. All catalog deletion is logical.
 

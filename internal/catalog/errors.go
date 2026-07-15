@@ -8,15 +8,16 @@ import (
 
 // Aliases to shared sentinel errors.
 var (
-	ErrCategoryNotFound     = apperr.ErrNotFound
-	ErrProductNotFound      = apperr.ErrNotFound
-	ErrVariantNotFound      = apperr.ErrNotFound
-	ErrProductImageNotFound = apperr.ErrNotFound
-	ErrHeroSlideNotFound    = apperr.ErrNotFound
-	ErrProductSaleNotFound  = apperr.ErrNotFound
-	ErrDuplicateSlug        = apperr.ErrDuplicateRecord
-	ErrDuplicateVariant     = apperr.ErrDuplicateRecord
-	ErrDuplicateImageObject = apperr.ErrDuplicateRecord
+	ErrCategoryNotFound              = apperr.ErrNotFound
+	ErrProductNotFound               = apperr.ErrNotFound
+	ErrVariantNotFound               = apperr.ErrNotFound
+	ErrProductImageNotFound          = apperr.ErrNotFound
+	ErrHeroSlideNotFound             = apperr.ErrNotFound
+	ErrProductSaleNotFound           = apperr.ErrNotFound
+	ErrProductContentSectionNotFound = apperr.ErrNotFound
+	ErrDuplicateSlug                 = apperr.ErrDuplicateRecord
+	ErrDuplicateVariant              = apperr.ErrDuplicateRecord
+	ErrDuplicateImageObject          = apperr.ErrDuplicateRecord
 )
 
 // Catalog-specific errors.

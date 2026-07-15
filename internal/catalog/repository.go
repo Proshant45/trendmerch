@@ -45,6 +45,12 @@ type Repository interface {
 	UpdateProduct(ctx context.Context, p *Product) error
 	DeleteProduct(ctx context.Context, id string) error
 	ReplaceProductContentSections(ctx context.Context, productID string, sections []ProductContentSection) error
+	CreateProductContentSection(ctx context.Context, section *ProductContentSection) error
+	FindProductContentSectionByID(ctx context.Context, id string) (*ProductContentSection, error)
+	ListProductContentSections(ctx context.Context, productID string) ([]ProductContentSection, error)
+	UpdateProductContentSection(ctx context.Context, section *ProductContentSection) error
+	ReorderProductContentSections(ctx context.Context, productID string, sectionIDs []string) error
+	DeleteProductContentSection(ctx context.Context, id string) error
 	CreateProductSale(ctx context.Context, sale *ProductSale) error
 	FindProductSaleByID(ctx context.Context, id string) (*ProductSale, error)
 	ListProductSales(ctx context.Context, productID string) ([]ProductSale, error)
@@ -96,6 +102,63 @@ func (r *SQLRepository) ReplaceProductContentSections(ctx context.Context, produ
 		}
 		return tx.Create(&sections).Error
 	})
+}
+
+func (r *SQLRepository) CreateProductContentSection(ctx context.Context, section *ProductContentSection) error {
+	return r.db.WithContext(ctx).Create(section).Error
+}
+
+func (r *SQLRepository) FindProductContentSectionByID(ctx context.Context, id string) (*ProductContentSection, error) {
+	var section ProductContentSection
+	if err := r.db.WithContext(ctx).First(&section, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProductContentSectionNotFound
+		}
+		return nil, err
+	}
+	return &section, nil
+}
+
+func (r *SQLRepository) ListProductContentSections(ctx context.Context, productID string) ([]ProductContentSection, error) {
+	var sections []ProductContentSection
+	err := r.db.WithContext(ctx).Where("product_id = ?", productID).Order("sort_order asc, created_at asc").Find(&sections).Error
+	return sections, err
+}
+
+func (r *SQLRepository) UpdateProductContentSection(ctx context.Context, section *ProductContentSection) error {
+	return r.db.WithContext(ctx).Save(section).Error
+}
+
+func (r *SQLRepository) ReorderProductContentSections(ctx context.Context, productID string, sectionIDs []string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var count, total int64
+		if err := tx.Model(&ProductContentSection{}).Where("product_id = ? AND id IN ?", productID, sectionIDs).Count(&count).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&ProductContentSection{}).Where("product_id = ?", productID).Count(&total).Error; err != nil {
+			return err
+		}
+		if count != int64(len(sectionIDs)) || total != int64(len(sectionIDs)) {
+			return ErrInvalidProductContent
+		}
+		for index, id := range sectionIDs {
+			if err := tx.Model(&ProductContentSection{}).Where("id = ? AND product_id = ?", id, productID).Update("sort_order", index).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (r *SQLRepository) DeleteProductContentSection(ctx context.Context, id string) error {
+	result := r.db.WithContext(ctx).Delete(&ProductContentSection{}, "id = ?", id)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrProductContentSectionNotFound
+	}
+	return nil
 }
 
 func (r *SQLRepository) CreateProductSale(ctx context.Context, sale *ProductSale) error {

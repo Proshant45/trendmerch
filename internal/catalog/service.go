@@ -38,9 +38,14 @@ type Service interface {
 	ListProducts(ctx context.Context, filter ProductFilter) ([]ProductResponse, error)
 	UpdateProduct(ctx context.Context, id string, req UpdateProductRequest) (*ProductResponse, error)
 	DeleteProduct(ctx context.Context, id string) error
-	CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSale, error)
-	ListProductSales(ctx context.Context, productID string) ([]ProductSale, error)
-	UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSale, error)
+	CreateProductContentSection(ctx context.Context, productID string, req ProductContentSectionInput) (*ProductContentSectionResponse, error)
+	ListProductContentSections(ctx context.Context, productID string) ([]ProductContentSectionResponse, error)
+	UpdateProductContentSection(ctx context.Context, id string, req ProductContentSectionInput) (*ProductContentSectionResponse, error)
+	ReorderProductContentSections(ctx context.Context, productID string, req ReorderProductContentSectionsRequest) ([]ProductContentSectionResponse, error)
+	DeleteProductContentSection(ctx context.Context, id string) error
+	CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSaleResponse, error)
+	ListProductSales(ctx context.Context, productID string) ([]ProductSaleResponse, error)
+	UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSaleResponse, error)
 	DeleteProductSale(ctx context.Context, id string) error
 
 	// Public Products
@@ -748,6 +753,71 @@ func normalizeContentSections(productID string, inputs []ProductContentSectionIn
 	return sections, nil
 }
 
+func (s *service) CreateProductContentSection(ctx context.Context, productID string, req ProductContentSectionInput) (*ProductContentSectionResponse, error) {
+	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
+		return nil, err
+	}
+	sections, err := normalizeContentSections(productID, []ProductContentSectionInput{req})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.CreateProductContentSection(ctx, &sections[0]); err != nil {
+		return nil, err
+	}
+	resp := ToProductContentSectionResponse(&sections[0])
+	return &resp, nil
+}
+
+func (s *service) ListProductContentSections(ctx context.Context, productID string) ([]ProductContentSectionResponse, error) {
+	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
+		return nil, err
+	}
+	sections, err := s.repo.ListProductContentSections(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	return ToProductContentSectionResponses(sections), nil
+}
+
+func (s *service) UpdateProductContentSection(ctx context.Context, id string, req ProductContentSectionInput) (*ProductContentSectionResponse, error) {
+	existing, err := s.repo.FindProductContentSectionByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	sections, err := normalizeContentSections(existing.ProductID, []ProductContentSectionInput{req})
+	if err != nil {
+		return nil, err
+	}
+	updated := sections[0]
+	updated.ID, updated.CreatedAt = existing.ID, existing.CreatedAt
+	if err := s.repo.UpdateProductContentSection(ctx, &updated); err != nil {
+		return nil, err
+	}
+	resp := ToProductContentSectionResponse(&updated)
+	return &resp, nil
+}
+
+func (s *service) ReorderProductContentSections(ctx context.Context, productID string, req ReorderProductContentSectionsRequest) ([]ProductContentSectionResponse, error) {
+	if len(req.SectionIDs) == 0 {
+		return nil, ErrInvalidProductContent
+	}
+	seen := make(map[string]bool, len(req.SectionIDs))
+	for _, id := range req.SectionIDs {
+		if strings.TrimSpace(id) == "" || seen[id] {
+			return nil, ErrInvalidProductContent
+		}
+		seen[id] = true
+	}
+	if err := s.repo.ReorderProductContentSections(ctx, productID, req.SectionIDs); err != nil {
+		return nil, err
+	}
+	return s.ListProductContentSections(ctx, productID)
+}
+
+func (s *service) DeleteProductContentSection(ctx context.Context, id string) error {
+	return s.repo.DeleteProductContentSection(ctx, id)
+}
+
 func (s *service) persistCreatedProduct(ctx context.Context, product *Product, sections []ProductContentSection) error {
 	if len(sections) == 0 || s.repo.DB() == nil {
 		if err := s.repo.CreateProduct(ctx, product); err != nil {
@@ -792,7 +862,7 @@ func (s *service) persistUpdatedProduct(ctx context.Context, product *Product, s
 	})
 }
 
-func (s *service) CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSale, error) {
+func (s *service) CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSaleResponse, error) {
 	sale, err := s.validateProductSale(ctx, "", req)
 	if err != nil {
 		return nil, err
@@ -800,17 +870,22 @@ func (s *service) CreateProductSale(ctx context.Context, req ProductSaleRequest)
 	if err := s.repo.CreateProductSale(ctx, sale); err != nil {
 		return nil, err
 	}
-	return sale, nil
+	resp := ToProductSaleResponse(sale)
+	return &resp, nil
 }
 
-func (s *service) ListProductSales(ctx context.Context, productID string) ([]ProductSale, error) {
+func (s *service) ListProductSales(ctx context.Context, productID string) ([]ProductSaleResponse, error) {
 	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
 		return nil, err
 	}
-	return s.repo.ListProductSales(ctx, productID)
+	sales, err := s.repo.ListProductSales(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	return ToProductSaleResponses(sales), nil
 }
 
-func (s *service) UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSale, error) {
+func (s *service) UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSaleResponse, error) {
 	existing, err := s.repo.FindProductSaleByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -826,7 +901,8 @@ func (s *service) UpdateProductSale(ctx context.Context, id string, req ProductS
 	if err := s.repo.UpdateProductSale(ctx, sale); err != nil {
 		return nil, err
 	}
-	return sale, nil
+	resp := ToProductSaleResponse(sale)
+	return &resp, nil
 }
 
 func (s *service) DeleteProductSale(ctx context.Context, id string) error {

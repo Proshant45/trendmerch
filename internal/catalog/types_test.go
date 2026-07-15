@@ -1,11 +1,25 @@
 package catalog
 
 import (
+	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 
 	"gorm.io/gorm/schema"
 )
+
+func TestPublicProductContentDoesNotExposePersistenceFields(t *testing.T) {
+	product := &Product{ContentSections: []ProductContentSection{{ID: "section-1", ProductID: "product-1", SectionType: "care", Title: "Care", Body: "Wash cold", SortOrder: 0}}}
+	payload, err := json.Marshal(ToPublicProductResponse(product))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(payload)
+	if strings.Contains(text, "product_id") || strings.Contains(text, "created_at") || strings.Contains(text, "updated_at") {
+		t.Fatalf("public content leaked persistence fields: %s", text)
+	}
+}
 
 func TestProductVariantTShirtTypeColumnMatchesMigration(t *testing.T) {
 	parsed, err := schema.Parse(&ProductVariant{}, &sync.Map{}, schema.NamingStrategy{})

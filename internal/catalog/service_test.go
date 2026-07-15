@@ -47,6 +47,69 @@ func (r *fakeRepository) ReplaceProductContentSections(_ context.Context, produc
 	return nil
 }
 
+func (r *fakeRepository) CreateProductContentSection(_ context.Context, section *ProductContentSection) error {
+	if section.ID == "" {
+		section.ID = fmt.Sprintf("section-%d", len(r.contentSections[section.ProductID])+1)
+	}
+	r.contentSections[section.ProductID] = append(r.contentSections[section.ProductID], *section)
+	return nil
+}
+func (r *fakeRepository) FindProductContentSectionByID(_ context.Context, id string) (*ProductContentSection, error) {
+	for productID := range r.contentSections {
+		for i := range r.contentSections[productID] {
+			if r.contentSections[productID][i].ID == id {
+				return &r.contentSections[productID][i], nil
+			}
+		}
+	}
+	return nil, ErrProductContentSectionNotFound
+}
+func (r *fakeRepository) ListProductContentSections(_ context.Context, productID string) ([]ProductContentSection, error) {
+	sections := append([]ProductContentSection(nil), r.contentSections[productID]...)
+	sort.SliceStable(sections, func(i, j int) bool { return sections[i].SortOrder < sections[j].SortOrder })
+	return sections, nil
+}
+func (r *fakeRepository) UpdateProductContentSection(_ context.Context, section *ProductContentSection) error {
+	for i := range r.contentSections[section.ProductID] {
+		if r.contentSections[section.ProductID][i].ID == section.ID {
+			r.contentSections[section.ProductID][i] = *section
+			return nil
+		}
+	}
+	return ErrProductContentSectionNotFound
+}
+func (r *fakeRepository) ReorderProductContentSections(_ context.Context, productID string, ids []string) error {
+	if len(ids) != len(r.contentSections[productID]) {
+		return ErrInvalidProductContent
+	}
+	byID := map[string]ProductContentSection{}
+	for _, section := range r.contentSections[productID] {
+		byID[section.ID] = section
+	}
+	sections := make([]ProductContentSection, len(ids))
+	for i, id := range ids {
+		section, ok := byID[id]
+		if !ok {
+			return ErrInvalidProductContent
+		}
+		section.SortOrder = i
+		sections[i] = section
+	}
+	r.contentSections[productID] = sections
+	return nil
+}
+func (r *fakeRepository) DeleteProductContentSection(_ context.Context, id string) error {
+	for productID, sections := range r.contentSections {
+		for i := range sections {
+			if sections[i].ID == id {
+				r.contentSections[productID] = append(sections[:i], sections[i+1:]...)
+				return nil
+			}
+		}
+	}
+	return ErrProductContentSectionNotFound
+}
+
 func (r *fakeRepository) CreateProductSale(_ context.Context, sale *ProductSale) error {
 	if sale.ID == "" {
 		sale.ID = fmt.Sprintf("sale-%d", len(r.sales)+1)
@@ -1140,5 +1203,73 @@ func TestProductContentAndScheduledSalesAreManagedThroughCatalog(t *testing.T) {
 	_, err = svc.CreateProductSale(t.Context(), ProductSaleRequest{ProductID: product.ID, SalePrice: 110000, StartsAt: startsAt.Add(time.Hour), EndsAt: endsAt.Add(time.Hour), Active: true})
 	if !errors.Is(err, ErrOverlappingProductSale) {
 		t.Fatalf("expected overlap rejection, got %v", err)
+	}
+
+	_, err = svc.CreateProductSale(t.Context(), ProductSaleRequest{ProductID: product.ID, SalePrice: 120000, StartsAt: endsAt, EndsAt: startsAt, Active: true})
+	if !errors.Is(err, ErrInvalidProductSale) {
+		t.Fatalf("expected invalid window rejection, got %v", err)
+	}
+
+	inactive, err := svc.CreateProductSale(t.Context(), ProductSaleRequest{ProductID: product.ID, SalePrice: 110000, StartsAt: startsAt, EndsAt: endsAt, Active: false})
+	if err != nil || inactive.Active {
+		t.Fatalf("inactive overlapping sale should be allowed: %#v err=%v", inactive, err)
+	}
+
+	updated, err := svc.UpdateProductSale(t.Context(), sale.ID, ProductSaleRequest{ProductID: product.ID, SalePrice: 115000, Label: "Updated", StartsAt: startsAt, EndsAt: endsAt, Active: true})
+	if err != nil || updated.SalePrice != 115000 {
+		t.Fatalf("sale should exclude itself from overlap validation: %#v err=%v", updated, err)
+	}
+}
+
+func TestProductSaleRejectsVariantOwnedByAnotherProduct(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Ownership"})
+	first, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "First", BasePrice: intPtr(100000)})
+	second, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Second", BasePrice: intPtr(100000)})
+	variantID := repo.products[second.ID].Variants[0].ID
+	startsAt := time.Now().UTC().Add(time.Hour)
+	_, err := svc.CreateProductSale(t.Context(), ProductSaleRequest{ProductID: first.ID, VariantID: &variantID, SalePrice: 90000, StartsAt: startsAt, EndsAt: startsAt.Add(time.Hour), Active: true})
+	if !errors.Is(err, ErrInvalidProductSale) {
+		t.Fatalf("expected cross-product variant rejection, got %v", err)
+	}
+}
+
+func TestProductContentSectionsHaveDedicatedLifecycleAndReordering(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Details"})
+	product, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Detailed Tee", BasePrice: intPtr(100000)})
+
+	care, err := svc.CreateProductContentSection(t.Context(), product.ID, ProductContentSectionInput{SectionType: "care", Title: "Care", Body: "Wash cold", SortOrder: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	materials, err := svc.CreateProductContentSection(t.Context(), product.ID, ProductContentSectionInput{SectionType: "materials", Title: "Materials", Body: "100% cotton", SortOrder: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sections, err := svc.ListProductContentSections(t.Context(), product.ID)
+	if err != nil || len(sections) != 2 || sections[0].ID != materials.ID {
+		t.Fatalf("unexpected ordered sections: %#v err=%v", sections, err)
+	}
+
+	updated, err := svc.UpdateProductContentSection(t.Context(), care.ID, ProductContentSectionInput{SectionType: "care", Title: "Garment care", Body: "Machine wash cold", SortOrder: 1})
+	if err != nil || updated.Title != "Garment care" {
+		t.Fatalf("unexpected update: %#v err=%v", updated, err)
+	}
+
+	sections, err = svc.ReorderProductContentSections(t.Context(), product.ID, ReorderProductContentSectionsRequest{SectionIDs: []string{care.ID, materials.ID}})
+	if err != nil || sections[0].ID != care.ID || sections[0].SortOrder != 0 || sections[1].SortOrder != 1 {
+		t.Fatalf("unexpected reorder: %#v err=%v", sections, err)
+	}
+
+	if err := svc.DeleteProductContentSection(t.Context(), materials.ID); err != nil {
+		t.Fatal(err)
+	}
+	sections, _ = svc.ListProductContentSections(t.Context(), product.ID)
+	if len(sections) != 1 || sections[0].ID != care.ID {
+		t.Fatalf("unexpected sections after delete: %#v", sections)
 	}
 }

@@ -330,6 +330,65 @@ func (h *Handler) DeleteProductSale(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func (h *Handler) CreateProductContentSection(c *gin.Context) {
+	var req ProductContentSectionInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.CreateProductContentSection(c.Request.Context(), c.Param("id"), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) ListProductContentSections(c *gin.Context) {
+	resp, err := h.svc.ListProductContentSections(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) UpdateProductContentSection(c *gin.Context) {
+	var req ProductContentSectionInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.UpdateProductContentSection(c.Request.Context(), c.Param("id"), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) ReorderProductContentSections(c *gin.Context) {
+	var req ReorderProductContentSectionsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.ReorderProductContentSections(c.Request.Context(), c.Param("id"), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) DeleteProductContentSection(c *gin.Context) {
+	if err := h.svc.DeleteProductContentSection(c.Request.Context(), c.Param("id")); err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func (h *Handler) DeleteProduct(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {
@@ -562,7 +621,7 @@ func (h *Handler) DeleteProductImage(c *gin.Context) {
 
 func (h *Handler) writeError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrCategoryNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, ErrVariantNotFound), errors.Is(err, ErrProductImageNotFound), errors.Is(err, ErrHeroSlideNotFound), errors.Is(err, ErrProductSaleNotFound):
+	case errors.Is(err, ErrCategoryNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, ErrVariantNotFound), errors.Is(err, ErrProductImageNotFound), errors.Is(err, ErrHeroSlideNotFound), errors.Is(err, ErrProductSaleNotFound), errors.Is(err, ErrProductContentSectionNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrDuplicateSlug), errors.Is(err, ErrDuplicateVariant), errors.Is(err, ErrDuplicateImageObject), errors.Is(err, ErrOverlappingProductSale):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})

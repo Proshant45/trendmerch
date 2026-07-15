@@ -21,6 +21,19 @@ func TestPublicProductContentDoesNotExposePersistenceFields(t *testing.T) {
 	}
 }
 
+func TestAdminProductContentAndSalesDoNotExposePersistenceTimestamps(t *testing.T) {
+	section := ProductContentSection{ID: "section-1", ProductID: "product-1", SectionType: "care", Title: "Care", Body: "Wash cold"}
+	sale := ProductSale{ID: "sale-1", ProductID: "product-1", SalePrice: 100}
+	payload, err := json.Marshal([]any{ToProductContentSectionResponse(&section), ToProductSaleResponse(&sale)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(payload)
+	if strings.Contains(text, "created_at") || strings.Contains(text, "updated_at") {
+		t.Fatalf("nested DTO leaked persistence timestamps: %s", text)
+	}
+}
+
 func TestProductVariantTShirtTypeColumnMatchesMigration(t *testing.T) {
 	parsed, err := schema.Parse(&ProductVariant{}, &sync.Map{}, schema.NamingStrategy{})
 	if err != nil {

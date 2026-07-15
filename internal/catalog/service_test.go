@@ -1255,7 +1255,7 @@ func TestProductContentSectionsHaveDedicatedLifecycleAndReordering(t *testing.T)
 		t.Fatalf("unexpected ordered sections: %#v err=%v", sections, err)
 	}
 
-	updated, err := svc.UpdateProductContentSection(t.Context(), care.ID, ProductContentSectionInput{SectionType: "care", Title: "Garment care", Body: "Machine wash cold", SortOrder: 1})
+	updated, err := svc.UpdateProductContentSection(t.Context(), care.ID, UpdateProductContentSectionRequest{SectionType: "care", Title: "Garment care", Body: "Machine wash cold"})
 	if err != nil || updated.Title != "Garment care" {
 		t.Fatalf("unexpected update: %#v err=%v", updated, err)
 	}
@@ -1264,6 +1264,17 @@ func TestProductContentSectionsHaveDedicatedLifecycleAndReordering(t *testing.T)
 	if err != nil || sections[0].ID != care.ID || sections[0].SortOrder != 0 || sections[1].SortOrder != 1 {
 		t.Fatalf("unexpected reorder: %#v err=%v", sections, err)
 	}
+	if _, err := svc.ReorderProductContentSections(t.Context(), product.ID, ReorderProductContentSectionsRequest{SectionIDs: []string{care.ID}}); !errors.Is(err, ErrInvalidProductContent) {
+		t.Fatalf("expected partial reorder rejection, got %v", err)
+	}
+	if _, err := svc.ReorderProductContentSections(t.Context(), product.ID, ReorderProductContentSectionsRequest{SectionIDs: []string{care.ID, care.ID}}); !errors.Is(err, ErrInvalidProductContent) {
+		t.Fatalf("expected duplicate reorder rejection, got %v", err)
+	}
+	other, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Other Tee", BasePrice: intPtr(100000)})
+	otherSection, _ := svc.CreateProductContentSection(t.Context(), other.ID, ProductContentSectionInput{SectionType: "care", Title: "Other", Body: "Other", SortOrder: 0})
+	if _, err := svc.ReorderProductContentSections(t.Context(), product.ID, ReorderProductContentSectionsRequest{SectionIDs: []string{care.ID, otherSection.ID}}); !errors.Is(err, ErrInvalidProductContent) {
+		t.Fatalf("expected cross-product reorder rejection, got %v", err)
+	}
 
 	if err := svc.DeleteProductContentSection(t.Context(), materials.ID); err != nil {
 		t.Fatal(err)
@@ -1271,5 +1282,10 @@ func TestProductContentSectionsHaveDedicatedLifecycleAndReordering(t *testing.T)
 	sections, _ = svc.ListProductContentSections(t.Context(), product.ID)
 	if len(sections) != 1 || sections[0].ID != care.ID {
 		t.Fatalf("unexpected sections after delete: %#v", sections)
+	}
+	empty, _ := svc.CreateProduct(t.Context(), CreateProductRequest{CategoryID: category.ID, Name: "Empty Tee", BasePrice: intPtr(100000)})
+	sections, err = svc.ReorderProductContentSections(t.Context(), empty.ID, ReorderProductContentSectionsRequest{SectionIDs: []string{}})
+	if err != nil || len(sections) != 0 {
+		t.Fatalf("empty exact-set reorder should succeed: %#v err=%v", sections, err)
 	}
 }

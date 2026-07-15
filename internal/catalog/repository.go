@@ -130,24 +130,25 @@ func (r *SQLRepository) UpdateProductContentSection(ctx context.Context, section
 }
 
 func (r *SQLRepository) ReorderProductContentSections(ctx context.Context, productID string, sectionIDs []string) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var count, total int64
-		if err := tx.Model(&ProductContentSection{}).Where("product_id = ? AND id IN ?", productID, sectionIDs).Count(&count).Error; err != nil {
+	db := r.db.WithContext(ctx)
+	var count, total int64
+	if len(sectionIDs) > 0 {
+		if err := db.Model(&ProductContentSection{}).Where("product_id = ? AND id IN ?", productID, sectionIDs).Count(&count).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&ProductContentSection{}).Where("product_id = ?", productID).Count(&total).Error; err != nil {
+	}
+	if err := db.Model(&ProductContentSection{}).Where("product_id = ?", productID).Count(&total).Error; err != nil {
+		return err
+	}
+	if count != int64(len(sectionIDs)) || total != int64(len(sectionIDs)) {
+		return ErrInvalidProductContent
+	}
+	for index, id := range sectionIDs {
+		if err := db.Model(&ProductContentSection{}).Where("id = ? AND product_id = ?", id, productID).Update("sort_order", index).Error; err != nil {
 			return err
 		}
-		if count != int64(len(sectionIDs)) || total != int64(len(sectionIDs)) {
-			return ErrInvalidProductContent
-		}
-		for index, id := range sectionIDs {
-			if err := tx.Model(&ProductContentSection{}).Where("id = ? AND product_id = ?", id, productID).Update("sort_order", index).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func (r *SQLRepository) DeleteProductContentSection(ctx context.Context, id string) error {

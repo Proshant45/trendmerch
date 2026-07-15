@@ -354,7 +354,7 @@ func (h *Handler) ListProductContentSections(c *gin.Context) {
 }
 
 func (h *Handler) UpdateProductContentSection(c *gin.Context) {
-	var req ProductContentSectionInput
+	var req UpdateProductContentSectionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return

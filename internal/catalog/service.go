@@ -40,7 +40,7 @@ type Service interface {
 	DeleteProduct(ctx context.Context, id string) error
 	CreateProductContentSection(ctx context.Context, productID string, req ProductContentSectionInput) (*ProductContentSectionResponse, error)
 	ListProductContentSections(ctx context.Context, productID string) ([]ProductContentSectionResponse, error)
-	UpdateProductContentSection(ctx context.Context, id string, req ProductContentSectionInput) (*ProductContentSectionResponse, error)
+	UpdateProductContentSection(ctx context.Context, id string, req UpdateProductContentSectionRequest) (*ProductContentSectionResponse, error)
 	ReorderProductContentSections(ctx context.Context, productID string, req ReorderProductContentSectionsRequest) ([]ProductContentSectionResponse, error)
 	DeleteProductContentSection(ctx context.Context, id string) error
 	CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSaleResponse, error)
@@ -779,12 +779,12 @@ func (s *service) ListProductContentSections(ctx context.Context, productID stri
 	return ToProductContentSectionResponses(sections), nil
 }
 
-func (s *service) UpdateProductContentSection(ctx context.Context, id string, req ProductContentSectionInput) (*ProductContentSectionResponse, error) {
+func (s *service) UpdateProductContentSection(ctx context.Context, id string, req UpdateProductContentSectionRequest) (*ProductContentSectionResponse, error) {
 	existing, err := s.repo.FindProductContentSectionByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	sections, err := normalizeContentSections(existing.ProductID, []ProductContentSectionInput{req})
+	sections, err := normalizeContentSections(existing.ProductID, []ProductContentSectionInput{{SectionType: req.SectionType, Title: req.Title, Body: req.Body, SortOrder: existing.SortOrder}})
 	if err != nil {
 		return nil, err
 	}
@@ -798,8 +798,8 @@ func (s *service) UpdateProductContentSection(ctx context.Context, id string, re
 }
 
 func (s *service) ReorderProductContentSections(ctx context.Context, productID string, req ReorderProductContentSectionsRequest) ([]ProductContentSectionResponse, error) {
-	if len(req.SectionIDs) == 0 {
-		return nil, ErrInvalidProductContent
+	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
+		return nil, err
 	}
 	seen := make(map[string]bool, len(req.SectionIDs))
 	for _, id := range req.SectionIDs {
@@ -808,7 +808,14 @@ func (s *service) ReorderProductContentSections(ctx context.Context, productID s
 		}
 		seen[id] = true
 	}
-	if err := s.repo.ReorderProductContentSections(ctx, productID, req.SectionIDs); err != nil {
+	reorder := func(repo Repository) error { return repo.ReorderProductContentSections(ctx, productID, req.SectionIDs) }
+	var err error
+	if s.repo.DB() == nil {
+		err = reorder(s.repo)
+	} else {
+		err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error { return reorder(s.repo.WithTx(tx)) })
+	}
+	if err != nil {
 		return nil, err
 	}
 	return s.ListProductContentSections(ctx, productID)

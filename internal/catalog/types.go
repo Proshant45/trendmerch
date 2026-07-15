@@ -391,6 +391,12 @@ type ProductContentSectionInput struct {
 	SortOrder   int    `json:"sort_order"`
 }
 
+type UpdateProductContentSectionRequest struct {
+	SectionType string `json:"section_type"`
+	Title       string `json:"title"`
+	Body        string `json:"body"`
+}
+
 type ReorderProductContentSectionsRequest struct {
 	SectionIDs []string `json:"section_ids"`
 }

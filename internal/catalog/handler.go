@@ -285,6 +285,43 @@ func (h *Handler) UpdateProduct(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+func (h *Handler) CreateProductSale(c *gin.Context) {
+	var req ProductSaleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.CreateProductSale(c.Request.Context(), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (h *Handler) ListProductSales(c *gin.Context) {
+	resp, err := h.svc.ListProductSales(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) UpdateProductSale(c *gin.Context) {
+	var req ProductSaleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.UpdateProductSale(c.Request.Context(), c.Param("id"), req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 func (h *Handler) DeleteProduct(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {
@@ -517,11 +554,11 @@ func (h *Handler) DeleteProductImage(c *gin.Context) {
 
 func (h *Handler) writeError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrCategoryNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, ErrVariantNotFound), errors.Is(err, ErrProductImageNotFound), errors.Is(err, ErrHeroSlideNotFound):
+	case errors.Is(err, ErrCategoryNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, ErrVariantNotFound), errors.Is(err, ErrProductImageNotFound), errors.Is(err, ErrHeroSlideNotFound), errors.Is(err, ErrProductSaleNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrDuplicateSlug), errors.Is(err, ErrDuplicateVariant), errors.Is(err, ErrDuplicateImageObject):
+	case errors.Is(err, ErrDuplicateSlug), errors.Is(err, ErrDuplicateVariant), errors.Is(err, ErrDuplicateImageObject), errors.Is(err, ErrOverlappingProductSale):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey), errors.Is(err, ErrCategoryCycle), errors.Is(err, ErrVariantLimitExceeded), errors.Is(err, ErrOptionHasNoValues), errors.Is(err, ErrInvalidProductOption), errors.Is(err, ErrInvalidOptionValue), errors.Is(err, ErrProductNotActivatable), errors.Is(err, ErrProductOptionMigrationRequired), errors.Is(err, ErrLastActiveVariant), errors.Is(err, ErrHeroSlideNotActivatable), errors.Is(err, ErrInvalidDestinationURL), errors.Is(err, ErrInvalidSortOrder):
+	case errors.Is(err, ErrInvalidStatus), errors.Is(err, ErrInvalidPrice), errors.Is(err, ErrInvalidProductContent), errors.Is(err, ErrInvalidProductSale), errors.Is(err, ErrCategoryHasProducts), errors.Is(err, ErrInvalidTShirtType), errors.Is(err, ErrInvalidProductImageType), errors.Is(err, ErrInvalidImageContentType), errors.Is(err, ErrInvalidImageContentLength), errors.Is(err, ErrInvalidImageObjectKey), errors.Is(err, ErrCategoryCycle), errors.Is(err, ErrVariantLimitExceeded), errors.Is(err, ErrOptionHasNoValues), errors.Is(err, ErrInvalidProductOption), errors.Is(err, ErrInvalidOptionValue), errors.Is(err, ErrProductNotActivatable), errors.Is(err, ErrProductOptionMigrationRequired), errors.Is(err, ErrLastActiveVariant), errors.Is(err, ErrHeroSlideNotActivatable), errors.Is(err, ErrInvalidDestinationURL), errors.Is(err, ErrInvalidSortOrder):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrImageStorageNotConfigured):
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})

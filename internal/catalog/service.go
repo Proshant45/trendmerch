@@ -37,6 +37,9 @@ type Service interface {
 	ListProducts(ctx context.Context, filter ProductFilter) ([]ProductResponse, error)
 	UpdateProduct(ctx context.Context, id string, req UpdateProductRequest) (*ProductResponse, error)
 	DeleteProduct(ctx context.Context, id string) error
+	CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSale, error)
+	ListProductSales(ctx context.Context, productID string) ([]ProductSale, error)
+	UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSale, error)
 
 	// Public Products
 	ListPublicProducts(ctx context.Context, filter PublicProductFilter) (*PublicProductListResponse, error)
@@ -57,6 +60,8 @@ type Service interface {
 
 type service struct {
 	repo        Repository
+	contentRepo ProductContentRepository
+	salesRepo   ProductSalesRepository
 	imageSigner ImageUploadSigner
 }
 
@@ -65,7 +70,9 @@ func NewService(repo Repository) Service {
 }
 
 func NewServiceWithImageSigner(repo Repository, imageSigner ImageUploadSigner) Service {
-	return &service{repo: repo, imageSigner: imageSigner}
+	contentRepo, _ := repo.(ProductContentRepository)
+	salesRepo, _ := repo.(ProductSalesRepository)
+	return &service{repo: repo, contentRepo: contentRepo, salesRepo: salesRepo, imageSigner: imageSigner}
 }
 
 // --- Categories ---
@@ -410,6 +417,10 @@ func (s *service) CreateProduct(ctx context.Context, req CreateProductRequest) (
 	if req.BasePrice == nil || *req.BasePrice < 0 {
 		return nil, ErrInvalidPrice
 	}
+	sections, err := normalizeContentSections("", req.ContentSections)
+	if err != nil {
+		return nil, err
+	}
 
 	slug := sanitizeSlug(req.Slug)
 	if slug == "" {
@@ -417,18 +428,35 @@ func (s *service) CreateProduct(ctx context.Context, req CreateProductRequest) (
 	}
 
 	p := &Product{
-		CategoryID:  req.CategoryID,
-		ProductCode: newProductCode(req.Name),
-		Name:        strings.TrimSpace(req.Name),
-		Slug:        slug,
-		Description: strings.TrimSpace(req.Description),
-		BasePrice:   *req.BasePrice,
-		IsFeatured:  req.IsFeatured,
-		Status:      ProductStatusDraft,
+		CategoryID:       req.CategoryID,
+		ProductCode:      newProductCode(req.Name),
+		Name:             strings.TrimSpace(req.Name),
+		Slug:             slug,
+		Description:      strings.TrimSpace(req.Description),
+		ShortDescription: strings.TrimSpace(req.ShortDescription),
+		LongDescription:  strings.TrimSpace(req.LongDescription),
+		Fabric:           strings.TrimSpace(req.Fabric), GSM: req.GSM, Fit: strings.TrimSpace(req.Fit),
+		PrintMethod: strings.TrimSpace(req.PrintMethod), CareInstructions: strings.TrimSpace(req.CareInstructions),
+		CountryOfOrigin: strings.TrimSpace(req.CountryOfOrigin),
+		BasePrice:       *req.BasePrice,
+		IsFeatured:      req.IsFeatured,
+		Status:          ProductStatusDraft,
 	}
 
 	if err := s.repo.CreateProduct(ctx, p); err != nil {
 		return nil, err
+	}
+	if len(sections) > 0 {
+		for i := range sections {
+			sections[i].ProductID = p.ID
+		}
+		if s.contentRepo == nil {
+			return nil, ErrInvalidProductContent
+		}
+		if err := s.contentRepo.ReplaceProductContentSections(ctx, p.ID, sections); err != nil {
+			return nil, err
+		}
+		p.ContentSections = sections
 	}
 
 	resp := ToProductResponse(p)
@@ -619,6 +647,13 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 	if err != nil {
 		return nil, err
 	}
+	var replacementSections []ProductContentSection
+	if req.ContentSections != nil {
+		replacementSections, err = normalizeContentSections(p.ID, *req.ContentSections)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	if req.CategoryID != nil {
 		// Validate category exists
@@ -636,6 +671,37 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 	}
 	if req.Description != nil {
 		p.Description = strings.TrimSpace(*req.Description)
+	}
+	if req.ShortDescription != nil {
+		p.ShortDescription = strings.TrimSpace(*req.ShortDescription)
+	}
+	if req.LongDescription != nil {
+		p.LongDescription = strings.TrimSpace(*req.LongDescription)
+	}
+	if req.Fabric != nil {
+		p.Fabric = strings.TrimSpace(*req.Fabric)
+	}
+	if req.GSM.Set {
+		if !req.GSM.Valid {
+			p.GSM = nil
+		} else if req.GSM.Value <= 0 {
+			return nil, ErrInvalidProductContent
+		} else {
+			value := req.GSM.Value
+			p.GSM = &value
+		}
+	}
+	if req.Fit != nil {
+		p.Fit = strings.TrimSpace(*req.Fit)
+	}
+	if req.PrintMethod != nil {
+		p.PrintMethod = strings.TrimSpace(*req.PrintMethod)
+	}
+	if req.CareInstructions != nil {
+		p.CareInstructions = strings.TrimSpace(*req.CareInstructions)
+	}
+	if req.CountryOfOrigin != nil {
+		p.CountryOfOrigin = strings.TrimSpace(*req.CountryOfOrigin)
 	}
 	if req.BasePrice != nil {
 		if *req.BasePrice < 0 {
@@ -670,9 +736,114 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 	if err := s.repo.UpdateProduct(ctx, p); err != nil {
 		return nil, err
 	}
+	if req.ContentSections != nil {
+		if s.contentRepo == nil {
+			return nil, ErrInvalidProductContent
+		}
+		if err := s.contentRepo.ReplaceProductContentSections(ctx, p.ID, replacementSections); err != nil {
+			return nil, err
+		}
+		p.ContentSections = replacementSections
+	}
 
 	resp := ToProductResponse(p)
 	return &resp, nil
+}
+
+func normalizeContentSections(productID string, inputs []ProductContentSectionInput) ([]ProductContentSection, error) {
+	sections := make([]ProductContentSection, len(inputs))
+	for i, input := range inputs {
+		sectionType, title, body := strings.TrimSpace(input.SectionType), strings.TrimSpace(input.Title), strings.TrimSpace(input.Body)
+		if sectionType == "" || title == "" || body == "" || input.SortOrder < 0 {
+			return nil, ErrInvalidProductContent
+		}
+		sections[i] = ProductContentSection{ProductID: productID, SectionType: sectionType, Title: title, Body: body, SortOrder: input.SortOrder}
+	}
+	return sections, nil
+}
+
+func (s *service) CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSale, error) {
+	sale, err := s.validateProductSale(ctx, "", req)
+	if err != nil {
+		return nil, err
+	}
+	if s.salesRepo == nil {
+		return nil, ErrInvalidProductSale
+	}
+	if err := s.salesRepo.CreateProductSale(ctx, sale); err != nil {
+		return nil, err
+	}
+	return sale, nil
+}
+
+func (s *service) ListProductSales(ctx context.Context, productID string) ([]ProductSale, error) {
+	if _, err := s.repo.FindProductByID(ctx, productID); err != nil {
+		return nil, err
+	}
+	if s.salesRepo == nil {
+		return nil, ErrInvalidProductSale
+	}
+	return s.salesRepo.ListProductSales(ctx, productID)
+}
+
+func (s *service) UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSale, error) {
+	if s.salesRepo == nil {
+		return nil, ErrInvalidProductSale
+	}
+	existing, err := s.salesRepo.FindProductSaleByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if req.ProductID == "" {
+		req.ProductID = existing.ProductID
+	}
+	sale, err := s.validateProductSale(ctx, id, req)
+	if err != nil {
+		return nil, err
+	}
+	sale.ID, sale.CreatedAt = existing.ID, existing.CreatedAt
+	if err := s.salesRepo.UpdateProductSale(ctx, sale); err != nil {
+		return nil, err
+	}
+	return sale, nil
+}
+
+func (s *service) validateProductSale(ctx context.Context, excludeID string, req ProductSaleRequest) (*ProductSale, error) {
+	product, err := s.repo.FindProductByID(ctx, req.ProductID)
+	if err != nil {
+		return nil, err
+	}
+	regularPrice := product.BasePrice
+	if req.VariantID != nil {
+		variant, err := s.repo.FindVariantByID(ctx, *req.VariantID)
+		if err != nil || variant.ProductID != product.ID {
+			return nil, ErrInvalidProductSale
+		}
+		if variant.PriceOverride != nil {
+			regularPrice = *variant.PriceOverride
+		}
+	}
+	if req.SalePrice < 0 || req.SalePrice >= regularPrice || !req.EndsAt.After(req.StartsAt) {
+		return nil, ErrInvalidProductSale
+	}
+	if s.salesRepo == nil {
+		return nil, ErrInvalidProductSale
+	}
+	existing, err := s.salesRepo.ListProductSales(ctx, req.ProductID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range existing {
+		other := existing[i]
+		if other.ID == excludeID || !other.Active || !req.Active {
+			continue
+		}
+		sameTarget := (other.VariantID == nil && req.VariantID == nil) || (other.VariantID != nil && req.VariantID != nil && *other.VariantID == *req.VariantID)
+		if sameTarget && req.StartsAt.Before(other.EndsAt) && other.StartsAt.Before(req.EndsAt) {
+			return nil, ErrOverlappingProductSale
+		}
+	}
+	return &ProductSale{ProductID: req.ProductID, VariantID: req.VariantID, SalePrice: req.SalePrice, Label: strings.TrimSpace(req.Label), StartsAt: req.StartsAt.UTC(), EndsAt: req.EndsAt.UTC(), Active: req.Active}, nil
 }
 
 func (s *service) validateProductActivation(ctx context.Context, product *Product) error {

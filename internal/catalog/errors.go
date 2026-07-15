@@ -13,6 +13,7 @@ var (
 	ErrVariantNotFound      = apperr.ErrNotFound
 	ErrProductImageNotFound = apperr.ErrNotFound
 	ErrHeroSlideNotFound    = apperr.ErrNotFound
+	ErrProductSaleNotFound  = apperr.ErrNotFound
 	ErrDuplicateSlug        = apperr.ErrDuplicateRecord
 	ErrDuplicateVariant     = apperr.ErrDuplicateRecord
 	ErrDuplicateImageObject = apperr.ErrDuplicateRecord
@@ -41,4 +42,7 @@ var (
 	ErrHeroSlideNotActivatable        = errors.New("hero slide does not satisfy activation requirements")
 	ErrInvalidDestinationURL          = errors.New("destination_url must be a safe internal path")
 	ErrInvalidSortOrder               = errors.New("sort_order must be non-negative")
+	ErrInvalidProductContent          = errors.New("invalid product content")
+	ErrInvalidProductSale             = errors.New("invalid product sale")
+	ErrOverlappingProductSale         = errors.New("product sale overlaps an existing sale")
 )

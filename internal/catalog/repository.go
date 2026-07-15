@@ -64,6 +64,17 @@ type Repository interface {
 	DeleteProductImage(ctx context.Context, id string) error
 }
 
+type ProductContentRepository interface {
+	ReplaceProductContentSections(ctx context.Context, productID string, sections []ProductContentSection) error
+}
+
+type ProductSalesRepository interface {
+	CreateProductSale(ctx context.Context, sale *ProductSale) error
+	FindProductSaleByID(ctx context.Context, id string) (*ProductSale, error)
+	ListProductSales(ctx context.Context, productID string) ([]ProductSale, error)
+	UpdateProductSale(ctx context.Context, sale *ProductSale) error
+}
+
 type SQLRepository struct {
 	db *gorm.DB
 }
@@ -78,6 +89,51 @@ func (r *SQLRepository) DB() *gorm.DB {
 
 func (r *SQLRepository) WithTx(tx *gorm.DB) Repository {
 	return &SQLRepository{db: tx}
+}
+
+func (r *SQLRepository) ReplaceProductContentSections(ctx context.Context, productID string, sections []ProductContentSection) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("product_id = ?", productID).Delete(&ProductContentSection{}).Error; err != nil {
+			return err
+		}
+		if len(sections) == 0 {
+			return nil
+		}
+		return tx.Create(&sections).Error
+	})
+}
+
+func (r *SQLRepository) CreateProductSale(ctx context.Context, sale *ProductSale) error {
+	err := r.db.WithContext(ctx).Create(sale).Error
+	if isExclusionViolation(err) {
+		return ErrOverlappingProductSale
+	}
+	return err
+}
+
+func (r *SQLRepository) FindProductSaleByID(ctx context.Context, id string) (*ProductSale, error) {
+	var sale ProductSale
+	if err := r.db.WithContext(ctx).First(&sale, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProductSaleNotFound
+		}
+		return nil, err
+	}
+	return &sale, nil
+}
+
+func (r *SQLRepository) ListProductSales(ctx context.Context, productID string) ([]ProductSale, error) {
+	var sales []ProductSale
+	err := r.db.WithContext(ctx).Where("product_id = ?", productID).Order("starts_at desc, created_at desc").Find(&sales).Error
+	return sales, err
+}
+
+func (r *SQLRepository) UpdateProductSale(ctx context.Context, sale *ProductSale) error {
+	err := r.db.WithContext(ctx).Save(sale).Error
+	if isExclusionViolation(err) {
+		return ErrOverlappingProductSale
+	}
+	return err
 }
 
 // --- Categories ---
@@ -829,6 +885,8 @@ func preloadProductRelations(db *gorm.DB) *gorm.DB {
 		Preload("Variants.OptionValues").
 		Preload("Options", "active = true").
 		Preload("Options.Values", "active = true").
+		Preload("ContentSections", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, created_at asc") }).
+		Preload("Sales").
 		Preload("Images", func(tx *gorm.DB) *gorm.DB {
 			return tx.Order("sort_order asc, created_at asc")
 		})
@@ -837,4 +895,9 @@ func preloadProductRelations(db *gorm.DB) *gorm.DB {
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+func isExclusionViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23P01"
 }

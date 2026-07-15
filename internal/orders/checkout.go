@@ -261,6 +261,9 @@ func (s *readyStockCheckout) resolve(ctx context.Context, db *gorm.DB, zone, cod
 		if variant.PriceOverride != nil {
 			unitPrice = *variant.PriceOverride
 		}
+		if variant.SalePrice != nil {
+			unitPrice = *variant.SalePrice
+		}
 		lineTotal := unitPrice * input.Quantity
 		productID, variantID := variant.ProductID, variant.ID
 		items = append(items, OrderItem{ProductID: &productID, VariantID: &variantID, ProductNameSnapshot: product.Name, VariantLabelSnapshot: variant.CombinationLabel, TshirtTypeSnapshot: variant.TShirtType, SizeSnapshot: variant.Size, ColorSnapshot: variant.ColorName, UnitPrice: unitPrice, Quantity: input.Quantity, LineTotal: lineTotal, FulfillmentType: "stock"})

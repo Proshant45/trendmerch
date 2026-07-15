@@ -19,20 +19,63 @@ type fakeRepository struct {
 	images                  map[string]*ProductImage
 	options                 map[string][]ProductOption
 	heroSlides              map[string]*HeroSlide
+	sales                   map[string]*ProductSale
+	contentSections         map[string][]ProductContentSection
 	usedProducts            map[string]bool
 	lastPublicProductFilter PublicProductFilter
 }
 
 func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
-		categories:   make(map[string]*Category),
-		products:     make(map[string]*Product),
-		variants:     make(map[string]*ProductVariant),
-		images:       make(map[string]*ProductImage),
-		options:      make(map[string][]ProductOption),
-		heroSlides:   make(map[string]*HeroSlide),
-		usedProducts: make(map[string]bool),
+		categories:      make(map[string]*Category),
+		products:        make(map[string]*Product),
+		variants:        make(map[string]*ProductVariant),
+		images:          make(map[string]*ProductImage),
+		options:         make(map[string][]ProductOption),
+		heroSlides:      make(map[string]*HeroSlide),
+		sales:           make(map[string]*ProductSale),
+		contentSections: make(map[string][]ProductContentSection),
+		usedProducts:    make(map[string]bool),
 	}
+}
+
+func (r *fakeRepository) ReplaceProductContentSections(_ context.Context, productID string, sections []ProductContentSection) error {
+	r.contentSections[productID] = sections
+	if product := r.products[productID]; product != nil {
+		product.ContentSections = sections
+	}
+	return nil
+}
+
+func (r *fakeRepository) CreateProductSale(_ context.Context, sale *ProductSale) error {
+	if sale.ID == "" {
+		sale.ID = fmt.Sprintf("sale-%d", len(r.sales)+1)
+	}
+	r.sales[sale.ID] = sale
+	return nil
+}
+
+func (r *fakeRepository) FindProductSaleByID(_ context.Context, id string) (*ProductSale, error) {
+	sale, ok := r.sales[id]
+	if !ok {
+		return nil, ErrProductSaleNotFound
+	}
+	return sale, nil
+}
+
+func (r *fakeRepository) ListProductSales(_ context.Context, productID string) ([]ProductSale, error) {
+	var sales []ProductSale
+	for _, sale := range r.sales {
+		if sale.ProductID == productID {
+			sales = append(sales, *sale)
+		}
+	}
+	return sales, nil
+}
+
+func (r *fakeRepository) UpdateProductSale(_ context.Context, sale *ProductSale) error {
+	r.sales[sale.ID] = sale
+	return nil
 }
 
 func (r *fakeRepository) CreateHeroSlide(_ context.Context, slide *HeroSlide) error {
@@ -1058,5 +1101,37 @@ func TestCreateImageUploadURLValidatesContentTypeAndLength(t *testing.T) {
 	})
 	if !errors.Is(err, ErrInvalidImageContentLength) {
 		t.Fatalf("expected ErrInvalidImageContentLength, got %v", err)
+	}
+}
+
+func TestProductContentAndScheduledSalesAreManagedThroughCatalog(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Offers"})
+	product, err := svc.CreateProduct(t.Context(), CreateProductRequest{
+		CategoryID: category.ID, Name: "Sale Tee", BasePrice: intPtr(150000),
+		ShortDescription: "Everyday heavyweight tee", Fabric: "Cotton", GSM: intPtr(240),
+		ContentSections: []ProductContentSectionInput{{SectionType: "care", Title: "Care", Body: "Wash cold", SortOrder: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if product.ShortDescription == "" || len(product.ContentSections) != 1 {
+		t.Fatalf("rich product content was not retained: %#v", product)
+	}
+
+	startsAt := time.Now().UTC().Add(time.Hour)
+	endsAt := startsAt.Add(24 * time.Hour)
+	sale, err := svc.CreateProductSale(t.Context(), ProductSaleRequest{ProductID: product.ID, SalePrice: 120000, Label: "Special", StartsAt: startsAt, EndsAt: endsAt, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sale.SalePrice != 120000 {
+		t.Fatalf("unexpected sale: %#v", sale)
+	}
+
+	_, err = svc.CreateProductSale(t.Context(), ProductSaleRequest{ProductID: product.ID, SalePrice: 110000, StartsAt: startsAt.Add(time.Hour), EndsAt: endsAt.Add(time.Hour), Active: true})
+	if !errors.Is(err, ErrOverlappingProductSale) {
+		t.Fatalf("expected overlap rejection, got %v", err)
 	}
 }

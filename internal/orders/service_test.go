@@ -496,6 +496,27 @@ func TestCreateReadyStockCheckoutCreatesCODOrderFromVariantIDs(t *testing.T) {
 	}
 }
 
+func TestCreateReadyStockCheckoutSnapshotsActiveSalePrice(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+	cr.addProduct("prod-1", "Sale Tee", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+	salePrice := 400
+	cr.variants["var-1"].SalePrice = &salePrice
+
+	resp, err := testNewService(repo, cr, dr).CreateReadyStockCheckout(t.Context(), "cust-1", CreateReadyStockCheckoutRequest{
+		DeliveryAddress: "12 Road, Dhaka", District: "Dhaka", DeliveryZone: DeliveryZoneInsideDhaka,
+		Items: []ReadyStockCheckoutItemRequest{{VariantID: "var-1", Quantity: 2}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Items) != 1 || resp.Items[0].UnitPrice != 400 || resp.Subtotal != 800 || resp.Total != 8800 {
+		t.Fatalf("sale price was not snapshotted: %#v", resp)
+	}
+}
+
 func TestCreateReadyStockCheckoutRejectsUnavailableVariant(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()

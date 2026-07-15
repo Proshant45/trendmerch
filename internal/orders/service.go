@@ -147,6 +147,9 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 		} else if varInfo.PriceOverride != nil {
 			unitPrice = *varInfo.PriceOverride
 		}
+		if preorderVariant == nil && varInfo.SalePrice != nil {
+			unitPrice = *varInfo.SalePrice
+		}
 
 		// Resolve fulfillment type
 		fulfillmentType := "stock"

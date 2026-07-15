@@ -74,6 +74,14 @@ _Avoid_: Product slug, SKU
 The customer-facing price for a product variant, using the variant price override when present and otherwise the product base price.
 _Avoid_: Final price, computed price
 
+**Product Sale**:
+A scheduled ready-stock price reduction targeting either a Product or one Product Variant. A Variant-targeted Product Sale takes precedence over a Product-wide Product Sale, and its price is snapshotted at checkout before coupon evaluation.
+_Avoid_: Price override, coupon, Drop price
+
+**Product Offer**:
+The storefront pricing presentation resolved for a Product Variant at a point in time, including price, compare-at price, discount, label, and sale end when a Product Sale applies.
+_Avoid_: Base price, coupon result
+
 **Available Stock**:
 The ready-stock quantity available for new confirmations, calculated as the greater of zero or On-hand Stock minus Reserved Stock.
 _Avoid_: Inventory balance, stock count

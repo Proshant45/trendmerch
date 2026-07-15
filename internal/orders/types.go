@@ -228,6 +228,7 @@ type CatalogVariantInfo struct {
 	ColorName        string
 	TShirtType       string
 	PriceOverride    *int
+	SalePrice        *int
 	Active           bool
 	AvailableStock   int
 }

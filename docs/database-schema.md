@@ -183,22 +183,42 @@ size_chart_id uuid null references size_charts(id) on delete set null
 name text not null
 slug text not null unique
 product_code text null unique  -- immutable short SKU prefix once set
-description_short text null
-description_long text null
+short_description text null
+long_description text null
 product_kind text not null default 'standard' -- standard, custom_template, bulk_template
 default_fulfillment_type text not null default 'stock' -- stock, preorder
 status text not null default 'draft' -- draft, active, paused, archived
 base_price int not null check (base_price >= 0)  -- poisha
-compare_at_price int null check (compare_at_price is null or compare_at_price >= 0)
-fabric_type text null
+fabric text null
 gsm int null check (gsm is null or gsm > 0)
+fit text null
 print_method text null
 care_instructions text null
+country_of_origin text null
 is_featured boolean not null default false
 created_at timestamptz
 updated_at timestamptz
 deleted_at timestamptz null
 ```
+
+Storefront sale prices are scheduled separately rather than stored as mutable product prices:
+
+```sql
+product_sales (
+  id uuid primary key,
+  product_id uuid not null references products(id),
+  variant_id uuid null references product_variants(id),
+  sale_price int not null,
+  label text not null,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  active boolean not null
+)
+```
+
+Variant-targeted sales take precedence over product-wide sales. Active sales for the same target may not overlap. Coupons apply after sale pricing.
+
+Ordered storefront detail blocks are stored in `product_content_sections` with `section_type`, `title`, `body`, and `sort_order`.
 
 Activation (status → `active`) requires an effectively active category, at least one active variant, a primary image, and valid resolved prices. Zero stock is allowed. Archive is terminal. All catalog deletion is logical.
 

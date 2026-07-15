@@ -293,6 +293,7 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
     ["Fit", product.fit],
     ["Decoration", product.print_method],
     ["Origin", product.country_of_origin],
+    ["Care", product.care_instructions],
   ].filter((entry): entry is [string, string] => Boolean(entry[1])))
 
   return {
@@ -307,7 +308,7 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
     category: "",
     merchandiseType: product.merchandise_type ?? "Merchandise",
     inspiration: product.inspiration,
-    specifications,
+    specifications: { ...(product.specifications ?? {}), ...specifications },
     variants,
     contentSections: [...(product.content_sections ?? [])].sort((a, b) => a.sort_order - b.sort_order),
   }

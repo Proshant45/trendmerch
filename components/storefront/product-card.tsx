@@ -43,6 +43,9 @@ export default function ProductCard({
     ? Math.min(...availableVariants.map((variant) => variant.price))
     : price
   const displayOffer = availableVariants.filter((variant) => variant.price === displayPrice)[0]
+  const displayBadge = displayOffer?.onSale
+    ? displayOffer.saleLabel || `${displayOffer.discountPercentage}% off`
+    : badgeText
   const productHref = type === "preorder" ? "/drop#drop-products" : `/products/${id}`
   const availabilityLabel = !purchasable
     ? unavailableLabel
@@ -83,9 +86,9 @@ export default function ProductCard({
           />
         ) : null}
 
-        {badgeText && badgeText !== "Ready Stock" ? (
+        {displayBadge && displayBadge !== "Ready Stock" ? (
           <span className="absolute left-2.5 top-2.5 bg-primary px-2 py-1 text-xs font-bold uppercase leading-none text-primary-foreground">
-            {badgeText}
+            {displayBadge}
           </span>
         ) : null}
 

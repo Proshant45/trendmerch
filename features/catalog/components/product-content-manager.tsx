@@ -57,8 +57,8 @@ export function ProductContentManager({ productId, initialSections }: { productI
         setMessage(result.ok ? "Section added. Refreshing…" : result.message)
         if (result.ok) window.location.reload()
       })}>
-        <div className="grid gap-3 sm:grid-cols-2"><Input name="section_type" placeholder="Section type, e.g. highlights" required /><Input name="title" placeholder="Customer-facing title" required /></div>
-        <Textarea name="body" placeholder="Section content" rows={3} required />
+        <div className="grid gap-3 sm:grid-cols-2"><Input aria-label="New section type" name="section_type" placeholder="Section type, e.g. highlights" required /><Input aria-label="New section title" name="title" placeholder="Customer-facing title" required /></div>
+        <Textarea aria-label="New section content" name="body" placeholder="Section content" rows={3} required />
         <div className="flex justify-end"><Button type="submit" size="sm" variant="outline" disabled={pending}><PlusIcon /> Add section</Button></div>
       </form>
       {message ? <p className="text-sm text-muted-foreground" role="status">{message}</p> : null}

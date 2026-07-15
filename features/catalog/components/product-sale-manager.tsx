@@ -30,12 +30,12 @@ export function ProductSaleManager({ productId, variants, initialSales }: { prod
 function SaleForm({ sale, productId, variants, pending, onSubmit, onDelete }: { sale?: ProductSale; productId: string; variants: ProductVariant[]; pending: boolean; onSubmit: (input: unknown) => void; onDelete?: () => void }) {
   return <form className="grid gap-3 rounded-md border p-4" action={(formData) => onSubmit({ product_id: productId, variant_id: formData.get("variant_id") || null, sale_price: Number(formData.get("sale_price")), label: formData.get("label"), starts_at: new Date(String(formData.get("starts_at"))).toISOString(), ends_at: new Date(String(formData.get("ends_at"))).toISOString(), active: formData.get("active") === "on" })}>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <select name="variant_id" defaultValue={sale?.variant_id ?? ""} className="h-9 rounded-md border bg-background px-3 text-sm"><option value="">All variants</option>{variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.sku || variant.combination_key}</option>)}</select>
-      <Input name="sale_price" type="number" min="0" step="1" defaultValue={sale ? poishaToTaka(sale.sale_price) : undefined} placeholder="Sale price (BDT)" required />
-      <Input name="label" defaultValue={sale?.label} placeholder="Label, e.g. Eid Special" />
+      <select aria-label="Sale target" name="variant_id" defaultValue={sale?.variant_id ?? ""} className="h-9 rounded-md border bg-background px-3 text-sm"><option value="">All variants</option>{variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.sku || variant.combination_key}</option>)}</select>
+      <Input aria-label="Sale price in BDT" name="sale_price" type="number" min="0" step="1" defaultValue={sale ? poishaToTaka(sale.sale_price) : undefined} placeholder="Sale price (BDT)" required />
+      <Input aria-label="Sale label" name="label" defaultValue={sale?.label} placeholder="Label, e.g. Eid Special" />
       <label className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm"><input name="active" type="checkbox" defaultChecked={sale?.active ?? true} /> Active</label>
-      <Input name="starts_at" type="datetime-local" defaultValue={localDateTime(sale?.starts_at)} required />
-      <Input name="ends_at" type="datetime-local" defaultValue={localDateTime(sale?.ends_at)} required />
+      <Input aria-label="Sale starts at" name="starts_at" type="datetime-local" defaultValue={localDateTime(sale?.starts_at)} required />
+      <Input aria-label="Sale ends at" name="ends_at" type="datetime-local" defaultValue={localDateTime(sale?.ends_at)} required />
     </div>
     <div className="flex justify-end gap-2">{onDelete ? <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={onDelete}><Trash2Icon /> Delete</Button> : null}<Button type="submit" size="sm" disabled={pending}>{pending ? <Loader2Icon className="animate-spin" /> : sale ? null : <PlusIcon />}{sale ? "Save sale" : "Create sale"}</Button></div>
   </form>

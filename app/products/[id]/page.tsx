@@ -221,6 +221,7 @@ function ProductDetails({ id }: { id: string }) {
               {product.name}
             </h1>
             <div className="mt-5 flex flex-wrap items-baseline gap-3 font-mono"><span className="text-2xl font-bold text-brand-accent-ink">{price.toLocaleString("en-BD")} BDT</span>{compareAtPrice ? <span className="text-base text-muted-foreground line-through">{compareAtPrice.toLocaleString("en-BD")} BDT</span> : null}{selectedVariant?.discountPercentage ? <span className="rounded bg-brand-accent/10 px-2 py-1 text-xs font-bold text-brand-accent-ink">Save {selectedVariant.discountPercentage}%</span> : null}</div>
+            {selectedVariant?.onSale ? <p className="mt-2 text-sm font-semibold text-brand-accent-ink">{selectedVariant.saleLabel || "Special sale"}{selectedVariant.saleEndsAt ? ` · Ends ${new Date(selectedVariant.saleEndsAt).toLocaleString("en-BD", { dateStyle: "medium", timeStyle: "short" })}` : ""}</p> : null}
             <p className="mt-5 max-w-prose text-pretty text-sm leading-6 text-muted-foreground">
               {publicProduct.short_description ?? product.description ?? "A TrendMerch concept made tangible with production details selected for this merchandise type."}
             </p>

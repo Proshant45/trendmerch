@@ -37,14 +37,30 @@ func AggregateWeight(items []orders.OrderItem) (int, error) {
 }
 
 type Delivery struct {
-	ID, OrderID, Status, Provider, ConsignmentID, BookingState, BookingIdempotencyKey, LatestProviderStatus string
-	ProviderStoreID, ProviderCityID, ProviderZoneID, ProviderAreaID                                         *int64
-	DeliveryType, ShipmentWeightGrams, CODAmount, QuotedCourierFee, ActualCourierFee                        *int
-	SpecialInstructions                                                                                     string
-	BookedAt, ProviderUpdatedAt                                                                             *time.Time
-	ReconciliationRequired                                                                                  bool
-	ReconciliationReason                                                                                    string
-	CreatedAt, UpdatedAt                                                                                    time.Time
+	ID                     string     `json:"id"`
+	OrderID                string     `json:"order_id"`
+	Status                 string     `json:"status"`
+	Provider               string     `json:"provider,omitempty"`
+	ConsignmentID          string     `json:"consignment_id,omitempty"`
+	BookingState           string     `json:"booking_state"`
+	BookingIdempotencyKey  string     `json:"-"`
+	LatestProviderStatus   string     `json:"latest_provider_status,omitempty"`
+	ProviderStoreID        *int64     `json:"provider_store_id,omitempty"`
+	ProviderCityID         *int64     `json:"provider_city_id,omitempty"`
+	ProviderZoneID         *int64     `json:"provider_zone_id,omitempty"`
+	ProviderAreaID         *int64     `json:"provider_area_id,omitempty"`
+	DeliveryType           *int       `json:"delivery_type,omitempty"`
+	ShipmentWeightGrams    *int       `json:"shipment_weight_grams,omitempty"`
+	CODAmount              *int       `json:"cod_amount,omitempty"`
+	QuotedCourierFee       *int       `json:"quoted_courier_fee,omitempty"`
+	ActualCourierFee       *int       `json:"actual_courier_fee,omitempty"`
+	SpecialInstructions    string     `json:"special_instructions,omitempty"`
+	BookedAt               *time.Time `json:"booked_at,omitempty"`
+	ProviderUpdatedAt      *time.Time `json:"provider_updated_at,omitempty"`
+	ReconciliationRequired bool       `json:"reconciliation_required"`
+	ReconciliationReason   string     `json:"reconciliation_reason,omitempty"`
+	CreatedAt              time.Time  `json:"created_at"`
+	UpdatedAt              time.Time  `json:"updated_at"`
 }
 
 func (Delivery) TableName() string { return "deliveries" }
@@ -65,6 +81,36 @@ type Event struct {
 
 func (Event) TableName() string { return "courier_events" }
 
+type AdminEvent struct {
+	ID                string     `json:"id"`
+	EventName         string     `json:"event_name"`
+	ProviderStatus    string     `json:"provider_status,omitempty"`
+	ProviderTimestamp *time.Time `json:"provider_timestamp,omitempty"`
+	CollectedAmount   *int       `json:"collected_amount,omitempty"`
+	DeliveryFee       *int       `json:"delivery_fee,omitempty"`
+	InvoiceID         string     `json:"invoice_id,omitempty"`
+	ReturnReference   string     `json:"return_reference,omitempty"`
+	ReturnType        string     `json:"return_type,omitempty"`
+	Reason            string     `json:"reason,omitempty"`
+	ProcessingState   string     `json:"processing_state"`
+	ProcessingError   string     `json:"processing_error,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+}
+
+type CODSettlement struct {
+	CollectionRecorded  bool   `json:"collection_recorded"`
+	CollectionPaymentID string `json:"collection_payment_id,omitempty"`
+	CollectionReference string `json:"collection_reference,omitempty"`
+	PayoutRecorded      bool   `json:"payout_recorded"`
+	PayoutReference     string `json:"payout_reference,omitempty"`
+}
+
+type AdminDetail struct {
+	Delivery      *Delivery     `json:"delivery,omitempty"`
+	Events        []AdminEvent  `json:"events"`
+	CODSettlement CODSettlement `json:"cod_settlement"`
+}
+
 type Service struct {
 	db             *gorm.DB
 	adapter        Adapter
@@ -72,10 +118,11 @@ type Service struct {
 	defaultStoreID int64
 	lifecycle      orders.ReadyStockLifecycle
 	financial      orders.ReadyStockFinancial
+	adminReader    adminReader
 }
 
 func NewService(db *gorm.DB, a Adapter, enabled bool, store int64) *Service {
-	return &Service{db: db, adapter: a, enabled: enabled, defaultStoreID: store, lifecycle: orders.NewReadyStockLifecycle(db), financial: orders.NewReadyStockFinancial(db)}
+	return &Service{db: db, adapter: a, enabled: enabled, defaultStoreID: store, lifecycle: orders.NewReadyStockLifecycle(db), financial: orders.NewReadyStockFinancial(db), adminReader: newSQLAdminReader(db)}
 }
 
 type Selection struct {
@@ -198,6 +245,10 @@ func (s *Service) Get(ctx context.Context, id string) (*Delivery, error) {
 	var d Delivery
 	err := s.db.WithContext(ctx).First(&d, "id = ?", id).Error
 	return &d, err
+}
+
+func (s *Service) AdminDetail(ctx context.Context, orderID string) (*AdminDetail, error) {
+	return s.adminReader.Detail(ctx, orderID)
 }
 func (s *Service) Stores(c context.Context) ([]Location, error) { return s.adapter.Stores(c) }
 func (s *Service) Cities(c context.Context) ([]Location, error) { return s.adapter.Cities(c) }

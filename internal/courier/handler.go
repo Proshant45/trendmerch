@@ -40,6 +40,10 @@ func (h *Handler) Book(c *gin.Context) {
 	v, err := h.svc.Book(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), x)
 	respond(c, v, err)
 }
+func (h *Handler) AdminDetail(c *gin.Context) {
+	v, err := h.svc.AdminDetail(c.Request.Context(), c.Param("id"))
+	respond(c, v, err)
+}
 func (h *Handler) Stores(c *gin.Context) { v, e := h.svc.Stores(c); respond(c, v, e) }
 func (h *Handler) Cities(c *gin.Context) { v, e := h.svc.Cities(c); respond(c, v, e) }
 func (h *Handler) Zones(c *gin.Context) {

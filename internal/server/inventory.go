@@ -14,19 +14,20 @@ import (
 )
 
 type inventoryVariantRow struct {
-	VariantID         string `json:"variant_id"`
-	ProductID         string `json:"product_id"`
-	ProductName       string `json:"product_name"`
-	SKU               string `json:"sku"`
-	Combination       string `json:"combination"`
-	ResolvedPrice     int    `json:"resolved_price"`
-	PriceOverride     *int   `json:"price_override"`
-	OnHandQuantity    int    `json:"on_hand_quantity"`
-	ReservedQuantity  int    `json:"reserved_quantity"`
-	AvailableQuantity int    `json:"available_quantity"`
-	VariantActive     bool   `json:"variant_active"`
-	ProductStatus     string `json:"product_status"`
-	HasMovements      bool   `json:"has_movements"`
+	VariantID           string `json:"variant_id"`
+	ProductID           string `json:"product_id"`
+	ProductName         string `json:"product_name"`
+	SKU                 string `json:"sku"`
+	Combination         string `json:"combination"`
+	ResolvedPrice       int    `json:"resolved_price"`
+	PriceOverride       *int   `json:"price_override"`
+	ShippingWeightGrams *int   `json:"shipping_weight_grams"`
+	OnHandQuantity      int    `json:"on_hand_quantity"`
+	ReservedQuantity    int    `json:"reserved_quantity"`
+	AvailableQuantity   int    `json:"available_quantity"`
+	VariantActive       bool   `json:"variant_active"`
+	ProductStatus       string `json:"product_status"`
+	HasMovements        bool   `json:"has_movements"`
 }
 
 type inventoryAdjustmentRequest struct {
@@ -186,7 +187,7 @@ func (s *Server) inventoryVariants(c *gin.Context) {
 		COALESCE((SELECT string_agg(po.name || ': ' || pov.label, ' · ' ORDER BY po.sort_order, pov.sort_order)
 		FROM variant_option_values vov JOIN product_option_values pov ON pov.id=vov.option_value_id
 		JOIN product_options po ON po.id=pov.product_option_id WHERE vov.variant_id=v.id),'Default') combination,
-		COALESCE(v.price_override,p.base_price) resolved_price,v.price_override,
+		COALESCE(v.price_override,p.base_price) resolved_price,v.price_override,v.shipping_weight_grams,
 		COALESCE(b.on_hand_quantity,0) on_hand_quantity,COALESCE(b.reserved_quantity,0) reserved_quantity,
 		` + availableSQL + ` available_quantity,v.active variant_active,p.status product_status,
 		EXISTS(SELECT 1 FROM inventory_movements im WHERE im.variant_id=v.id AND im.location_id='` + inventory.DefaultLocationID + `') has_movements`

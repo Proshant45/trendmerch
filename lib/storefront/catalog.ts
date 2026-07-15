@@ -27,7 +27,9 @@ export async function getStorefrontCatalog(
     ]);
 
     return {
-      categories: categories.filter((category) => !category.parent_category_id),
+      // Keep the complete public tree. The shop decides which branch to reveal;
+      // filtering roots here made every subcategory unreachable in the storefront.
+      categories,
       products: response.data.map(toStorefrontProduct),
       total: response.total,
       available: true,

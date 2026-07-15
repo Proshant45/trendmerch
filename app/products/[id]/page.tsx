@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowLeft, Check, Minus, Plus, ShoppingCart } from "lucide-react"
+import { ArrowLeft, Minus, Plus, ShoppingCart } from "lucide-react"
 import { use, useEffect, useMemo, useState } from "react"
 
 import CartDrawer from "@/components/storefront/cart-drawer"
@@ -227,16 +227,11 @@ function ProductDetails({ id }: { id: string }) {
             </p>
 
             {optionGroups.length ? (
-              <div className="mt-8 space-y-6">
+              <div className="mt-8 space-y-7">
                 {optionGroups.map((group) => (
                   <div key={group.id}>
-                    <div className="flex items-center justify-between gap-3">
-                      <h2 className="text-sm font-semibold">Choose {group.name.toLowerCase()}</h2>
-                      <span className="text-xs text-muted-foreground">
-                        {selectedVariant?.options.find((option) => option.optionId === group.id)?.label}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
+                    <h2 className="text-xs font-bold uppercase tracking-[0.02em]">{group.name}</h2>
+                    <div className="mt-3 flex flex-wrap gap-2">
                       {group.values.map((value) => {
                         const selected = selectedVariant?.options.some((option) => option.id === value.id)
                         const available = optionValueAvailable(value)
@@ -247,10 +242,10 @@ function ProductDetails({ id }: { id: string }) {
                             onClick={() => selectOption(value)}
                             disabled={!available}
                             aria-pressed={selected}
-                            className={`relative inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
+                            className={`relative inline-flex min-h-10 min-w-12 items-center justify-center rounded-md border px-4 text-sm font-medium transition-[background-color,border-color,color,transform] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-35 ${
                               selected
                                 ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border bg-background text-foreground hover:border-foreground/35"
+                                : "border-border bg-background text-foreground hover:border-foreground/40"
                             }`}
                           >
                             {value.presentation === "color" && value.swatchHex ? (
@@ -261,7 +256,6 @@ function ProductDetails({ id }: { id: string }) {
                               />
                             ) : null}
                             {value.label}
-                            {selected ? <Check className="ml-2 size-3.5" aria-hidden /> : null}
                           </button>
                         )
                       })}

@@ -1,0 +1,23 @@
+import type { PublicProductSort } from "@/lib/api/public-catalog"
+
+export const SHOP_SORTS: Array<{ value: PublicProductSort; label: string }> = [
+  { value: "newest", label: "Newest" },
+  { value: "price_asc", label: "Price: low to high" },
+  { value: "price_desc", label: "Price: high to low" },
+  { value: "name_asc", label: "Name: A–Z" },
+]
+
+export function shopHref(values: {
+  search?: string
+  category?: string
+  sort?: string
+  page?: number
+}) {
+  const params = new URLSearchParams()
+  if (values.search) params.set("q", values.search)
+  if (values.category) params.set("category", values.category)
+  if (values.sort && values.sort !== "newest") params.set("sort", values.sort)
+  if (values.page && values.page > 1) params.set("page", String(values.page))
+  const query = params.toString()
+  return query ? `/shop?${query}` : "/shop"
+}

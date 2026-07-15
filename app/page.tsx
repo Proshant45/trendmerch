@@ -34,11 +34,8 @@ export default async function Home() {
           <section className="border-b border-border" aria-labelledby="shop-by-format">
             <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
-                  <h2 id="shop-by-format" className="text-balance text-3xl font-bold tracking-[-0.025em]">Choose what the idea lives on</h2>
-                  <p className="mt-2 max-w-xl text-pretty text-sm leading-6 text-muted-foreground">Browse by physical format. Inspiration and drops remain separate, so one concept can appear across several products.</p>
-                </div>
-                <Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-accent-ink">All merchandise <ArrowRight className="ml-2 size-4" aria-hidden /></Link>
+                <h2 id="shop-by-format" className="text-balance text-3xl font-bold tracking-[-0.025em]">Shop by category</h2>
+                <Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground">All categories <ArrowRight className="ml-2 size-4" aria-hidden /></Link>
               </div>
               <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {catalog.categories.map((category) => <FormatLink key={category.id} category={category} />)}
@@ -85,9 +82,13 @@ export default async function Home() {
 }
 
 function FormatLink({ category }: { category: PublicCategory }) {
-  return <Link href={`/shop?category=${encodeURIComponent(category.slug)}`} className="group overflow-hidden rounded-lg border border-border bg-background transition-colors hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2">
-    {category.image_url ? <div className="relative aspect-[4/5] overflow-hidden bg-muted"><Image src={category.image_url} alt={category.image_alt_text ?? ""} fill sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]" /></div> : <div className="flex aspect-[4/5] items-end bg-muted/55 p-5"><span className="text-sm font-medium text-muted-foreground">Explore {category.name.toLowerCase()}</span></div>}
-    <div className="p-5"><div className="flex items-start justify-between gap-3"><h3 className="text-xl font-semibold">{category.name}</h3><ArrowRight className="mt-1 size-4 shrink-0 text-brand-accent-ink transition-transform group-hover:translate-x-1" aria-hidden /></div><p className="mt-2 text-sm leading-6 text-muted-foreground">{category.description || `Browse ${category.name.toLowerCase()} across the current catalogue.`}</p></div>
+  return <Link href={`/shop?category=${encodeURIComponent(category.slug)}`} className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2">
+    <div className="relative aspect-square overflow-hidden bg-muted">
+      {category.image_url ? <Image src={category.image_url} alt={category.image_alt_text ?? category.name} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 25vw" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025]" /> : <div className="absolute inset-0 bg-secondary" />}
+      <div className="absolute inset-x-0 bottom-0 bg-black/75 px-4 py-3 text-white">
+        <div className="flex items-center justify-between gap-3"><h3 className="text-lg font-semibold">{category.name}</h3><ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden /></div>
+      </div>
+    </div>
   </Link>;
 }
 

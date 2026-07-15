@@ -74,7 +74,7 @@ components:
 
 TrendMerch is a social-commerce storefront that turns fast-moving cultural ideas into physical merchandise. It should feel like a focused creative studio joined to a dependable specialty counter: the concept creates desire, while the product type, relevant specifications, price, rights status, and fulfilment expectations make the order feel safe.
 
-The visual language is premium through precision, not ornament. Quiet white surfaces, a near-black working ink, strong product imagery, and controlled tonal layers let merchandise and trust signals carry attention. The acid green brand accent is reserved for meaningful focus and confirmation moments. Avoid loud cyberpunk styling, a cluttered legacy back office, and a generic marketplace aesthetic.
+The visual language is premium through precision, not ornament. Clean white surfaces, near-black working ink, strong product imagery, and controlled tonal layers let merchandise and trust signals carry attention. Black establishes the commerce hierarchy; cobalt appears only when an operational distinction or next step benefits from it. Avoid loud cyberpunk styling, promotional clutter, a legacy-back-office feel, and generic marketplace decoration.
 
 **Key Characteristics:**
 
@@ -91,7 +91,7 @@ Near-neutral white and charcoal form the working field; a single cobalt accent a
 ### Primary
 
 - **Working Ink** (`#303030`; canonical `oklch(0.205 0 0)`): Primary actions, high-emphasis labels, and active interface states.
-- **Cobalt Signal** (`#1570D1`; canonical `oklch(0.55 0.17 255)`): The brand accent. Solid fills (CTAs, selected chips, badges) take **white** text (≈4.9:1). Reserve for selection, the primary next step, and small meaningful indicators.
+- **Cobalt Signal** (`#1570D1`; canonical `oklch(0.55 0.17 255)`): The supporting brand accent. Solid fills take white text (≈4.9:1). Reserve it for operational selection, time-sensitive drop state, and small meaningful indicators; primary commerce controls may remain black.
 - **Cobalt Ink** (`#1762B6`; canonical `oklch(0.5 0.15 255)`): Accent text, links, icons, and focus/ring treatment on light surfaces where the signal fill would not meet text contrast (≈6:1 on white).
 
 ### Neutral
@@ -106,7 +106,7 @@ Near-neutral white and charcoal form the working field; a single cobalt accent a
 - **Verified Green** (`#137D41`; canonical `oklch(0.52 0.13 152)`): Confirmation and payment-verification states only — order success, "verified", the discount/savings line, success toasts. Not a general accent.
 - **Correction Red** (`#D90036`; canonical `oklch(0.577 0.245 27.325)`): Errors and destructive actions only.
 
-**The Earned Accent Rule.** Cobalt Signal carries selection, focus, and the primary next step; it must not become a background theme, a decorative glow, or a substitute for hierarchy. Verified Green is reserved strictly for confirmation — in commerce, green still means "done / paid", so keep it out of purely decorative or navigational roles.
+**The Earned Accent Rule.** Working Ink establishes hierarchy first. Cobalt Signal is supporting emphasis, not a default fill for every selected state, link, star, badge, or button. It must never become a background theme or decorative glow. Verified Green remains strictly semantic: done, paid, or verified.
 
 ## 3. Typography
 
@@ -160,13 +160,13 @@ The system is flat by default. Depth comes from white-versus-soft-layer contrast
 ### Inputs / Fields
 
 - **Style:** Clean Surface with Fine Boundary and 6–8px corners.
-- **Focus:** A visible one-pixel Readable Green border/ring treatment; preserve keyboard focus at all times.
+- **Focus:** A visible cobalt or neutral high-contrast border/ring treatment, chosen for the surrounding surface; preserve keyboard focus at all times.
 - **Error / Disabled:** Correction Red communicates invalid state; disabled controls lower opacity and disable pointer input without losing legibility.
 
 ### Navigation
 
-- **Style:** A calm white sidebar or header with grouped labels in compact uppercase metadata styling.
-- **States:** Inactive items use Quiet Copy; hover receives a Soft Layer fill; the current page uses a Soft Layer background and a narrow orange indicator already present in the admin shell.
+- **Style:** A calm white sidebar or header with concise labels and predictable grouping.
+- **States:** Inactive items use Quiet Copy; hover receives a Soft Layer fill; the current page uses Working Ink or a clearly bounded neutral active state. Do not introduce an unrelated navigation accent.
 - **Mobile:** The same navigation moves into a sheet rather than compressing labels beyond readability.
 
 ### Status Badges
@@ -178,10 +178,10 @@ The system is flat by default. Depth comes from white-versus-soft-layer contrast
 ### Do:
 
 - **Do** use Working Ink (`#303030`) for primary actions and essential high-emphasis content.
-- **Do** use Signal Green (`#8AFF00`) sparingly, and use Readable Green (`#3B9700`) for accessible green text and focus states on light surfaces.
+- **Do** let black-and-white hierarchy do most of the work and reserve Cobalt Signal (`#1570D1`) for earned operational emphasis.
 - **Do** preserve 6–10px control rounding and 10–14px card rounding.
 - **Do** make merchandise type, price, fulfilment type, preorder timing, payment expectations, and delivery information easy to scan before checkout.
-- **Do** let people browse stable physical categories and fast-changing cultural inspiration as separate axes.
+- **Do** let people browse product categories and fast-changing cultural inspiration as separate axes.
 - **Do** let product imagery do the primary persuasive work on storefront pages.
 - **Do** respect reduced-motion preferences; keep state transitions short and non-blocking.
 
@@ -189,7 +189,7 @@ The system is flat by default. Depth comes from white-versus-soft-layer contrast
 
 - **Don't** create loud cyberpunk styling: no decorative neon grids, glows, scan lines, or saturation-heavy dark surfaces.
 - **Don't** recreate a cluttered legacy back office with dense unlabeled controls, arbitrary type scales, or inconsistent component states.
-- **Don't** make the system feel like a generic marketplace through decorative promotion cards or interchangeable ecommerce UI.
+- **Don't** make the system feel like a generic marketplace through decorative promotion cards, excessive badges, unnecessary micro-copy, or interchangeable ecommerce UI.
 - **Don't** make every product inherit apparel language, a size guide, fabric specifications, or size/color controls.
 - **Don't** use movie, anime, television, celebrity, sports, or meme references as proof that a concept is legally safe to publish.
 - **Don't** bury ready-stock versus preorder differences, payment verification, or delivery expectations after the customer commits to ordering.

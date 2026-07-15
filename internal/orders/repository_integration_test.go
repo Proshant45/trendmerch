@@ -22,6 +22,60 @@ import (
 	"trendmerch-api/internal/inventory"
 )
 
+func TestShippingWeightSnapshotBackfillOnlyRepairsMissingValues(t *testing.T) {
+	if os.Getenv("RUN_INTEGRATION") != "1" {
+		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")
+	}
+	db := startMigratedOrdersDatabase(t)
+	ctx := t.Context()
+	categoryID := "01980b53-aeaa-7000-8000-000000000101"
+	productID := "01980b53-aeaa-7000-8000-000000000102"
+	variantID := "01980b53-aeaa-7000-8000-000000000103"
+	if err := db.Exec("INSERT INTO categories (id,name,slug) VALUES (?, 'Shipping', 'shipping-weight-test')", categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status) VALUES (?,?,'Weighted Shirt','weighted-shirt',55000,'active')", productID, categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO product_variants (id,product_id,size,color_name,shipping_weight_grams) VALUES (?,?,'M','Black',800)", variantID, productID).Error; err != nil {
+		t.Fatal(err)
+	}
+	existingWeight := 450
+	order := &Order{
+		OrderNumber: "TM-WEIGHT-BACKFILL", CustomerName: "Customer", CustomerPhoneRaw: "01712345678", CustomerPhoneNormalized: "+8801712345678", DeliveryAddress: "Dhaka", DeliveryZone: DeliveryZoneInsideDhaka, OrderType: OrderTypeReadyStock, Subtotal: 110000, Total: 110000, AmountDue: 110000, PaymentPlan: PaymentPlanCODOnly,
+		Items: []OrderItem{
+			{ProductID: &productID, VariantID: &variantID, ProductNameSnapshot: "Weighted Shirt", UnitPrice: 55000, Quantity: 1, LineTotal: 55000, FulfillmentType: "stock"},
+			{ProductID: &productID, VariantID: &variantID, ProductNameSnapshot: "Weighted Shirt", UnitPrice: 55000, Quantity: 1, LineTotal: 55000, FulfillmentType: "stock", UnitShippingWeightGrams: &existingWeight},
+		},
+	}
+	if err := NewRepository(db).CreateOrder(ctx, order); err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := NewShippingWeightSnapshotRepairer(NewShippingWeightSnapshotRepository(db)).BackfillMissing(ctx, order.ID)
+	if err != nil || !changed {
+		t.Fatalf("backfill changed=%v err=%v", changed, err)
+	}
+	var items []OrderItem
+	if err := db.Where("order_id = ?", order.ID).Order("created_at, id").Find(&items).Error; err != nil {
+		t.Fatal(err)
+	}
+	weights := map[int]int{}
+	for _, item := range items {
+		if item.UnitShippingWeightGrams == nil {
+			t.Fatal("backfill left a missing snapshot")
+		}
+		weights[*item.UnitShippingWeightGrams]++
+	}
+	if weights[800] != 1 || weights[450] != 1 {
+		t.Fatalf("backfill overwrote an existing snapshot: %#v", weights)
+	}
+	changed, err = NewShippingWeightSnapshotRepairer(NewShippingWeightSnapshotRepository(db)).BackfillMissing(ctx, order.ID)
+	if err != nil || changed {
+		t.Fatalf("second backfill changed=%v err=%v", changed, err)
+	}
+}
+
 func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if os.Getenv("RUN_INTEGRATION") != "1" {
 		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")

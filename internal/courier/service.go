@@ -140,17 +140,18 @@ type AdminListFilter struct {
 }
 
 type Service struct {
-	db             *gorm.DB
-	adapter        Adapter
-	enabled        bool
-	defaultStoreID int64
-	lifecycle      orders.ReadyStockLifecycle
-	financial      orders.ReadyStockFinancial
-	adminReader    adminReader
+	db              *gorm.DB
+	adapter         Adapter
+	enabled         bool
+	defaultStoreID  int64
+	lifecycle       orders.ReadyStockLifecycle
+	financial       orders.ReadyStockFinancial
+	weightSnapshots orders.ShippingWeightSnapshotRepairer
+	adminReader     adminReader
 }
 
-func NewService(db *gorm.DB, a Adapter, enabled bool, store int64) *Service {
-	return &Service{db: db, adapter: a, enabled: enabled, defaultStoreID: store, lifecycle: orders.NewReadyStockLifecycle(db), financial: orders.NewReadyStockFinancial(db), adminReader: newSQLAdminReader(db)}
+func NewService(db *gorm.DB, a Adapter, enabled bool, store int64, weightSnapshots orders.ShippingWeightSnapshotRepairer) *Service {
+	return &Service{db: db, adapter: a, enabled: enabled, defaultStoreID: store, lifecycle: orders.NewReadyStockLifecycle(db), financial: orders.NewReadyStockFinancial(db), weightSnapshots: weightSnapshots, adminReader: newSQLAdminReader(db)}
 }
 
 type Selection struct {
@@ -174,6 +175,17 @@ func (s *Service) shipment(ctx context.Context, orderID string) (*orders.Order, 
 	var d Delivery
 	if err := s.db.WithContext(ctx).First(&d, "order_id = ?", orderID).Error; err != nil {
 		return nil, nil, 0, 0, "", err
+	}
+	if d.BookingState == "unbooked" {
+		backfilled, err := s.weightSnapshots.BackfillMissing(ctx, orderID)
+		if err != nil {
+			return nil, nil, 0, 0, "", err
+		}
+		if backfilled {
+			if err := s.db.WithContext(ctx).Where("order_id = ?", orderID).Find(&o.Items).Error; err != nil {
+				return nil, nil, 0, 0, "", err
+			}
+		}
 	}
 	weight, err := AggregateWeight(o.Items)
 	if err != nil {

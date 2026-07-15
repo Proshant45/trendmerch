@@ -25,6 +25,10 @@ type Repository interface {
 	CreateCheckoutIdempotency(ctx context.Context, record *checkoutIdempotencyRecord) error
 }
 
+type ShippingWeightSnapshotRepository interface {
+	BackfillMissingShippingWeightSnapshots(ctx context.Context, orderID string) (bool, error)
+}
+
 func (r *SQLRepository) FindCheckoutIdempotency(ctx context.Context, key string) (*checkoutIdempotencyRecord, error) {
 	var record checkoutIdempotencyRecord
 	err := r.db.WithContext(ctx).Where("key = ?", key).First(&record).Error
@@ -47,6 +51,22 @@ type SQLRepository struct {
 
 func NewRepository(db *gorm.DB) Repository {
 	return &SQLRepository{db: db}
+}
+
+func NewShippingWeightSnapshotRepository(db *gorm.DB) ShippingWeightSnapshotRepository {
+	return &SQLRepository{db: db}
+}
+
+func (r *SQLRepository) BackfillMissingShippingWeightSnapshots(ctx context.Context, orderID string) (bool, error) {
+	result := r.db.WithContext(ctx).Exec(`
+		UPDATE order_items AS item
+		SET unit_shipping_weight_grams = variant.shipping_weight_grams
+		FROM product_variants AS variant
+		WHERE item.order_id = ?
+		  AND item.variant_id = variant.id
+		  AND item.unit_shipping_weight_grams IS NULL
+		  AND variant.shipping_weight_grams IS NOT NULL`, orderID)
+	return result.RowsAffected > 0, result.Error
 }
 
 // --- Orders ---

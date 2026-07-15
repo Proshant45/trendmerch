@@ -127,7 +127,8 @@ func main() {
 		os.Exit(1)
 	}
 	pathaoAdapter := courier.NewPathaoAdapter(cfg.Pathao, nil, tokenStore)
-	courierHandler := courier.NewHandler(courier.NewService(db.DB(), pathaoAdapter, cfg.Pathao.Enabled, cfg.Pathao.DefaultStoreID), cfg.Pathao.WebhookSecret, cfg.Pathao.WebhookIntegrationHeader)
+	weightSnapshots := orders.NewShippingWeightSnapshotRepairer(orders.NewShippingWeightSnapshotRepository(db.DB()))
+	courierHandler := courier.NewHandler(courier.NewService(db.DB(), pathaoAdapter, cfg.Pathao.Enabled, cfg.Pathao.DefaultStoreID, weightSnapshots), cfg.Pathao.WebhookSecret, cfg.Pathao.WebhookIntegrationHeader)
 	stopExpiryWorker := orders.StartReadyStockExpiryWorker(db.DB(), 24*time.Hour, 15*time.Minute)
 	defer stopExpiryWorker()
 

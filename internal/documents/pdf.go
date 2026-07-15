@@ -10,9 +10,9 @@ import (
 const (
 	pdfWidth  = 595.0
 	pdfHeight = 842.0
-	brandR    = 0.082
-	brandG    = 0.439
-	brandB    = 0.820
+	brandR    = 0.08
+	brandG    = 0.08
+	brandB    = 0.08
 )
 
 type pdfCanvas struct{ content strings.Builder }
@@ -132,7 +132,7 @@ func drawDocumentHeader(c *pdfCanvas, data *renderData, continuation bool) {
 	c.textColor(0.38, 0.38, 0.38, 46, 98, 8.5, false, data.Document.DocumentNumber)
 
 	issued := dhakaDocumentTime(data.Document.IssuedAt)
-	c.textColor(0.38, 0.42, 0.48, 403, 56, 7.5, true, "ISSUED")
+	c.textColor(0.38, 0.38, 0.38, 403, 56, 7.5, true, "ISSUED")
 	c.text(403, 70, 9, false, issued)
 	r, g, b := statusColor(data.Document.Status)
 	c.fillRect(403, 83, 130, 24, r, g, b)
@@ -151,26 +151,26 @@ func drawLogo(c *pdfCanvas, x, top float64) {
 func statusColor(status string) (float64, float64, float64) {
 	switch status {
 	case StatusPaid, StatusIssued:
-		return 0.08, 0.48, 0.34
+		return 0.08, 0.08, 0.08
 	case StatusVoid, StatusReversed:
-		return 0.72, 0.16, 0.16
+		return 0.34, 0.34, 0.34
 	case StatusDue, StatusPartiallyPaid:
-		return 0.80, 0.39, 0.05
+		return 0.08, 0.08, 0.08
 	default:
-		return 0.24, 0.28, 0.34
+		return 0.24, 0.24, 0.24
 	}
 }
 
 func drawPartyBlock(c *pdfCanvas, x, top, width float64, label, name, address, phone, email string) {
-	c.textColor(0.42, 0.45, 0.50, x, top, 7.5, true, strings.ToUpper(label))
-	c.textColor(0.09, 0.12, 0.18, x, top+22, 12, true, name)
+	c.textColor(0.42, 0.42, 0.42, x, top, 7.5, true, strings.ToUpper(label))
+	c.textColor(0.09, 0.09, 0.09, x, top+22, 12, true, name)
 	next := c.wrappedText(x, top+40, width, 8.5, 12, false, address, 2)
 	if phone != "" {
-		c.textColor(0.38, 0.42, 0.48, x, next+3, 8.5, false, phone)
+		c.textColor(0.38, 0.38, 0.38, x, next+3, 8.5, false, phone)
 		next += 12
 	}
 	if email != "" {
-		c.textColor(0.38, 0.42, 0.48, x, next+3, 8.5, false, email)
+		c.textColor(0.38, 0.38, 0.38, x, next+3, 8.5, false, email)
 	}
 }
 
@@ -179,11 +179,11 @@ func drawInvoicePDF(page **pdfCanvas, data *renderData, newPage func(bool) *pdfC
 	drawPartyBlock(*page, 46, 151, 220, "Issued by", invoice.Issuer.TradingName, invoice.Issuer.Address, invoice.Issuer.Phone, invoice.Issuer.Email)
 	drawPartyBlock(*page, 310, 151, 239, "Bill to", invoice.Customer.Name, invoice.Customer.BillingAddress, invoice.Customer.Phone, invoice.Customer.Email)
 
-	(*page).fillRect(46, 244, 503, 34, 0.96, 0.96, 0.97)
-	(*page).textColor(0.42, 0.45, 0.50, 58, 258, 7, true, "ORDER")
-	(*page).textColor(0.09, 0.12, 0.18, 58, 270, 8.5, true, invoice.OrderNumber)
-	(*page).textColor(0.42, 0.45, 0.50, 290, 258, 7, true, "ORDER TYPE")
-	(*page).textColor(0.09, 0.12, 0.18, 290, 270, 8.5, true, strings.ToUpper(strings.ReplaceAll(invoice.OrderType, "_", " ")))
+	(*page).fillRect(46, 244, 503, 34, 0.96, 0.96, 0.96)
+	(*page).textColor(0.42, 0.42, 0.42, 58, 258, 7, true, "ORDER")
+	(*page).textColor(0.09, 0.09, 0.09, 58, 270, 8.5, true, invoice.OrderNumber)
+	(*page).textColor(0.42, 0.42, 0.42, 290, 258, 7, true, "ORDER TYPE")
+	(*page).textColor(0.09, 0.09, 0.09, 290, 270, 8.5, true, strings.ToUpper(strings.ReplaceAll(invoice.OrderType, "_", " ")))
 
 	top := drawInvoiceTableHeader(*page, 302)
 	for _, item := range invoice.Lines {
@@ -212,7 +212,7 @@ func drawInvoicePDF(page **pdfCanvas, data *renderData, newPage func(bool) *pdfC
 }
 
 func drawInvoiceTableHeader(c *pdfCanvas, top float64) float64 {
-	c.fillRect(46, top, 503, 28, 0.09, 0.12, 0.18)
+	c.fillRect(46, top, 503, 28, 0.09, 0.09, 0.09)
 	c.textColor(1, 1, 1, 58, top+18, 7.5, true, "ITEM")
 	c.textColor(1, 1, 1, 342, top+18, 7.5, true, "QTY")
 	c.textColor(1, 1, 1, 400, top+18, 7.5, true, "UNIT PRICE")
@@ -221,7 +221,7 @@ func drawInvoiceTableHeader(c *pdfCanvas, top float64) float64 {
 }
 
 func drawInvoiceRow(c *pdfCanvas, top float64, item LineSnapshot) {
-	c.textColor(0.09, 0.12, 0.18, 58, top+16, 9, true, truncatePDF(item.ProductName, 44))
+	c.textColor(0.09, 0.09, 0.09, 58, top+16, 9, true, truncatePDF(item.ProductName, 44))
 	detail := item.VariantLabel
 	if item.SKU != "" {
 		if detail != "" {
@@ -229,22 +229,22 @@ func drawInvoiceRow(c *pdfCanvas, top float64, item LineSnapshot) {
 		}
 		detail += item.SKU
 	}
-	c.textColor(0.42, 0.45, 0.50, 58, top+31, 7.5, false, truncatePDF(detail, 60))
+	c.textColor(0.42, 0.42, 0.42, 58, top+31, 7.5, false, truncatePDF(detail, 60))
 	c.text(350, top+23, 9, false, fmt.Sprintf("%d", item.Quantity))
 	c.text(400, top+23, 8.5, false, pdfMoney(item.UnitPrice))
 	c.text(492, top+23, 8.5, true, pdfMoney(item.LineTotal))
-	c.line(46, top+42, 549, top+42, 0.90, 0.91, 0.92)
+	c.line(46, top+42, 549, top+42, 0.90, 0.90, 0.90)
 }
 
 func drawInvoiceTotals(c *pdfCanvas, top float64, invoice *InvoiceSnapshot) {
 	if invoice.OrderType == "preorder" {
-		c.fillRect(46, top, 246, 88, 0.98, 0.95, 0.91)
-		c.textColor(0.80, 0.39, 0.05, 60, top+18, 8, true, "PREORDER PAYMENT SCHEDULE")
+		c.fillRect(46, top, 246, 88, 0.95, 0.95, 0.95)
+		c.textColor(0.20, 0.20, 0.20, 60, top+18, 8, true, "PREORDER PAYMENT SCHEDULE")
 		c.text(60, top+39, 8.5, false, "Required advance")
 		c.text(190, top+39, 8.5, true, pdfMoney(invoice.PaymentSchedule.AdvanceRequired))
 		c.text(60, top+58, 8.5, false, "Remaining balance")
 		c.text(190, top+58, 8.5, true, pdfMoney(invoice.PaymentSchedule.RemainingBalance))
-		c.textColor(0.42, 0.45, 0.50, 60, top+77, 7, false, "Invoice states the full preorder commitment.")
+		c.textColor(0.42, 0.42, 0.42, 60, top+77, 7, false, "Invoice states the full preorder commitment.")
 	}
 	x := 326.0
 	drawTotalRow(c, x, top, "Subtotal", invoice.Totals.Subtotal, false)
@@ -263,7 +263,7 @@ func drawInvoiceTotals(c *pdfCanvas, top float64, invoice *InvoiceSnapshot) {
 		drawTotalRow(c, x, row, "Rounding", invoice.Totals.RoundingAdjustment, false)
 		row += 18
 	}
-	c.line(x, row+2, 549, row+2, 0.09, 0.12, 0.18)
+	c.line(x, row+2, 549, row+2, 0.09, 0.09, 0.09)
 	drawTotalRow(c, x, row+19, "TOTAL", invoice.Totals.Total, true)
 	drawTotalRow(c, x, row+40, "Paid at issue", invoice.Totals.Paid, false)
 	c.fillRect(x-5, row+64, 228, 29, brandR, brandG, brandB)
@@ -330,15 +330,13 @@ func drawCreditPDF(c *pdfCanvas, data *renderData) {
 }
 
 func drawReferenceRow(c *pdfCanvas, x, top float64, label, value string) {
-	c.textColor(0.42, 0.45, 0.50, x, top, 7.5, true, label)
-	c.textColor(0.09, 0.12, 0.18, x, top+18, 9, true, value)
+	c.textColor(0.42, 0.42, 0.42, x, top, 7.5, true, label)
+	c.textColor(0.09, 0.09, 0.09, x, top+18, 9, true, value)
 }
 
 func drawDocumentFooter(c *pdfCanvas, data *renderData, page, pageCount int) {
-	c.line(46, 782, 549, 782, 0.86, 0.87, 0.89)
-	c.textColor(0.42, 0.45, 0.50, 46, 802, 7.2, false, "Prices include VAT. Commercial document; not a VAT invoice.")
-	c.textColor(0.42, 0.45, 0.50, 460, 802, 7.2, false, fmt.Sprintf("PAGE %d / %d", page, pageCount))
-	c.textColor(0.60, 0.62, 0.66, 46, 818, 6.5, false, "Generated from TrendMerch's immutable financial record.")
+	c.line(46, 782, 549, 782, 0.86, 0.86, 0.86)
+	c.textColor(0.42, 0.42, 0.42, 460, 802, 7.2, false, fmt.Sprintf("PAGE %d / %d", page, pageCount))
 }
 
 func dhakaDocumentTime(value time.Time) string {

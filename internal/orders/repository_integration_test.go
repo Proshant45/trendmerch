@@ -331,6 +331,45 @@ func TestCatalogOptionConfigurationPersistsParentsBeforeValues(t *testing.T) {
 	}
 }
 
+func TestCatalogContentSectionReorderPersistsExactSet(t *testing.T) {
+	if os.Getenv("RUN_INTEGRATION") != "1" {
+		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")
+	}
+	db := startMigratedOrdersDatabase(t)
+	ctx := t.Context()
+	categoryID := "01980b53-aeaa-7000-8000-000000000111"
+	productID := "01980b53-aeaa-7000-8000-000000000112"
+	if err := db.Exec("INSERT INTO categories (id,name,slug) VALUES (?, 'Details', 'details-reorder')", categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status) VALUES (?,?,'Detailed Shirt','detailed-shirt',55000,'draft')", productID, categoryID).Error; err != nil {
+		t.Fatal(err)
+	}
+	repo := catalog.NewRepository(db)
+	first := catalog.ProductContentSection{ProductID: productID, SectionType: "materials", Title: "Materials", Body: "Cotton", SortOrder: 0}
+	second := catalog.ProductContentSection{ProductID: productID, SectionType: "care", Title: "Care", Body: "Wash cold", SortOrder: 1}
+	if err := repo.CreateProductContentSection(ctx, &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateProductContentSection(ctx, &second); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return repo.WithTx(tx).ReorderProductContentSections(ctx, productID, []string{second.ID, first.ID})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sections, err := repo.ListProductContentSections(ctx, productID)
+	if err != nil || len(sections) != 2 || sections[0].ID != second.ID || sections[1].ID != first.ID {
+		t.Fatalf("reorder did not persist: %#v err=%v", sections, err)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return repo.WithTx(tx).ReorderProductContentSections(ctx, productID, []string{first.ID})
+	}); !errors.Is(err, catalog.ErrInvalidProductContent) {
+		t.Fatalf("expected partial exact-set rejection, got %v", err)
+	}
+}
+
 func TestCatalogConcurrentUpdatesCannotDeactivateEveryVariantOfActiveProduct(t *testing.T) {
 	if os.Getenv("RUN_INTEGRATION") != "1" {
 		t.Skip("set RUN_INTEGRATION=1 to run PostgreSQL integration tests")

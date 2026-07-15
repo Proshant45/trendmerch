@@ -29,9 +29,9 @@ import {
 import { ReadyStockOperations } from "@/features/orders/components/ready-stock-operations"
 import { PreorderOperations } from "@/features/orders/components/preorder-operations"
 import { DocumentList } from "@/features/documents/components/document-list"
-import { CourierPanel } from "@/features/deliveries/components/courier-panel"
+import { DeliverySummary } from "@/features/deliveries/components/delivery-summary"
 import { ApiError } from "@/lib/api/client"
-import { getOrderCourierDetail, getPathaoCities, getPathaoStores, type CourierAdminDetail, type CourierLocation } from "@/lib/api/courier"
+import { getOrderCourierDetail, type CourierAdminSummary } from "@/lib/api/courier"
 import {
   listAdminOrderDocuments,
   type FinancialDocumentSummary,
@@ -87,21 +87,10 @@ export default async function AdminOrderDetailPage({
     documentsUnavailable = true
   }
 
-  let courierDetail: CourierAdminDetail = { events: [], cod_settlement: { collection_recorded: false, payout_recorded: false } }
-  let pathaoStores: CourierLocation[] = []
-  let pathaoCities: CourierLocation[] = []
+  let courierDetail: CourierAdminSummary = {}
   let courierUnavailable = false
   try {
     courierDetail = await getOrderCourierDetail(token, id)
-    if (courierDetail.delivery?.booking_state === "unbooked") {
-      const [storesResult, citiesResult] = await Promise.allSettled([
-        getPathaoStores(token),
-        getPathaoCities(token),
-      ])
-      if (storesResult.status === "fulfilled") pathaoStores = storesResult.value
-      if (citiesResult.status === "fulfilled") pathaoCities = citiesResult.value
-      if (storesResult.status === "rejected" || citiesResult.status === "rejected") courierUnavailable = true
-    }
   } catch {
     courierUnavailable = true
   }
@@ -204,9 +193,9 @@ export default async function AdminOrderDetailPage({
               <section aria-labelledby="courier-heading">
                 <div className="mb-3">
                   <h2 id="courier-heading" className="text-base font-semibold">Delivery and courier</h2>
-                  <p className="mt-0.5 text-sm text-muted-foreground">Book Pathao, monitor webhook events, and reconcile COD settlement.</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">Compact delivery status for this order.</p>
                 </div>
-                <CourierPanel order={order} detail={courierDetail} stores={pathaoStores} cities={pathaoCities} unavailable={courierUnavailable} />
+                <DeliverySummary detail={courierDetail} unavailable={courierUnavailable} />
               </section>
             )}
 

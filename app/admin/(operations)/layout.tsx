@@ -52,7 +52,6 @@ const navSections: AdminNavSection[] = [
         href: "/admin/deliveries",
         label: "Deliveries",
         iconName: "deliveries",
-        disabled: true,
       },
     ],
   },

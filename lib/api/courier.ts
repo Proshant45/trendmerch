@@ -61,6 +61,27 @@ export type CourierAdminDetail = {
   }
 }
 
+export type CourierAdminSummary = {
+  delivery?: CourierDelivery
+}
+
+export type CourierAdminListItem = CourierDelivery & {
+  order_number: string
+  customer_name: string
+  customer_phone: string
+  order_status: string
+  payment_status: string
+  delivery_status: string
+  payment_plan: string
+}
+
+export type CourierAdminList = {
+  data: CourierAdminListItem[]
+  total: number
+  page: number
+  limit: number
+}
+
 export type CourierSelection = {
   store_id: number
   city_id: number
@@ -71,7 +92,22 @@ export type CourierSelection = {
 }
 
 export function getOrderCourierDetail(token: string, orderId: string) {
-  return apiFetch<CourierAdminDetail>(`/admin/orders/${orderId}/delivery`, { token })
+  return apiFetch<CourierAdminSummary>(`/admin/orders/${orderId}/delivery`, { token })
+}
+
+export function getCourierDetail(token: string, deliveryId: string) {
+  return apiFetch<CourierAdminDetail>(`/admin/deliveries/${deliveryId}`, { token })
+}
+
+export function listCourierDeliveries(token: string, filters: { search?: string; booking_state?: string; provider_status?: string; reconciliation_required?: string; page?: number; limit?: number } = {}) {
+  return apiFetch<CourierAdminList>("/admin/deliveries", { token, query: {
+    search: filters.search,
+    booking_state: filters.booking_state,
+    provider_status: filters.provider_status,
+    reconciliation_required: filters.reconciliation_required,
+    page: filters.page?.toString(),
+    limit: filters.limit?.toString(),
+  } })
 }
 
 export function getPathaoStores(token: string) {

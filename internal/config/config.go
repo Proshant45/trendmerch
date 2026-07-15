@@ -121,8 +121,12 @@ func loadPathaoConfig() (PathaoConfig, error) {
 		return PathaoConfig{}, fmt.Errorf("PATHAO_ENABLED: %w", err)
 	}
 	cfg := PathaoConfig{Enabled: enabled, BaseURL: strings.TrimRight(getEnv("PATHAO_BASE_URL", "https://courier-api-sandbox.pathao.com"), "/"), ClientID: getEnv("PATHAO_CLIENT_ID", ""), ClientSecret: getEnv("PATHAO_CLIENT_SECRET", ""), Username: getEnv("PATHAO_USERNAME", ""), Password: getEnv("PATHAO_PASSWORD", ""), DefaultStoreID: int64(storeID), WebhookSecret: getEnv("PATHAO_WEBHOOK_SECRET", ""), WebhookIntegrationHeader: getEnv("PATHAO_WEBHOOK_INTEGRATION_HEADER", ""), TokenEncryptionKey: getEnv("PATHAO_TOKEN_ENCRYPTION_KEY", "")}
-	if enabled && (cfg.ClientID == "" || cfg.ClientSecret == "" || cfg.Username == "" || cfg.Password == "" || cfg.DefaultStoreID <= 0 || cfg.WebhookSecret == "" || cfg.TokenEncryptionKey == "") {
-		return PathaoConfig{}, errors.New("enabled Pathao integration requires credentials, default store, webhook secret, and token encryption key")
+	if enabled && (cfg.ClientID == "" || cfg.ClientSecret == "" || cfg.Username == "" || cfg.Password == "") {
+		return PathaoConfig{}, errors.New("enabled Pathao integration requires client and merchant credentials")
+	}
+	const sandboxBaseURL = "https://courier-api-sandbox.pathao.com"
+	if enabled && cfg.BaseURL != sandboxBaseURL && (cfg.WebhookSecret == "" || cfg.TokenEncryptionKey == "") {
+		return PathaoConfig{}, errors.New("enabled production Pathao integration requires webhook secret and token encryption key")
 	}
 	return cfg, nil
 }

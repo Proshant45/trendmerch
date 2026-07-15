@@ -132,6 +132,39 @@ func TestLoadIgnoresMissingDotenvFile(t *testing.T) {
 	}
 }
 
+func TestPathaoCanUseBookingSelectedStoreWithoutWebhookConfiguration(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("PATHAO_ENABLED", "true")
+	t.Setenv("PATHAO_CLIENT_ID", "client")
+	t.Setenv("PATHAO_CLIENT_SECRET", "secret")
+	t.Setenv("PATHAO_USERNAME", "merchant@example.com")
+	t.Setenv("PATHAO_PASSWORD", "password")
+
+	cfg, err := loadFromEnv()
+	if err != nil {
+		t.Fatalf("loadFromEnv() error = %v", err)
+	}
+	if !cfg.Pathao.Enabled || cfg.Pathao.DefaultStoreID != 0 {
+		t.Fatalf("unexpected Pathao config: %#v", cfg.Pathao)
+	}
+}
+
+func TestProductionPathaoRequiresWebhookAndTokenEncryption(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("PATHAO_ENABLED", "true")
+	t.Setenv("PATHAO_BASE_URL", "https://api-hermes.pathao.com")
+	t.Setenv("PATHAO_CLIENT_ID", "client")
+	t.Setenv("PATHAO_CLIENT_SECRET", "secret")
+	t.Setenv("PATHAO_USERNAME", "merchant@example.com")
+	t.Setenv("PATHAO_PASSWORD", "password")
+
+	if _, err := loadFromEnv(); err == nil {
+		t.Fatal("expected production security configuration error")
+	}
+}
+
 func clearConfigEnv(t *testing.T) {
 	t.Helper()
 
@@ -151,6 +184,16 @@ func clearConfigEnv(t *testing.T) {
 		"DB_MAX_IDLE_CONNS",
 		"DB_CONN_MAX_LIFETIME",
 		"DB_CONN_MAX_IDLE_TIME",
+		"PATHAO_ENABLED",
+		"PATHAO_BASE_URL",
+		"PATHAO_CLIENT_ID",
+		"PATHAO_CLIENT_SECRET",
+		"PATHAO_USERNAME",
+		"PATHAO_PASSWORD",
+		"PATHAO_DEFAULT_STORE_ID",
+		"PATHAO_WEBHOOK_SECRET",
+		"PATHAO_WEBHOOK_INTEGRATION_HEADER",
+		"PATHAO_TOKEN_ENCRYPTION_KEY",
 	} {
 		t.Setenv(key, "")
 	}

@@ -1081,6 +1081,16 @@ func (s *service) UpdateVariantMerchandising(ctx context.Context, id string, req
 			v.PriceOverride = &price
 		}
 	}
+	if req.ShippingWeightGrams.Set {
+		if !req.ShippingWeightGrams.Valid {
+			v.ShippingWeightGrams = nil
+		} else if req.ShippingWeightGrams.Value <= 0 {
+			return nil, ErrInvalidPrice
+		} else {
+			weight := req.ShippingWeightGrams.Value
+			v.ShippingWeightGrams = &weight
+		}
+	}
 	if req.Active != nil && !*req.Active && v.Active && p.Status == ProductStatusActive {
 		variants, err := s.repo.ListVariantsByProduct(ctx, p.ID)
 		if err != nil {

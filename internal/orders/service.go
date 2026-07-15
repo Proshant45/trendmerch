@@ -199,18 +199,19 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 		lineTotal := unitPrice * qty
 
 		orderItems = append(orderItems, OrderItem{
-			ProductID:            &itemReq.ProductID,
-			VariantID:            &itemReq.VariantID,
-			DropID:               dropIDPtr,
-			ProductNameSnapshot:  prodInfo.Name,
-			VariantLabelSnapshot: varInfo.CombinationLabel,
-			TshirtTypeSnapshot:   varInfo.TShirtType,
-			SizeSnapshot:         varInfo.Size,
-			ColorSnapshot:        varInfo.ColorName,
-			UnitPrice:            unitPrice,
-			Quantity:             qty,
-			LineTotal:            lineTotal,
-			FulfillmentType:      fulfillmentType,
+			ProductID:               &itemReq.ProductID,
+			VariantID:               &itemReq.VariantID,
+			DropID:                  dropIDPtr,
+			ProductNameSnapshot:     prodInfo.Name,
+			VariantLabelSnapshot:    varInfo.CombinationLabel,
+			TshirtTypeSnapshot:      varInfo.TShirtType,
+			SizeSnapshot:            varInfo.Size,
+			ColorSnapshot:           varInfo.ColorName,
+			UnitPrice:               unitPrice,
+			Quantity:                qty,
+			LineTotal:               lineTotal,
+			FulfillmentType:         fulfillmentType,
+			UnitShippingWeightGrams: varInfo.ShippingWeightGrams,
 		})
 	}
 

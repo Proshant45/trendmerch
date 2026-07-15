@@ -213,21 +213,22 @@ type ProductOffer struct {
 }
 
 type ProductVariant struct {
-	ID               string               `gorm:"type:uuid;primaryKey" json:"id"`
-	ProductID        string               `gorm:"type:uuid;not null" json:"product_id"`
-	SKU              string               `gorm:"type:text" json:"sku"`
-	CombinationKey   string               `gorm:"type:text" json:"combination_key"`
-	Size             string               `gorm:"type:text;not null" json:"size"`
-	ColorName        string               `gorm:"type:text;not null" json:"color_name"`
-	ColorHex         string               `gorm:"type:text" json:"color_hex,omitempty"`
-	TShirtType       string               `gorm:"column:tshirt_type;type:text;not null;default:regular" json:"tshirt_type"`
-	PriceOverride    *int                 `json:"price_override,omitempty"`
-	StockQuantity    int                  `gorm:"not null;default:0" json:"stock_quantity"`
-	ReservedQuantity int                  `gorm:"not null;default:0" json:"reserved_quantity"`
-	Active           bool                 `gorm:"not null;default:true" json:"active"`
-	CreatedAt        time.Time            `json:"created_at"`
-	UpdatedAt        time.Time            `json:"updated_at"`
-	OptionValues     []ProductOptionValue `gorm:"many2many:variant_option_values;joinForeignKey:VariantID;joinReferences:OptionValueID" json:"option_values,omitempty"`
+	ID                  string               `gorm:"type:uuid;primaryKey" json:"id"`
+	ProductID           string               `gorm:"type:uuid;not null" json:"product_id"`
+	SKU                 string               `gorm:"type:text" json:"sku"`
+	CombinationKey      string               `gorm:"type:text" json:"combination_key"`
+	Size                string               `gorm:"type:text;not null" json:"size"`
+	ColorName           string               `gorm:"type:text;not null" json:"color_name"`
+	ColorHex            string               `gorm:"type:text" json:"color_hex,omitempty"`
+	TShirtType          string               `gorm:"column:tshirt_type;type:text;not null;default:regular" json:"tshirt_type"`
+	PriceOverride       *int                 `json:"price_override,omitempty"`
+	ShippingWeightGrams *int                 `json:"shipping_weight_grams,omitempty"`
+	StockQuantity       int                  `gorm:"not null;default:0" json:"stock_quantity"`
+	ReservedQuantity    int                  `gorm:"not null;default:0" json:"reserved_quantity"`
+	Active              bool                 `gorm:"not null;default:true" json:"active"`
+	CreatedAt           time.Time            `json:"created_at"`
+	UpdatedAt           time.Time            `json:"updated_at"`
+	OptionValues        []ProductOptionValue `gorm:"many2many:variant_option_values;joinForeignKey:VariantID;joinReferences:OptionValueID" json:"option_values,omitempty"`
 }
 
 func (ProductVariant) TableName() string { return "product_variants" }
@@ -434,8 +435,9 @@ type ProductSaleResponse struct {
 // and stock. Variant identity is generated from product options and inventory is
 // changed only through the auditable inventory ledger.
 type UpdateVariantMerchandisingRequest struct {
-	PriceOverride OptionalInt `json:"price_override"`
-	Active        *bool       `json:"active"`
+	PriceOverride       OptionalInt `json:"price_override"`
+	ShippingWeightGrams OptionalInt `json:"shipping_weight_grams"`
+	Active              *bool       `json:"active"`
 }
 
 type CreateImageUploadURLRequest struct {
@@ -579,22 +581,23 @@ type ProductResponse struct {
 }
 
 type VariantResponse struct {
-	ID             string               `json:"id"`
-	ProductID      string               `json:"product_id"`
-	SKU            string               `json:"sku"`
-	CombinationKey string               `json:"combination_key"`
-	Size           string               `json:"size"`
-	ColorName      string               `json:"color_name"`
-	ColorHex       string               `json:"color_hex,omitempty"`
-	TShirtType     string               `json:"tshirt_type"`
-	PriceOverride  *int                 `json:"price_override,omitempty"`
-	ResolvedPrice  int                  `json:"resolved_price"`
-	StockQuantity  int                  `json:"stock_quantity"`
-	AvailableStock int                  `json:"available_stock"`
-	Active         bool                 `json:"active"`
-	CreatedAt      time.Time            `json:"created_at"`
-	UpdatedAt      time.Time            `json:"updated_at"`
-	OptionValues   []ProductOptionValue `json:"option_values,omitempty"`
+	ID                  string               `json:"id"`
+	ProductID           string               `json:"product_id"`
+	SKU                 string               `json:"sku"`
+	CombinationKey      string               `json:"combination_key"`
+	Size                string               `json:"size"`
+	ColorName           string               `json:"color_name"`
+	ColorHex            string               `json:"color_hex,omitempty"`
+	TShirtType          string               `json:"tshirt_type"`
+	PriceOverride       *int                 `json:"price_override,omitempty"`
+	ShippingWeightGrams *int                 `json:"shipping_weight_grams,omitempty"`
+	ResolvedPrice       int                  `json:"resolved_price"`
+	StockQuantity       int                  `json:"stock_quantity"`
+	AvailableStock      int                  `json:"available_stock"`
+	Active              bool                 `json:"active"`
+	CreatedAt           time.Time            `json:"created_at"`
+	UpdatedAt           time.Time            `json:"updated_at"`
+	OptionValues        []ProductOptionValue `json:"option_values,omitempty"`
 }
 
 type ProductImageResponse struct {
@@ -746,22 +749,23 @@ func ToVariantResponse(v *ProductVariant, basePrice int) VariantResponse {
 	}
 
 	return VariantResponse{
-		ID:             v.ID,
-		ProductID:      v.ProductID,
-		SKU:            v.SKU,
-		CombinationKey: v.CombinationKey,
-		Size:           v.Size,
-		ColorName:      v.ColorName,
-		ColorHex:       v.ColorHex,
-		TShirtType:     v.TShirtType,
-		PriceOverride:  priceOverride,
-		ResolvedPrice:  resolved,
-		StockQuantity:  v.StockQuantity,
-		AvailableStock: v.AvailableStock(),
-		Active:         v.Active,
-		CreatedAt:      v.CreatedAt,
-		UpdatedAt:      v.UpdatedAt,
-		OptionValues:   v.OptionValues,
+		ID:                  v.ID,
+		ProductID:           v.ProductID,
+		SKU:                 v.SKU,
+		CombinationKey:      v.CombinationKey,
+		Size:                v.Size,
+		ColorName:           v.ColorName,
+		ColorHex:            v.ColorHex,
+		TShirtType:          v.TShirtType,
+		PriceOverride:       priceOverride,
+		ShippingWeightGrams: v.ShippingWeightGrams,
+		ResolvedPrice:       resolved,
+		StockQuantity:       v.StockQuantity,
+		AvailableStock:      v.AvailableStock(),
+		Active:              v.Active,
+		CreatedAt:           v.CreatedAt,
+		UpdatedAt:           v.UpdatedAt,
+		OptionValues:        v.OptionValues,
 	}
 }
 

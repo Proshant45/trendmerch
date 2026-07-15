@@ -16,6 +16,14 @@ type Config struct {
 	Auth     AuthConfig
 	Database DatabaseConfig
 	Storage  StorageConfig
+	Pathao   PathaoConfig
+}
+
+type PathaoConfig struct {
+	Enabled                                                     bool
+	BaseURL, ClientID, ClientSecret, Username, Password         string
+	DefaultStoreID                                              int64
+	WebhookSecret, WebhookIntegrationHeader, TokenEncryptionKey string
 }
 
 type ServerConfig struct {
@@ -89,13 +97,34 @@ func loadFromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	pathao, err := loadPathaoConfig()
+	if err != nil {
+		return Config{}, err
+	}
 
 	return Config{
 		Server:   server,
 		Auth:     auth,
 		Database: database,
 		Storage:  storage,
+		Pathao:   pathao,
 	}, nil
+}
+
+func loadPathaoConfig() (PathaoConfig, error) {
+	storeID, err := getEnvInt("PATHAO_DEFAULT_STORE_ID", 0)
+	if err != nil {
+		return PathaoConfig{}, err
+	}
+	enabled, err := strconv.ParseBool(getEnv("PATHAO_ENABLED", "false"))
+	if err != nil {
+		return PathaoConfig{}, fmt.Errorf("PATHAO_ENABLED: %w", err)
+	}
+	cfg := PathaoConfig{Enabled: enabled, BaseURL: strings.TrimRight(getEnv("PATHAO_BASE_URL", "https://courier-api-sandbox.pathao.com"), "/"), ClientID: getEnv("PATHAO_CLIENT_ID", ""), ClientSecret: getEnv("PATHAO_CLIENT_SECRET", ""), Username: getEnv("PATHAO_USERNAME", ""), Password: getEnv("PATHAO_PASSWORD", ""), DefaultStoreID: int64(storeID), WebhookSecret: getEnv("PATHAO_WEBHOOK_SECRET", ""), WebhookIntegrationHeader: getEnv("PATHAO_WEBHOOK_INTEGRATION_HEADER", ""), TokenEncryptionKey: getEnv("PATHAO_TOKEN_ENCRYPTION_KEY", "")}
+	if enabled && (cfg.ClientID == "" || cfg.ClientSecret == "" || cfg.Username == "" || cfg.Password == "" || cfg.DefaultStoreID <= 0 || cfg.WebhookSecret == "" || cfg.TokenEncryptionKey == "") {
+		return PathaoConfig{}, errors.New("enabled Pathao integration requires credentials, default store, webhook secret, and token encryption key")
+	}
+	return cfg, nil
 }
 
 func loadServerConfig() (ServerConfig, error) {

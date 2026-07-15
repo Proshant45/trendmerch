@@ -220,17 +220,18 @@ type CatalogProductInfo struct {
 }
 
 type CatalogVariantInfo struct {
-	ID               string
-	ProductID        string
-	SKU              string
-	CombinationLabel string
-	Size             string
-	ColorName        string
-	TShirtType       string
-	PriceOverride    *int
-	SalePrice        *int
-	Active           bool
-	AvailableStock   int
+	ID                  string
+	ProductID           string
+	SKU                 string
+	CombinationLabel    string
+	Size                string
+	ColorName           string
+	TShirtType          string
+	PriceOverride       *int
+	SalePrice           *int
+	Active              bool
+	AvailableStock      int
+	ShippingWeightGrams *int
 }
 
 type DropInfo struct {
@@ -353,21 +354,22 @@ func (o *Order) BeforeCreate(tx *gorm.DB) error {
 }
 
 type OrderItem struct {
-	ID                   string    `gorm:"type:uuid;primaryKey" json:"id"`
-	OrderID              string    `gorm:"type:uuid;not null" json:"order_id"`
-	ProductID            *string   `gorm:"type:uuid" json:"product_id,omitempty"`
-	VariantID            *string   `gorm:"type:uuid" json:"variant_id,omitempty"`
-	DropID               *string   `gorm:"type:uuid" json:"drop_id,omitempty"`
-	ProductNameSnapshot  string    `gorm:"type:text;not null" json:"product_name_snapshot"`
-	VariantLabelSnapshot string    `gorm:"type:text" json:"variant_label_snapshot,omitempty"`
-	TshirtTypeSnapshot   string    `gorm:"type:text" json:"tshirt_type_snapshot,omitempty"`
-	SizeSnapshot         string    `gorm:"type:text" json:"size_snapshot,omitempty"`
-	ColorSnapshot        string    `gorm:"type:text" json:"color_snapshot,omitempty"`
-	UnitPrice            int       `gorm:"not null" json:"unit_price"`
-	Quantity             int       `gorm:"not null" json:"quantity"`
-	LineTotal            int       `gorm:"not null" json:"line_total"`
-	FulfillmentType      string    `gorm:"type:text;not null" json:"fulfillment_type"`
-	CreatedAt            time.Time `json:"created_at"`
+	ID                      string    `gorm:"type:uuid;primaryKey" json:"id"`
+	OrderID                 string    `gorm:"type:uuid;not null" json:"order_id"`
+	ProductID               *string   `gorm:"type:uuid" json:"product_id,omitempty"`
+	VariantID               *string   `gorm:"type:uuid" json:"variant_id,omitempty"`
+	DropID                  *string   `gorm:"type:uuid" json:"drop_id,omitempty"`
+	ProductNameSnapshot     string    `gorm:"type:text;not null" json:"product_name_snapshot"`
+	VariantLabelSnapshot    string    `gorm:"type:text" json:"variant_label_snapshot,omitempty"`
+	TshirtTypeSnapshot      string    `gorm:"type:text" json:"tshirt_type_snapshot,omitempty"`
+	SizeSnapshot            string    `gorm:"type:text" json:"size_snapshot,omitempty"`
+	ColorSnapshot           string    `gorm:"type:text" json:"color_snapshot,omitempty"`
+	UnitPrice               int       `gorm:"not null" json:"unit_price"`
+	Quantity                int       `gorm:"not null" json:"quantity"`
+	LineTotal               int       `gorm:"not null" json:"line_total"`
+	FulfillmentType         string    `gorm:"type:text;not null" json:"fulfillment_type"`
+	UnitShippingWeightGrams *int      `json:"unit_shipping_weight_grams,omitempty"`
+	CreatedAt               time.Time `json:"created_at"`
 }
 
 func (OrderItem) TableName() string { return "order_items" }
@@ -566,19 +568,20 @@ type OrderFilter struct {
 // --- Response DTOs ---
 
 type OrderItemResponse struct {
-	ID                   string  `json:"id"`
-	ProductID            *string `json:"product_id,omitempty"`
-	VariantID            *string `json:"variant_id,omitempty"`
-	DropID               *string `json:"drop_id,omitempty"`
-	ProductNameSnapshot  string  `json:"product_name_snapshot"`
-	VariantLabelSnapshot string  `json:"variant_label_snapshot,omitempty"`
-	TshirtTypeSnapshot   string  `json:"tshirt_type_snapshot,omitempty"`
-	SizeSnapshot         string  `json:"size_snapshot,omitempty"`
-	ColorSnapshot        string  `json:"color_snapshot,omitempty"`
-	UnitPrice            int     `json:"unit_price"`
-	Quantity             int     `json:"quantity"`
-	LineTotal            int     `json:"line_total"`
-	FulfillmentType      string  `json:"fulfillment_type"`
+	ID                      string  `json:"id"`
+	ProductID               *string `json:"product_id,omitempty"`
+	VariantID               *string `json:"variant_id,omitempty"`
+	DropID                  *string `json:"drop_id,omitempty"`
+	ProductNameSnapshot     string  `json:"product_name_snapshot"`
+	VariantLabelSnapshot    string  `json:"variant_label_snapshot,omitempty"`
+	TshirtTypeSnapshot      string  `json:"tshirt_type_snapshot,omitempty"`
+	SizeSnapshot            string  `json:"size_snapshot,omitempty"`
+	ColorSnapshot           string  `json:"color_snapshot,omitempty"`
+	UnitPrice               int     `json:"unit_price"`
+	Quantity                int     `json:"quantity"`
+	LineTotal               int     `json:"line_total"`
+	FulfillmentType         string  `json:"fulfillment_type"`
+	UnitShippingWeightGrams *int    `json:"unit_shipping_weight_grams,omitempty"`
 }
 
 type OrderResponse struct {
@@ -738,19 +741,20 @@ type PaymentAttemptResponse struct {
 
 func ToOrderItemResponse(oi OrderItem) OrderItemResponse {
 	return OrderItemResponse{
-		ID:                   oi.ID,
-		ProductID:            oi.ProductID,
-		VariantID:            oi.VariantID,
-		DropID:               oi.DropID,
-		ProductNameSnapshot:  oi.ProductNameSnapshot,
-		VariantLabelSnapshot: oi.VariantLabelSnapshot,
-		TshirtTypeSnapshot:   oi.TshirtTypeSnapshot,
-		SizeSnapshot:         oi.SizeSnapshot,
-		ColorSnapshot:        oi.ColorSnapshot,
-		UnitPrice:            oi.UnitPrice,
-		Quantity:             oi.Quantity,
-		LineTotal:            oi.LineTotal,
-		FulfillmentType:      oi.FulfillmentType,
+		ID:                      oi.ID,
+		ProductID:               oi.ProductID,
+		VariantID:               oi.VariantID,
+		DropID:                  oi.DropID,
+		ProductNameSnapshot:     oi.ProductNameSnapshot,
+		VariantLabelSnapshot:    oi.VariantLabelSnapshot,
+		TshirtTypeSnapshot:      oi.TshirtTypeSnapshot,
+		SizeSnapshot:            oi.SizeSnapshot,
+		ColorSnapshot:           oi.ColorSnapshot,
+		UnitPrice:               oi.UnitPrice,
+		Quantity:                oi.Quantity,
+		LineTotal:               oi.LineTotal,
+		FulfillmentType:         oi.FulfillmentType,
+		UnitShippingWeightGrams: oi.UnitShippingWeightGrams,
 	}
 }
 

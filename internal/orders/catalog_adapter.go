@@ -50,17 +50,18 @@ func (r *CatalogProductReader) GetVariant(ctx context.Context, variantID string)
 		salePrice = &price
 	}
 	return &CatalogVariantInfo{
-		ID:               v.ID,
-		ProductID:        v.ProductID,
-		SKU:              v.SKU,
-		CombinationLabel: combination,
-		Size:             v.Size,
-		ColorName:        v.ColorName,
-		TShirtType:       v.TShirtType,
-		PriceOverride:    v.PriceOverride,
-		SalePrice:        salePrice,
-		Active:           v.Active,
-		AvailableStock:   v.AvailableStock(),
+		ID:                  v.ID,
+		ProductID:           v.ProductID,
+		SKU:                 v.SKU,
+		CombinationLabel:    combination,
+		Size:                v.Size,
+		ColorName:           v.ColorName,
+		TShirtType:          v.TShirtType,
+		PriceOverride:       v.PriceOverride,
+		SalePrice:           salePrice,
+		Active:              v.Active,
+		AvailableStock:      v.AvailableStock(),
+		ShippingWeightGrams: v.ShippingWeightGrams,
 	}, nil
 }
 

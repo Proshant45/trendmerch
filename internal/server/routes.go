@@ -29,6 +29,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.GET("/health", s.healthHandler)
 
 	v1 := r.Group("/v1")
+	if s.courierHandler != nil {
+		v1.POST("/webhooks/couriers/pathao", s.courierHandler.Webhook)
+	}
 
 	// Public Catalog
 	v1.GET("/categories", s.catalogHandler.ListPublicCategories)
@@ -159,6 +162,15 @@ func (s *Server) RegisterRoutes() http.Handler {
 	orderAdmin.POST("/orders/:id/deliver", s.ordersHandler.DeliverReadyStock)
 	orderAdmin.POST("/orders/:id/delivery-failed", s.ordersHandler.FailDelivery)
 	orderAdmin.POST("/orders/:id/retry-delivery", s.ordersHandler.RetryDelivery)
+	if s.courierHandler != nil {
+		orderAdmin.POST("/orders/:id/delivery/quote", s.courierHandler.Quote)
+		orderAdmin.POST("/orders/:id/delivery/book", s.courierHandler.Book)
+		orderAdmin.POST("/deliveries/:id/resync", s.courierHandler.Resync)
+		orderAdmin.GET("/couriers/pathao/stores", s.courierHandler.Stores)
+		orderAdmin.GET("/couriers/pathao/cities", s.courierHandler.Cities)
+		orderAdmin.GET("/couriers/pathao/cities/:cityID/zones", s.courierHandler.Zones)
+		orderAdmin.GET("/couriers/pathao/zones/:zoneID/areas", s.courierHandler.Areas)
+	}
 	orderAdmin.POST("/orders/:id/returns", s.ordersHandler.RequestReturn)
 	orderAdmin.POST("/returns/:id/inspect", s.ordersHandler.InspectReturn)
 	orderAdmin.POST("/returns/:id/exchange", s.ordersHandler.LinkExchange)

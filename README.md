@@ -43,6 +43,8 @@ Product image upload URLs use Cloudflare R2 when these variables are configured:
 
 If R2 is not configured, the API still starts, but `POST /v1/admin/products/:id/images/upload-url` returns service unavailable.
 
+Pathao courier booking is disabled by default. Configure the `PATHAO_*` values in `.env.example`, populate variant shipping weights, apply migrations, and then set `PATHAO_ENABLED=true`. Access and refresh tokens are encrypted in PostgreSQL when `PATHAO_TOKEN_ENCRYPTION_KEY` is configured; production deployments should always provide it.
+
 ### Money and ready-stock notes
 
 - All money fields are **poisha** (৳1 = 100). Order totals apply nearest-taka half-up settlement and store `rounding_adjustment`.

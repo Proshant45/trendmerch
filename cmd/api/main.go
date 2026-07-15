@@ -14,6 +14,7 @@ import (
 	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/catalog"
 	"trendmerch-api/internal/config"
+	"trendmerch-api/internal/courier"
 	"trendmerch-api/internal/customer"
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/documents"
@@ -120,6 +121,13 @@ func main() {
 	ordersHandler.SetReadyStockPaymentAttempts(orders.NewReadyStockPaymentAttempts(db.DB()))
 	ordersHandler.SetCouponAdminService(orders.NewCouponAdminService(db.DB()))
 	documentsHandler := documents.NewHandler(documents.NewService(db.DB()))
+	tokenStore, err := courier.NewSQLTokenStore(db.DB(), cfg.Pathao.TokenEncryptionKey)
+	if err != nil {
+		slog.Error("configure courier token encryption", "error", err)
+		os.Exit(1)
+	}
+	pathaoAdapter := courier.NewPathaoAdapter(cfg.Pathao, nil, tokenStore)
+	courierHandler := courier.NewHandler(courier.NewService(db.DB(), pathaoAdapter, cfg.Pathao.Enabled, cfg.Pathao.DefaultStoreID), cfg.Pathao.WebhookSecret, cfg.Pathao.WebhookIntegrationHeader)
 	stopExpiryWorker := orders.StartReadyStockExpiryWorker(db.DB(), 24*time.Hour, 15*time.Minute)
 	defer stopExpiryWorker()
 
@@ -130,7 +138,7 @@ func main() {
 	reviewsSvc := reviews.NewService(reviewsRepo, reviewsVerifier, reviewsProfileReader)
 	reviewsHandler := reviews.NewHandler(reviewsSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, reviewsHandler, documentsHandler, jwtManager, authSvc)
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, reviewsHandler, documentsHandler, courierHandler, jwtManager, authSvc)
 	if err != nil {
 		slog.Error("configure server", "error", err)
 		os.Exit(1)

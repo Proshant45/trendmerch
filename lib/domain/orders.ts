@@ -139,6 +139,21 @@ export function readyStockCapabilities(order: Order) {
   }
 }
 
+export function preorderCapabilities(order: Order) {
+  const pending = order.order_type === "preorder" && order.order_status === "pending_confirmation"
+  const paidAmount = order.total - order.amount_due
+  const paymentVerified =
+    order.payment_status === "advance_paid" ||
+    order.payment_status === "paid" ||
+    (order.payment_status === "partially_paid" && paidAmount >= order.advance_required)
+
+  return {
+    canConfirm: pending && paymentVerified,
+    canApprove: pending && !paymentVerified,
+    canCancel: pending,
+  }
+}
+
 // Display Labels
 
 export const orderTypeLabels: Record<OrderType, string> = {

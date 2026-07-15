@@ -27,6 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ReadyStockOperations } from "@/features/orders/components/ready-stock-operations"
+import { PreorderOperations } from "@/features/orders/components/preorder-operations"
 import { DocumentList } from "@/features/documents/components/document-list"
 import { ApiError } from "@/lib/api/client"
 import {
@@ -165,6 +166,8 @@ export default async function AdminOrderDetailPage({
               </div>
               {order.order_type === "ready_stock" ? (
                 <ReadyStockOperations order={order} />
+              ) : order.order_type === "preorder" ? (
+                <PreorderOperations order={order} />
               ) : (
                 <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
                   <p className="text-sm font-semibold">Workflow controls unavailable</p>

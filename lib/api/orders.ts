@@ -146,6 +146,12 @@ function command<T>(token: string, path: string, body?: unknown, idempotencyKey 
 export const confirmReadyStockOrder = (token: string, id: string) =>
   command<Order>(token, `/admin/orders/${id}/confirm`)
 
+export const confirmPreorder = (token: string, id: string) =>
+  command<Order>(token, `/admin/orders/${id}/confirm-preorder`)
+
+export const approvePreorder = (token: string, id: string, reason: string) =>
+  command<Order>(token, `/admin/orders/${id}/approve-preorder`, { reason })
+
 export const cancelReadyStockOrder = (token: string, id: string, reason: string) =>
   command<Order>(token, `/admin/orders/${id}/cancel`, { reason })
 

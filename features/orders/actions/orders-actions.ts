@@ -11,6 +11,8 @@ import {
   updateOrderStatus,
   updateOrderPaymentStatus,
   confirmReadyStockOrder,
+  confirmPreorder,
+  approvePreorder,
   cancelReadyStockOrder,
   dispatchReadyStockOrder,
   deliverReadyStockOrder,
@@ -293,6 +295,33 @@ export async function runOrderCommandAction(orderId: string, command: OrderComma
     return { ok: true as const, message: `Order ${command} command completed.` }
   } catch (error) {
     return { ok: false as const, message: apiMessage(error, `Could not ${command} order.`) }
+  }
+}
+
+export async function confirmPreorderAction(orderId: string) {
+  try {
+    const token = await requireAdminToken()
+    await confirmPreorder(token, orderId)
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    revalidatePath("/admin/preorders")
+    return { ok: true as const, message: "Preorder confirmed." }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not confirm preorder.") }
+  }
+}
+
+export async function approvePreorderAction(orderId: string, reason: string) {
+  if (!reason.trim()) return { ok: false as const, message: "An approval reason is required." }
+  try {
+    const token = await requireAdminToken()
+    await approvePreorder(token, orderId, reason.trim())
+    revalidatePath(`/admin/orders/${orderId}`)
+    revalidatePath("/admin/orders")
+    revalidatePath("/admin/preorders")
+    return { ok: true as const, message: "Preorder approved for production." }
+  } catch (error) {
+    return { ok: false as const, message: apiMessage(error, "Could not approve preorder.") }
   }
 }
 

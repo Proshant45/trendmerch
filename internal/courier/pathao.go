@@ -63,6 +63,31 @@ func TakaToPoisha(value string) (int, error) {
 }
 func PoishaToTaka(value int) string { return fmt.Sprintf("%d.%02d", value/100, value%100) }
 
+func poishaToPathaoTaka(value int) (int, error) {
+	if value < 0 || value%100 != 0 {
+		return 0, fmt.Errorf("Pathao amount must be a non-negative whole taka value")
+	}
+	return value / 100, nil
+}
+
+func pathaoWeight(grams int) string {
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%d.%03d", grams/1000, grams%1000), "0"), ".")
+}
+
+func pathaoPhone(phone string) (string, error) {
+	phone = strings.TrimSpace(phone)
+	if strings.HasPrefix(phone, "+880") {
+		phone = "0" + strings.TrimPrefix(phone, "+880")
+	}
+	if len(phone) != 11 || !strings.HasPrefix(phone, "01") {
+		return "", fmt.Errorf("Pathao recipient phone must be an 11-digit Bangladesh number")
+	}
+	if _, err := strconv.ParseUint(phone, 10, 64); err != nil {
+		return "", fmt.Errorf("Pathao recipient phone must contain digits only")
+	}
+	return phone, nil
+}
+
 func (p *PathaoAdapter) token(ctx context.Context) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -160,43 +185,62 @@ func (p *PathaoAdapter) call(ctx context.Context, method, path string, body, out
 func (p *PathaoAdapter) Quote(ctx context.Context, q QuoteRequest) (QuoteResult, error) {
 	var out struct {
 		Data struct {
-			Price json.Number `json:"price"`
+			Price      json.Number `json:"price"`
+			FinalPrice json.Number `json:"final_price"`
 		} `json:"data"`
 	}
 	err := p.call(ctx, http.MethodPost, "/aladdin/api/v1/merchant/price-plan", map[string]any{"store_id": q.StoreID, "item_type": 2, "delivery_type": q.DeliveryType, "item_weight": float64(q.WeightGrams) / 1000, "recipient_city": q.CityID, "recipient_zone": q.ZoneID}, &out)
 	if err != nil {
 		return QuoteResult{}, err
 	}
-	fee, err := TakaToPoisha(out.Data.Price.String())
+	feeValue := out.Data.FinalPrice.String()
+	if feeValue == "" {
+		feeValue = out.Data.Price.String()
+	}
+	fee, err := TakaToPoisha(feeValue)
 	return QuoteResult{FeePoisha: fee}, err
 }
 func (p *PathaoAdapter) Book(ctx context.Context, b BookingRequest) (BookingResult, error) {
 	var out struct {
 		Data struct {
-			ConsignmentID, OrderStatus string
-			DeliveryFee                json.Number `json:"delivery_fee"`
+			ConsignmentID string      `json:"consignment_id"`
+			OrderStatus   string      `json:"order_status"`
+			DeliveryFee   json.Number `json:"delivery_fee"`
 		} `json:"data"`
 	}
-	payload := map[string]any{"store_id": b.StoreID, "merchant_order_id": b.MerchantOrderID, "recipient_name": b.RecipientName, "recipient_phone": b.RecipientPhone, "recipient_address": b.RecipientAddress, "recipient_city": b.CityID, "recipient_zone": b.ZoneID, "recipient_area": b.AreaID, "delivery_type": b.DeliveryType, "item_type": 2, "special_instruction": b.SpecialInstructions, "item_quantity": b.ItemQuantity, "item_weight": float64(b.WeightGrams) / 1000, "item_description": b.ItemDescription, "amount_to_collect": PoishaToTaka(b.CODAmountPoisha)}
-	err := p.call(ctx, http.MethodPost, "/aladdin/api/v1/orders", payload, &out)
+	phone, err := pathaoPhone(b.RecipientPhone)
 	if err != nil {
 		return BookingResult{}, err
 	}
-	fee, _ := TakaToPoisha(out.Data.DeliveryFee.String())
+	collect, err := poishaToPathaoTaka(b.CODAmountPoisha)
+	if err != nil {
+		return BookingResult{}, err
+	}
+	payload := map[string]any{"store_id": b.StoreID, "merchant_order_id": b.MerchantOrderID, "recipient_name": b.RecipientName, "recipient_phone": phone, "recipient_address": b.RecipientAddress, "recipient_city": b.CityID, "recipient_zone": b.ZoneID, "recipient_area": b.AreaID, "delivery_type": b.DeliveryType, "item_type": 2, "special_instruction": b.SpecialInstructions, "item_quantity": b.ItemQuantity, "item_weight": pathaoWeight(b.WeightGrams), "item_description": b.ItemDescription, "amount_to_collect": collect}
+	err = p.call(ctx, http.MethodPost, "/aladdin/api/v1/orders", payload, &out)
+	if err != nil {
+		return BookingResult{}, err
+	}
+	fee, err := TakaToPoisha(out.Data.DeliveryFee.String())
+	if err != nil {
+		return BookingResult{}, fmt.Errorf("invalid Pathao delivery fee: %w", err)
+	}
 	return BookingResult{ConsignmentID: out.Data.ConsignmentID, Status: out.Data.OrderStatus, FeePoisha: fee}, nil
 }
 func (p *PathaoAdapter) locations(ctx context.Context, path string) ([]Location, error) {
 	var out struct {
 		Data struct {
 			Data []struct {
-				ID        int64  `json:"city_id"`
-				ZoneID    int64  `json:"zone_id"`
-				AreaID    int64  `json:"area_id"`
-				StoreID   int64  `json:"store_id"`
-				Name      string `json:"city_name"`
-				ZoneName  string `json:"zone_name"`
-				AreaName  string `json:"area_name"`
-				StoreName string `json:"store_name"`
+				ID                    int64  `json:"city_id"`
+				ZoneID                int64  `json:"zone_id"`
+				AreaID                int64  `json:"area_id"`
+				StoreID               int64  `json:"store_id"`
+				Name                  string `json:"city_name"`
+				ZoneName              string `json:"zone_name"`
+				AreaName              string `json:"area_name"`
+				StoreName             string `json:"store_name"`
+				HomeDeliveryAvailable *bool  `json:"home_delivery_available"`
+				PickupAvailable       *bool  `json:"pickup_available"`
 			} `json:"data"`
 		} `json:"data"`
 	}
@@ -215,7 +259,7 @@ func (p *PathaoAdapter) locations(ctx context.Context, path string) ([]Location,
 		if x.StoreID != 0 {
 			id, name = x.StoreID, x.StoreName
 		}
-		result = append(result, Location{ID: id, Name: name})
+		result = append(result, Location{ID: id, Name: name, HomeDeliveryAvailable: x.HomeDeliveryAvailable, PickupAvailable: x.PickupAvailable})
 	}
 	return result, nil
 }
@@ -223,7 +267,7 @@ func (p *PathaoAdapter) Stores(c context.Context) ([]Location, error) {
 	return p.locations(c, "/aladdin/api/v1/stores")
 }
 func (p *PathaoAdapter) Cities(c context.Context) ([]Location, error) {
-	return p.locations(c, "/aladdin/api/v1/countries/1/city-list")
+	return p.locations(c, "/aladdin/api/v1/city-list")
 }
 func (p *PathaoAdapter) Zones(c context.Context, id int64) ([]Location, error) {
 	return p.locations(c, fmt.Sprintf("/aladdin/api/v1/cities/%d/zone-list", id))
@@ -234,10 +278,21 @@ func (p *PathaoAdapter) Areas(c context.Context, id int64) ([]Location, error) {
 func (p *PathaoAdapter) Track(c context.Context, id string) (TrackingResult, error) {
 	var out struct {
 		Data struct {
-			OrderStatus   string `json:"order_status"`
-			ConsignmentID string `json:"consignment_id"`
+			OrderStatus     string `json:"order_status"`
+			OrderStatusSlug string `json:"order_status_slug"`
+			ConsignmentID   string `json:"consignment_id"`
+			UpdatedAt       string `json:"updated_at"`
+			InvoiceID       string `json:"invoice_id"`
 		} `json:"data"`
 	}
 	err := p.call(c, http.MethodGet, "/aladdin/api/v1/orders/"+url.PathEscape(id)+"/info", nil, &out)
-	return TrackingResult{Status: out.Data.OrderStatus, ConsignmentID: out.Data.ConsignmentID}, err
+	status := out.Data.OrderStatusSlug
+	if status == "" {
+		status = out.Data.OrderStatus
+	}
+	var updated *time.Time
+	if parsed, e := time.Parse("2006-01-02 15:04:05", out.Data.UpdatedAt); e == nil {
+		updated = &parsed
+	}
+	return TrackingResult{Status: status, ConsignmentID: out.Data.ConsignmentID, UpdatedAt: updated, InvoiceID: out.Data.InvoiceID}, err
 }

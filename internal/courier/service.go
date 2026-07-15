@@ -50,15 +50,17 @@ type Delivery struct {
 func (Delivery) TableName() string { return "deliveries" }
 
 type Event struct {
-	ID, Provider                                                                    string
-	DeliveryID, OrderID                                                             *string
-	ConsignmentID, MerchantOrderID, EventName, ProviderStatus                       string
-	ProviderTimestamp                                                               *time.Time
-	Payload                                                                         json.RawMessage
-	CollectedAmount                                                                 *int
-	InvoiceID, ReturnReference, DeduplicationHash, ProcessingState, ProcessingError string
-	CreatedAt                                                                       time.Time
-	ProcessedAt                                                                     *time.Time
+	ID, Provider                                              string
+	DeliveryID, OrderID                                       *string
+	ConsignmentID, MerchantOrderID, EventName, ProviderStatus string
+	ProviderTimestamp                                         *time.Time
+	Payload                                                   json.RawMessage
+	CollectedAmount                                           *int
+	DeliveryFee                                               *int
+	InvoiceID, ReturnReference, ReturnType, Reason            string
+	DeduplicationHash, ProcessingState, ProcessingError       string
+	CreatedAt                                                 time.Time
+	ProcessedAt                                               *time.Time
 }
 
 func (Event) TableName() string { return "courier_events" }
@@ -206,9 +208,19 @@ func (s *Service) Areas(c context.Context, id int64) ([]Location, error) {
 	return s.adapter.Areas(c, id)
 }
 func (s *Service) Resync(ctx context.Context, id string) (*Delivery, error) {
+	return s.ResyncWithConsignment(ctx, id, "")
+}
+func (s *Service) ResyncWithConsignment(ctx context.Context, id, consignmentID string) (*Delivery, error) {
 	d, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if d.ConsignmentID == "" && strings.TrimSpace(consignmentID) != "" && (d.BookingState == "unknown" || d.BookingState == "requesting") {
+		now := time.Now().UTC()
+		if err := s.db.WithContext(ctx).Model(&Delivery{}).Where("id = ?", id).Updates(map[string]any{"provider": ProviderPathao, "consignment_id": strings.TrimSpace(consignmentID), "booking_state": "booked", "booked_at": now, "updated_at": now}).Error; err != nil {
+			return nil, err
+		}
+		d.ConsignmentID = strings.TrimSpace(consignmentID)
 	}
 	if d.ConsignmentID == "" {
 		return nil, ErrNotBookable
@@ -217,10 +229,19 @@ func (s *Service) Resync(ctx context.Context, id string) (*Delivery, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
-	err = s.db.WithContext(ctx).Model(&Delivery{}).Where("id = ?", id).Updates(map[string]any{"latest_provider_status": t.Status, "provider_updated_at": now, "updated_at": now}).Error
-	if err != nil {
+	payload := map[string]any{"event": "order.resynced", "consignment_id": d.ConsignmentID, "status": t.Status}
+	if t.UpdatedAt != nil {
+		payload["timestamp"] = t.UpdatedAt.Format(time.RFC3339)
+	}
+	raw, _ := json.Marshal(payload)
+	if _, _, err = s.PersistWebhook(ctx, raw); err != nil {
 		return nil, err
+	}
+	if t.InvoiceID != "" {
+		paid, _ := json.Marshal(map[string]any{"event": "order.paid", "consignment_id": d.ConsignmentID, "invoice_id": t.InvoiceID})
+		if _, _, err = s.PersistWebhook(ctx, paid); err != nil {
+			return nil, err
+		}
 	}
 	return s.Get(ctx, id)
 }
@@ -239,16 +260,17 @@ func (s *Service) PersistWebhook(ctx context.Context, raw []byte) (*Event, bool,
 	consignment := stringField(p, "consignment_id", "consignmentId")
 	merchant := stringField(p, "merchant_order_id", "merchantOrderId")
 	status := stringField(p, "order_status", "status")
+	if status == "" {
+		status = eventName
+	}
 	invoice := stringField(p, "invoice_id", "invoiceId")
-	ret := stringField(p, "return_id", "return_reference")
+	ret := stringField(p, "return_consignment_id", "return_id", "return_reference")
+	reason := stringField(p, "reason")
+	returnType := stringField(p, "return_type")
 	h := sha256.Sum256(raw)
 	hash := hex.EncodeToString(h[:])
-	e := &Event{ID: uuid.NewString(), Provider: ProviderPathao, ConsignmentID: consignment, MerchantOrderID: merchant, EventName: eventName, ProviderStatus: status, Payload: json.RawMessage(raw), InvoiceID: invoice, ReturnReference: ret, DeduplicationHash: hash, ProcessingState: "pending"}
-	if stamp := stringField(p, "timestamp", "event_time", "updated_at"); stamp != "" {
-		if parsed, err := time.Parse(time.RFC3339, stamp); err == nil {
-			e.ProviderTimestamp = &parsed
-		}
-	}
+	e := &Event{ID: uuid.NewString(), Provider: ProviderPathao, ConsignmentID: consignment, MerchantOrderID: merchant, EventName: eventName, ProviderStatus: status, Payload: json.RawMessage(raw), InvoiceID: invoice, ReturnReference: ret, ReturnType: returnType, Reason: reason, DeduplicationHash: hash, ProcessingState: "pending"}
+	e.ProviderTimestamp = parseProviderTime(p)
 	if amount := stringField(p, "collected_amount", "amount"); amount != "" {
 		v, err := TakaToPoisha(amount)
 		if err == nil {
@@ -258,16 +280,34 @@ func (s *Service) PersistWebhook(ctx context.Context, raw []byte) (*Event, bool,
 			e.ProcessingError = "invalid collected amount"
 		}
 	}
-	var d Delivery
-	q := s.db.WithContext(ctx).Where("provider = ? AND consignment_id = ?", ProviderPathao, consignment)
-	if consignment == "" {
-		q = s.db.WithContext(ctx).Table("deliveries d").Select("d.*").Joins("JOIN orders o ON o.id=d.order_id").Where("o.order_number = ?", merchant)
+	if fee := stringField(p, "delivery_fee"); fee != "" {
+		v, err := TakaToPoisha(fee)
+		if err == nil {
+			e.DeliveryFee = &v
+		} else {
+			e.ProcessingState = "needs_review"
+			e.ProcessingError = "invalid delivery fee"
+		}
 	}
-	if err := q.First(&d).Error; err == nil {
+	var d Delivery
+	matchErr := gorm.ErrRecordNotFound
+	if consignment != "" {
+		matchErr = s.db.WithContext(ctx).Where("provider = ? AND consignment_id = ?", ProviderPathao, consignment).First(&d).Error
+	}
+	if errors.Is(matchErr, gorm.ErrRecordNotFound) && merchant != "" {
+		matchErr = s.db.WithContext(ctx).Table("deliveries d").Select("d.*").Joins("JOIN orders o ON o.id=d.order_id").Where("o.order_number = ? AND d.provider = ? AND d.booking_state IN ('requesting','unknown','booked')", merchant, ProviderPathao).First(&d).Error
+	}
+	if matchErr == nil {
 		e.DeliveryID = &d.ID
 		e.OrderID = &d.OrderID
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, false, err
+		if d.ConsignmentID == "" && consignment != "" {
+			now := time.Now().UTC()
+			if err := s.db.WithContext(ctx).Model(&Delivery{}).Where("id = ?", d.ID).Updates(map[string]any{"provider": ProviderPathao, "consignment_id": consignment, "booking_state": "booked", "booked_at": now, "updated_at": now}).Error; err != nil {
+				return nil, false, err
+			}
+		}
+	} else if !errors.Is(matchErr, gorm.ErrRecordNotFound) {
+		return nil, false, matchErr
 	} else {
 		e.ProcessingState = "unmatched"
 	}
@@ -285,6 +325,8 @@ func (s *Service) PersistWebhook(ctx context.Context, raw []byte) (*Event, bool,
 	}
 	if e.OrderID != nil && e.ProcessingState == "pending" {
 		s.apply(ctx, e)
+	} else if e.DeliveryID != nil && e.ProcessingState == "needs_review" {
+		s.review(ctx, e, e.ProcessingError)
 	}
 	return e, created, nil
 }
@@ -301,18 +343,49 @@ func stringField(p map[string]any, keys ...string) string {
 	}
 	return ""
 }
+func parseProviderTime(p map[string]any) *time.Time {
+	for _, candidate := range []struct{ key, layout string }{{"timestamp", time.RFC3339}, {"event_time", time.RFC3339}, {"updated_at", "2006-01-02 15:04:05"}} {
+		value := stringField(p, candidate.key)
+		if value == "" {
+			continue
+		}
+		if parsed, err := time.Parse(candidate.layout, value); err == nil {
+			return &parsed
+		}
+	}
+	return nil
+}
 func (s *Service) apply(ctx context.Context, e *Event) {
 	kind := classifyEvent(e.EventName, e.ProviderStatus)
 	actor := orders.LifecycleActor{Type: "courier"}
 	var err error
 	if kind == "review" {
-		s.review(ctx, e, "courier exception requires staff reconciliation")
+		reason := "courier exception requires staff reconciliation"
+		if e.Reason != "" {
+			reason += ": " + e.Reason
+		}
+		s.review(ctx, e, reason)
 		return
 	}
 	if kind == "possession" {
 		_, err = s.lifecycle.Dispatch(ctx, *e.OrderID, "pathao:"+e.DeduplicationHash, actor)
 		if errors.Is(err, orders.ErrAlreadyDispatched) {
 			err = nil
+		}
+	}
+	if kind == "delivery_failed" {
+		reason := e.Reason
+		if reason == "" {
+			reason = "Pathao delivery failed"
+		}
+		_, err = s.lifecycle.FailDelivery(ctx, *e.OrderID, "pathao:"+e.DeduplicationHash+":failed", reason, actor)
+	}
+	if err == nil && kind == "delivered" {
+		var current orders.Order
+		if dbErr := s.db.WithContext(ctx).First(&current, "id = ?", *e.OrderID).Error; dbErr != nil {
+			err = dbErr
+		} else if current.DeliveryStatus == orders.DeliveryStatusReadyForShipment {
+			_, err = s.lifecycle.Dispatch(ctx, *e.OrderID, "pathao:"+e.DeduplicationHash+":possession", actor)
 		}
 	}
 	if err == nil && kind == "delivered" {
@@ -346,6 +419,10 @@ func (s *Service) apply(ctx context.Context, e *Event) {
 		}
 	}
 	now := time.Now().UTC()
+	occurred := now
+	if e.ProviderTimestamp != nil {
+		occurred = *e.ProviderTimestamp
+	}
 	state := "applied"
 	msg := ""
 	if err != nil {
@@ -353,11 +430,22 @@ func (s *Service) apply(ctx context.Context, e *Event) {
 		msg = err.Error()
 	}
 	s.db.WithContext(ctx).Model(&Event{}).Where("id = ?", e.ID).Updates(map[string]any{"processing_state": state, "processing_error": msg, "processed_at": now})
-	q := s.db.WithContext(ctx).Model(&Delivery{}).Where("id = ?", *e.DeliveryID)
+	s.projectProviderStatus(ctx, e, kind, occurred)
+}
+
+func (s *Service) projectProviderStatus(ctx context.Context, e *Event, kind string, occurred time.Time) {
+	if e.DeliveryID == nil {
+		return
+	}
+	q := s.db.WithContext(ctx).Model(&Delivery{}).Where("id = ? AND (provider_updated_at IS NULL OR provider_updated_at <= ?)", *e.DeliveryID, occurred)
 	if kind != "delivered" {
 		q = q.Where("LOWER(COALESCE(latest_provider_status,'')) <> 'delivered'")
 	}
-	q.Updates(map[string]any{"latest_provider_status": e.ProviderStatus, "provider_updated_at": now, "updated_at": now})
+	updates := map[string]any{"latest_provider_status": e.ProviderStatus, "provider_updated_at": occurred, "updated_at": time.Now().UTC()}
+	if e.DeliveryFee != nil {
+		updates["actual_courier_fee"] = *e.DeliveryFee
+	}
+	_ = q.Updates(updates).Error
 }
 
 func classifyEvent(event, status string) string {
@@ -368,17 +456,21 @@ func classifyEvent(event, status string) string {
 		return "paid"
 	case "order.delivered":
 		return "delivered"
-	case "order.partial-delivery", "order.returned", "order.exchange", "order.paid-return":
+	case "order.partial-delivery", "order.returned", "order.exchanged", "order.paid-return", "order.returned-to-merchant", "order.return-id-created", "order.pickup-failed", "order.pickup-cancelled", "order.on-hold":
 		return "review"
-	case "order.picked", "order.in-transit":
+	case "order.delivery-failed":
+		return "delivery_failed"
+	case "order.picked", "order.at-the-sorting-hub", "order.in-transit", "order.received-at-last-mile-hub", "order.assigned-for-delivery":
 		return "possession"
 	}
 	switch s {
-	case "picked", "picked_up", "in_transit", "in-transit":
+	case "picked", "picked_up", "in_transit", "in-transit", "at_the_sorting_hub", "at-the-sorting-hub", "received_at_last_mile_hub", "received-at-last-mile-hub", "assigned_for_delivery", "assigned-for-delivery":
 		return "possession"
 	case "delivered":
 		return "delivered"
-	case "partial_delivery", "returned", "return", "exchange":
+	case "delivery_failed", "delivery-failed":
+		return "delivery_failed"
+	case "partial_delivery", "returned", "return", "exchange", "exchanged", "paid_return", "paid-return":
 		return "review"
 	}
 	return "tracking"
@@ -395,6 +487,11 @@ func (s *Service) reapplyPendingPayouts(ctx context.Context, orderID string) {
 }
 func (s *Service) review(ctx context.Context, e *Event, reason string) {
 	now := time.Now().UTC()
+	occurred := now
+	if e.ProviderTimestamp != nil {
+		occurred = *e.ProviderTimestamp
+	}
+	s.projectProviderStatus(ctx, e, classifyEvent(e.EventName, e.ProviderStatus), occurred)
 	s.db.WithContext(ctx).Model(&Event{}).Where("id = ?", e.ID).Updates(map[string]any{"processing_state": "needs_review", "processing_error": reason, "processed_at": now})
 	if e.DeliveryID != nil {
 		s.db.WithContext(ctx).Model(&Delivery{}).Where("id = ?", *e.DeliveryID).Updates(map[string]any{"reconciliation_required": true, "reconciliation_reason": reason, "updated_at": now})

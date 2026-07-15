@@ -52,7 +52,14 @@ func (h *Handler) Areas(c *gin.Context) {
 	v, e := h.svc.Areas(c, id)
 	respond(c, v, e)
 }
-func (h *Handler) Resync(c *gin.Context) { v, e := h.svc.Resync(c, c.Param("id")); respond(c, v, e) }
+func (h *Handler) Resync(c *gin.Context) {
+	var req struct {
+		ConsignmentID string `json:"consignment_id"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	v, e := h.svc.ResyncWithConsignment(c, c.Param("id"), req.ConsignmentID)
+	respond(c, v, e)
+}
 func (h *Handler) Webhook(c *gin.Context) {
 	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, 1<<20))
 	if err != nil {

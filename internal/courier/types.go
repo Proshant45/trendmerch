@@ -19,8 +19,10 @@ var (
 const ProviderPathao = "pathao"
 
 type Location struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID                    int64  `json:"id"`
+	Name                  string `json:"name"`
+	HomeDeliveryAvailable *bool  `json:"home_delivery_available,omitempty"`
+	PickupAvailable       *bool  `json:"pickup_available,omitempty"`
 }
 type BookingRequest struct {
 	MerchantOrderID, RecipientName, RecipientPhone, RecipientAddress, ItemDescription, SpecialInstructions string
@@ -40,6 +42,7 @@ type TrackingResult struct {
 	Status        string
 	ConsignmentID string
 	UpdatedAt     *time.Time
+	InvoiceID     string
 }
 
 type Adapter interface {

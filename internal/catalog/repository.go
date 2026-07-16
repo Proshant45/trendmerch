@@ -36,6 +36,18 @@ type Repository interface {
 	UpdateHeroSlide(ctx context.Context, slide *HeroSlide) error
 	ArchiveHeroSlide(ctx context.Context, slide *HeroSlide) error
 
+	// Storefront collections and homepage sections
+	CreateStorefrontCollection(ctx context.Context, collection *StorefrontCollection, section *HomepageSection) error
+	FindStorefrontCollectionByID(ctx context.Context, id string) (*StorefrontCollection, error)
+	FindPublicStorefrontCollectionBySlug(ctx context.Context, slug string, at time.Time) (*StorefrontCollection, error)
+	ListStorefrontCollections(ctx context.Context) ([]StorefrontCollection, error)
+	UpdateStorefrontCollection(ctx context.Context, collection *StorefrontCollection) error
+	ArchiveStorefrontCollection(ctx context.Context, collectionID string) error
+	ReplaceStorefrontCollectionProducts(ctx context.Context, collectionID string, products []StorefrontCollectionProduct) error
+	ListHomepageSections(ctx context.Context) ([]HomepageSection, error)
+	UpdateHomepageSection(ctx context.Context, section *HomepageSection) error
+	ReorderHomepageSections(ctx context.Context, sectionIDs []string) error
+
 	// Products
 	CreateProduct(ctx context.Context, p *Product) error
 	FindProductByID(ctx context.Context, id string) (*Product, error)
@@ -43,6 +55,7 @@ type Repository interface {
 	FindPublicProductBySlug(ctx context.Context, slug string) (*Product, error)
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
 	ListPublicProducts(ctx context.Context, filter PublicProductFilter) (int64, []Product, error)
+	ListPublicProductsByIDs(ctx context.Context, ids []string) ([]Product, error)
 	UpdateProduct(ctx context.Context, p *Product) error
 	SetProductSellingMode(ctx context.Context, productID, mode string) error
 	DeleteProduct(ctx context.Context, id string) error

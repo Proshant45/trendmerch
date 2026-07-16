@@ -15,6 +15,8 @@ var (
 	ErrHeroSlideNotFound             = apperr.ErrNotFound
 	ErrProductSaleNotFound           = apperr.ErrNotFound
 	ErrProductContentSectionNotFound = apperr.ErrNotFound
+	ErrStorefrontCollectionNotFound  = apperr.ErrNotFound
+	ErrHomepageSectionNotFound       = apperr.ErrNotFound
 	ErrDuplicateSlug                 = apperr.ErrDuplicateRecord
 	ErrDuplicateVariant              = apperr.ErrDuplicateRecord
 	ErrDuplicateImageObject          = apperr.ErrDuplicateRecord
@@ -50,4 +52,8 @@ var (
 	ErrDropCatalogCommitted           = errors.New("product or variant is committed to a scheduled or live drop")
 	ErrInvalidSellingMode             = errors.New("invalid selling mode")
 	ErrReadyStockUnavailable          = errors.New("product needs active inventory before ready-stock publication")
+	ErrInvalidStorefrontCollection    = errors.New("invalid storefront collection")
+	ErrInvalidHomepageSection         = errors.New("invalid homepage section")
+	ErrCollectionProductIneligible    = errors.New("collection products must be non-archived ready-stock products")
+	ErrCollectionSlugImmutable        = errors.New("collection slug cannot change after publication")
 )

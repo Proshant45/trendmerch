@@ -21,22 +21,117 @@ type fakeRepository struct {
 	heroSlides              map[string]*HeroSlide
 	sales                   map[string]*ProductSale
 	contentSections         map[string][]ProductContentSection
+	storefrontCollections   map[string]*StorefrontCollection
+	homepageSections        map[string]*HomepageSection
 	usedProducts            map[string]bool
 	lastPublicProductFilter PublicProductFilter
 }
 
 func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
-		categories:      make(map[string]*Category),
-		products:        make(map[string]*Product),
-		variants:        make(map[string]*ProductVariant),
-		images:          make(map[string]*ProductImage),
-		options:         make(map[string][]ProductOption),
-		heroSlides:      make(map[string]*HeroSlide),
-		sales:           make(map[string]*ProductSale),
-		contentSections: make(map[string][]ProductContentSection),
-		usedProducts:    make(map[string]bool),
+		categories:            make(map[string]*Category),
+		products:              make(map[string]*Product),
+		variants:              make(map[string]*ProductVariant),
+		images:                make(map[string]*ProductImage),
+		options:               make(map[string][]ProductOption),
+		heroSlides:            make(map[string]*HeroSlide),
+		sales:                 make(map[string]*ProductSale),
+		contentSections:       make(map[string][]ProductContentSection),
+		storefrontCollections: make(map[string]*StorefrontCollection),
+		homepageSections:      make(map[string]*HomepageSection),
+		usedProducts:          make(map[string]bool),
 	}
+}
+
+func (r *fakeRepository) CreateStorefrontCollection(_ context.Context, collection *StorefrontCollection, section *HomepageSection) error {
+	r.storefrontCollections[collection.ID] = collection
+	r.homepageSections[section.ID] = section
+	return nil
+}
+func (r *fakeRepository) FindStorefrontCollectionByID(_ context.Context, id string) (*StorefrontCollection, error) {
+	value, ok := r.storefrontCollections[id]
+	if !ok {
+		return nil, ErrStorefrontCollectionNotFound
+	}
+	if section := r.homepageSectionForCollection(id); section != nil {
+		value.Section = section
+	}
+	return value, nil
+}
+func (r *fakeRepository) FindPublicStorefrontCollectionBySlug(_ context.Context, slug string, at time.Time) (*StorefrontCollection, error) {
+	for _, value := range r.storefrontCollections {
+		if value.Slug == slug && value.Status == StorefrontCollectionStatusActive && (value.StartsAt == nil || !value.StartsAt.After(at)) && (value.EndsAt == nil || value.EndsAt.After(at)) {
+			return value, nil
+		}
+	}
+	return nil, ErrStorefrontCollectionNotFound
+}
+func (r *fakeRepository) ListStorefrontCollections(_ context.Context) ([]StorefrontCollection, error) {
+	values := []StorefrontCollection{}
+	for _, value := range r.storefrontCollections {
+		if value.Status != StorefrontCollectionStatusArchived {
+			values = append(values, *value)
+		}
+	}
+	return values, nil
+}
+func (r *fakeRepository) UpdateStorefrontCollection(_ context.Context, value *StorefrontCollection) error {
+	r.storefrontCollections[value.ID] = value
+	return nil
+}
+func (r *fakeRepository) ArchiveStorefrontCollection(_ context.Context, id string) error {
+	value, ok := r.storefrontCollections[id]
+	if !ok {
+		return ErrStorefrontCollectionNotFound
+	}
+	value.Status = StorefrontCollectionStatusArchived
+	if section := r.homepageSectionForCollection(id); section != nil {
+		section.Enabled = false
+	}
+	return nil
+}
+func (r *fakeRepository) ReplaceStorefrontCollectionProducts(_ context.Context, id string, products []StorefrontCollectionProduct) error {
+	value, ok := r.storefrontCollections[id]
+	if !ok {
+		return ErrStorefrontCollectionNotFound
+	}
+	for i := range products {
+		if product := r.products[products[i].ProductID]; product != nil {
+			products[i].Product = *product
+		}
+	}
+	value.Products = products
+	return nil
+}
+func (r *fakeRepository) ListHomepageSections(_ context.Context) ([]HomepageSection, error) {
+	values := []HomepageSection{}
+	for _, value := range r.homepageSections {
+		values = append(values, *value)
+	}
+	sort.Slice(values, func(i, j int) bool { return values[i].SortOrder < values[j].SortOrder })
+	return values, nil
+}
+func (r *fakeRepository) UpdateHomepageSection(_ context.Context, value *HomepageSection) error {
+	r.homepageSections[value.ID] = value
+	return nil
+}
+func (r *fakeRepository) ReorderHomepageSections(_ context.Context, ids []string) error {
+	for index, id := range ids {
+		value, ok := r.homepageSections[id]
+		if !ok {
+			return ErrHomepageSectionNotFound
+		}
+		value.SortOrder = index * 10
+	}
+	return nil
+}
+func (r *fakeRepository) homepageSectionForCollection(id string) *HomepageSection {
+	for _, section := range r.homepageSections {
+		if section.CollectionID != nil && *section.CollectionID == id {
+			return section
+		}
+	}
+	return nil
 }
 
 func (r *fakeRepository) ReplaceProductContentSections(_ context.Context, productID string, sections []ProductContentSection) error {
@@ -403,6 +498,16 @@ func (r *fakeRepository) ListPublicProducts(ctx context.Context, filter PublicPr
 		end = len(prods)
 	}
 	return total, prods[start:end], nil
+}
+
+func (r *fakeRepository) ListPublicProductsByIDs(_ context.Context, ids []string) ([]Product, error) {
+	products := make([]Product, 0, len(ids))
+	for _, id := range ids {
+		if product := r.products[id]; product != nil && product.Status == ProductStatusActive && product.SellingMode == PublicProductSellingModeReadyStock {
+			products = append(products, *product)
+		}
+	}
+	return products, nil
 }
 
 func (r *fakeRepository) UpdateProduct(ctx context.Context, p *Product) error {

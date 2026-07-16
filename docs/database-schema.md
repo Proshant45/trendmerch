@@ -1,10 +1,55 @@
 # Database Schema
 
-Implemented PostgreSQL schema generated from all migrations through `0065_create_manual_payment_methods.sql`. This document describes the current database, not proposed or future entities. The migrations remain authoritative.
+Implemented PostgreSQL schema generated from all migrations through `0066_create_storefront_collections.sql`. This document describes the current database, not proposed or future entities. The migrations remain authoritative.
 
 > Visual map: [ER diagram](er-diagram.md). Money columns are integer BDT poisha unless stated otherwise.
 
 Composite unique keys are listed as complete definitions under Constraints; `UK` appears beside a column only for single-column uniqueness.
+
+### `storefront_collections`
+
+```text
+id uuid [PK] NOT NULL
+name text NOT NULL
+slug text [UK] NOT NULL
+description text NOT NULL DEFAULT ''
+status text NOT NULL DEFAULT 'draft'
+starts_at timestamp with time zone NULL
+ends_at timestamp with time zone NULL
+published_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints enforce non-empty names/slugs, `draft | active | archived` status, unique slugs, and an end time after the start time when both are present.
+
+### `storefront_collection_products`
+
+```text
+collection_id uuid [PK, FK → storefront_collections.id] NOT NULL
+product_id uuid [PK, FK → products.id] NOT NULL
+sort_order integer NOT NULL DEFAULT 0
+created_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Membership is unique per Collection and Product. Collection deletion cascades membership; Product deletion is restricted. Sort order must be non-negative.
+
+### `homepage_sections`
+
+```text
+id uuid [PK] NOT NULL
+kind text NOT NULL
+collection_id uuid [UK, FK → storefront_collections.id] NULL
+title text NOT NULL
+description text NOT NULL DEFAULT ''
+action_label text NOT NULL DEFAULT ''
+enabled boolean NOT NULL DEFAULT true
+sort_order integer NOT NULL DEFAULT 0
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Built-in kinds are unique and include categories, new arrivals, on sale, trending now, active drop, and fresh formats. Curated sections require exactly one Collection; non-curated sections cannot reference one. Sort order must be non-negative.
 
 ## Tables
 

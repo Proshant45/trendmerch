@@ -32,6 +32,19 @@ type Service interface {
 	UpdateHeroSlide(ctx context.Context, id string, req UpdateHeroSlideRequest) (*HeroSlideResponse, error)
 	DeleteHeroSlide(ctx context.Context, id string) error
 
+	// Storefront collections and homepage composition
+	CreateStorefrontCollection(ctx context.Context, req StorefrontCollectionRequest) (*StorefrontCollectionResponse, error)
+	GetStorefrontCollection(ctx context.Context, id string) (*StorefrontCollectionResponse, error)
+	ListStorefrontCollections(ctx context.Context) ([]StorefrontCollectionResponse, error)
+	UpdateStorefrontCollection(ctx context.Context, id string, req StorefrontCollectionRequest) (*StorefrontCollectionResponse, error)
+	ArchiveStorefrontCollection(ctx context.Context, id string) error
+	ReplaceStorefrontCollectionProducts(ctx context.Context, id string, req ReplaceStorefrontCollectionProductsRequest) (*StorefrontCollectionResponse, error)
+	GetPublicStorefrontCollection(ctx context.Context, slug string) (*PublicStorefrontCollectionResponse, error)
+	ListHomepageSections(ctx context.Context) ([]HomepageSectionResponse, error)
+	UpdateHomepageSection(ctx context.Context, id string, req UpdateHomepageSectionRequest) (*HomepageSectionResponse, error)
+	ReorderHomepageSections(ctx context.Context, req ReorderHomepageSectionsRequest) ([]HomepageSectionResponse, error)
+	GetPublicHomepage(ctx context.Context) (*PublicHomepageResponse, error)
+
 	// Products
 	CreateProduct(ctx context.Context, req CreateProductRequest) (*ProductResponse, error)
 	GetProduct(ctx context.Context, id string) (*ProductResponse, error)

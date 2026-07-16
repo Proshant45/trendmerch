@@ -41,7 +41,8 @@ export async function getStorefrontCatalog(
       let preview = readyStock.filter((product) => {
         const matchesCategory = !filters.category_slug || merchandiseTypeSlug(product.merchandiseType) === filters.category_slug;
         const matchesSearch = !search || `${product.name} ${product.description} ${product.category} ${product.merchandiseType} ${product.inspiration ?? ""}`.toLowerCase().includes(search);
-        return matchesCategory && matchesSearch;
+        const matchesFeatured = !filters.featured || product.badgeText === "Best Seller";
+        return matchesCategory && matchesSearch && matchesFeatured;
       });
 
       preview = [...preview].sort((a, b) => {

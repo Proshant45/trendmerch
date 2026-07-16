@@ -159,6 +159,7 @@ export default async function AdminOperationsLayout({
     "/admin/payments": "payments.manage",
     "/admin/refunds": "refunds.manage",
     "/admin/coupons": "promotions.manage",
+    "/admin/homepage": "promotions.manage",
     "/admin/production-batches": "drops.production.manage",
     "/admin/customer-notices": "orders.manage",
   }
@@ -167,7 +168,7 @@ export default async function AdminOperationsLayout({
     items: section.items.filter(
       (item) =>
         (!requiredPermission[item.href] || permissions.has(requiredPermission[item.href])) &&
-        (user.role === "admin" || !["/admin/settings/business", "/admin/homepage"].includes(item.href)),
+        (user.role === "admin" || item.href !== "/admin/settings/business"),
     ),
   }))
 

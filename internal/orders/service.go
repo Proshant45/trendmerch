@@ -8,6 +8,7 @@ import (
 
 	"trendmerch-api/internal/customer"
 	"trendmerch-api/internal/documents"
+	commandidempotency "trendmerch-api/internal/idempotency"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -368,6 +369,9 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 	}{CustomerID: customerID, Request: req})
 	var result *OrderResponse
 	err = s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader, dropReader DropReader, documentService OrderDocumentIssuer) error {
+		if err := repo.LockIdempotency(ctx, commandidempotency.ScopeCheckout, idempotencyKey); err != nil {
+			return err
+		}
 		prior, err := repo.FindCheckoutIdempotency(ctx, idempotencyKey)
 		if err != nil {
 			return err
@@ -395,7 +399,10 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		if !enabled {
 			return ErrPaymentMethodUnavailable
 		}
-		dropInfo, err := dropReader.GetDrop(ctx, req.Items[0].DropID)
+		// Lock ordering invariant: preorder checkout acquires the drop row before
+		// order, document, coupon-redemption, or idempotency writes. Drop closure
+		// uses the same row lock, so whichever transaction wins defines the result.
+		dropInfo, err := dropReader.GetDropForCheckout(ctx, req.Items[0].DropID)
 		if err != nil {
 			return err
 		}
@@ -553,7 +560,17 @@ func (s *service) ListOrders(ctx context.Context, filter OrderFilter) (*OrderLis
 }
 
 func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderRequest) (*OrderResponse, error) {
-	o, err := s.repo.FindOrderByID(ctx, id)
+	var result *OrderResponse
+	err := s.transactions.Run(ctx, func(repo Repository, _ CatalogReader, dropReader DropReader, _ OrderDocumentIssuer) error {
+		updated, err := s.updatePendingOrder(ctx, id, req, repo, dropReader)
+		result = updated
+		return err
+	})
+	return result, err
+}
+
+func (s *service) updatePendingOrder(ctx context.Context, id string, req UpdateOrderRequest, repo Repository, dropReader DropReader) (*OrderResponse, error) {
+	o, err := repo.FindOrderByIDForUpdate(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -637,7 +654,7 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 		}
 	}
 	if isPreorder && firstDropID != "" {
-		dropInfo, err := s.dropReader.GetDrop(ctx, firstDropID)
+		dropInfo, err := dropReader.GetDrop(ctx, firstDropID)
 		if err != nil {
 			return nil, err
 		}
@@ -672,7 +689,7 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 		}
 
 		if isPreorder && firstDropID != "" {
-			dropInfo, err := s.dropReader.GetDrop(ctx, firstDropID)
+			dropInfo, err := dropReader.GetDrop(ctx, firstDropID)
 			if err == nil && dropInfo.AdvanceAmount != nil {
 				advanceRequired = *dropInfo.AdvanceAmount * totalQty
 			} else {
@@ -688,7 +705,7 @@ func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderReq
 	o.AdvanceRequired = advanceRequired
 	o.AmountDue = total
 
-	if err := s.repo.UpdateOrder(ctx, o); err != nil {
+	if err := repo.UpdatePendingOrder(ctx, o); err != nil {
 		return nil, err
 	}
 

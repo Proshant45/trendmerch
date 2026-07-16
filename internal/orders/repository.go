@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	commandidempotency "trendmerch-api/internal/idempotency"
 )
 
 type Repository interface {
@@ -21,9 +23,11 @@ type Repository interface {
 	FindOrderByNumber(ctx context.Context, number string) (*Order, error)
 	ListOrders(ctx context.Context, filter OrderFilter) (int64, []Order, error)
 	UpdateOrder(ctx context.Context, o *Order) error
+	UpdatePendingOrder(ctx context.Context, o *Order) error
 	NextOrderNumber(ctx context.Context) (string, error)
 	FindCheckoutIdempotency(ctx context.Context, key string) (*checkoutIdempotencyRecord, error)
 	CreateCheckoutIdempotency(ctx context.Context, record *checkoutIdempotencyRecord) error
+	LockIdempotency(ctx context.Context, scope, key string) error
 }
 
 type ShippingWeightSnapshotRepository interface {
@@ -327,6 +331,32 @@ func (r *SQLRepository) UpdateOrder(ctx context.Context, o *Order) error {
 	return nil
 }
 
+func (r *SQLRepository) UpdatePendingOrder(ctx context.Context, o *Order) error {
+	updates := map[string]any{
+		"customer_name": o.CustomerName, "customer_phone_raw": o.CustomerPhoneRaw,
+		"customer_phone_normalized": o.CustomerPhoneNormalized, "customer_email": o.CustomerEmail,
+		"billing_name": o.BillingName, "billing_address": o.BillingAddress,
+		"delivery_address": o.DeliveryAddress, "district": o.District, "area": o.Area,
+		"delivery_zone": o.DeliveryZone, "delivery_charge": o.DeliveryCharge,
+		"discount": o.Discount, "total": o.Total, "rounding_adjustment": o.RoundingAdjustment,
+		"advance_required": o.AdvanceRequired, "amount_due": o.AmountDue,
+		"payment_plan": o.PaymentPlan, "primary_payment_method": o.PrimaryPaymentMethod,
+		"remaining_payment_method": o.RemainingPaymentMethod,
+		"notes_customer":           o.NotesCustomer, "notes_admin": o.NotesAdmin,
+		"updated_at": time.Now().UTC(),
+	}
+	result := r.db.WithContext(ctx).Model(&Order{}).
+		Where("id = ? AND order_status = ?", o.ID, OrderStatusPendingConfirmation).
+		Updates(updates)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrOrderNotModifiable
+	}
+	return nil
+}
+
 func (r *SQLRepository) NextOrderNumber(ctx context.Context) (string, error) {
 	now := time.Now().In(time.FixedZone("BDT", 6*3600)) // Bangladesh Local Time
 	dateStr := now.Format("060102")                     // YYMMDD format
@@ -339,7 +369,7 @@ func (r *SQLRepository) NextOrderNumber(ctx context.Context) (string, error) {
 			SELECT COALESCE(MAX(CAST(substring(order_number FROM '^TM-[0-9]{6}-([0-9]+)$') AS bigint)), 0) AS last_value
 			FROM orders
 			WHERE order_number LIKE ?
-		)
+)
 		INSERT INTO order_number_counters (order_date, last_value)
 		SELECT ?::date, existing.last_value + 1 FROM existing
 		ON CONFLICT (order_date) DO UPDATE
@@ -351,6 +381,10 @@ func (r *SQLRepository) NextOrderNumber(ctx context.Context) (string, error) {
 	}
 
 	return fmt.Sprintf("TM-%s-%04d", dateStr, value), nil
+}
+
+func (r *SQLRepository) LockIdempotency(ctx context.Context, scope, key string) error {
+	return commandidempotency.Lock(ctx, r.db, scope, key)
 }
 
 // --- Helpers ---

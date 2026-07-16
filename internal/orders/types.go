@@ -267,6 +267,7 @@ type CatalogReader interface {
 
 type DropReader interface {
 	GetDrop(ctx context.Context, dropID string) (*DropInfo, error)
+	GetDropForCheckout(ctx context.Context, dropID string) (*DropInfo, error)
 	GetPreorderVariant(ctx context.Context, dropID, variantID string) (*PreorderVariantInfo, error)
 }
 

@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"trendmerch-api/internal/documents"
+	commandidempotency "trendmerch-api/internal/idempotency"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -75,6 +76,9 @@ func (s *readyStockPaymentAttempts) Submit(ctx context.Context, customerID, orde
 	hash := operationRequestHash("payment_attempt_submit", cmd)
 	var result PaymentAttempt
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopePaymentAttempt, key); err != nil {
+			return err
+		}
 		if err := tx.Where("idempotency_key = ?", key).First(&result).Error; err == nil {
 			if result.OrderID != orderID || result.CustomerID != customerID || result.RequestHash != hash {
 				return inventory.ErrIdempotencyConflict
@@ -153,6 +157,9 @@ func (s *readyStockPaymentAttempts) Verify(ctx context.Context, attemptID, key s
 	hash := operationRequestHash("payment_attempt_verify", attemptID)
 	var result PaymentAttempt
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopePaymentAttempt, key); err != nil {
+			return err
+		}
 		var command paymentAttemptCommand
 		if err := tx.Where("idempotency_key = ?", key).First(&command).Error; err == nil {
 			if command.PaymentAttemptID != attemptID || command.Operation != "verify" || command.RequestHash != hash {
@@ -261,6 +268,9 @@ func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, 
 	}{AttemptID: attemptID, Reason: reason, Note: note})
 	var result PaymentAttempt
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopePaymentAttempt, key); err != nil {
+			return err
+		}
 		var command paymentAttemptCommand
 		if err := tx.Where("idempotency_key = ?", key).First(&command).Error; err == nil {
 			if command.PaymentAttemptID != attemptID || command.Operation != "reject" || command.RequestHash != hash {

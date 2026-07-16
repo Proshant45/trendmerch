@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"trendmerch-api/internal/documents"
+	commandidempotency "trendmerch-api/internal/idempotency"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -315,6 +316,9 @@ func (s *readyStockFinancial) RecordCourierPayout(ctx context.Context, orderID, 
 func (s *readyStockFinancial) record(ctx context.Context, orderID, key, kind, requestHash string, actor LifecycleActor, fn func(*gorm.DB, *Order) error) (*OrderResponse, error) {
 	var response OrderResponse
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeOrderPayment, key); err != nil {
+			return err
+		}
 		var existing PaymentRecord
 		if err := tx.Where("idempotency_key = ?", key).First(&existing).Error; err == nil {
 			if existing.OrderID != orderID || existing.Kind != kind || existing.RequestHash != requestHash {

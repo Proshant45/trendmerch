@@ -13,6 +13,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	commandidempotency "trendmerch-api/internal/idempotency"
 )
 
 type LifecycleActor struct {
@@ -307,6 +309,9 @@ func NewLifecycleStore(db *gorm.DB) LifecycleStore { return &SQLLifecycleStore{d
 func (s *SQLLifecycleStore) ApplyLifecycleCommand(ctx context.Context, cmd LifecycleCommand) (*Drop, error) {
 	var result Drop
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeDropLifecycle, cmd.IdempotencyKey); err != nil {
+			return err
+		}
 		var prior lifecycleTransitionRecord
 		if err := tx.Where("idempotency_key = ?", cmd.IdempotencyKey).First(&prior).Error; err == nil {
 			if prior.AggregateID != cmd.Drop.ID || prior.RequestHash != cmd.RequestHash {
@@ -401,6 +406,9 @@ func (s *SQLLifecycleStore) ApplyLifecycleCommand(ctx context.Context, cmd Lifec
 func (s *SQLLifecycleStore) RestoreReadyStock(ctx context.Context, dropID, productID, key string, actor LifecycleActor) error {
 	hash := lifecycleHash("restore_ready_stock", dropID+":"+productID, nil)
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeDropLifecycle, key); err != nil {
+			return err
+		}
 		var prior lifecycleTransitionRecord
 		if err := tx.Where("idempotency_key=?", key).First(&prior).Error; err == nil {
 			if prior.AggregateType != "product" || prior.AggregateID != productID || prior.RequestHash != hash {

@@ -16,6 +16,21 @@ func NewDropCampaignReader(dropsRepo drops.Repository) DropReader {
 
 func (r *DropCampaignReader) GetDrop(ctx context.Context, dropID string) (*DropInfo, error) {
 	d, err := r.dropsRepo.FindDropByID(ctx, dropID)
+	return dropInfoFromModel(d, err)
+}
+
+func (r *DropCampaignReader) GetDropForCheckout(ctx context.Context, dropID string) (*DropInfo, error) {
+	lockingRepo, ok := r.dropsRepo.(interface {
+		FindDropByIDForUpdate(context.Context, string) (*drops.Drop, error)
+	})
+	if !ok {
+		return r.GetDrop(ctx, dropID)
+	}
+	d, err := lockingRepo.FindDropByIDForUpdate(ctx, dropID)
+	return dropInfoFromModel(d, err)
+}
+
+func dropInfoFromModel(d *drops.Drop, err error) (*DropInfo, error) {
 	if err != nil {
 		return nil, err
 	}

@@ -129,6 +129,8 @@ func (r *fakeRepository) CreateCheckoutIdempotency(ctx context.Context, record *
 	return nil
 }
 
+func (r *fakeRepository) LockIdempotency(context.Context, string, string) error { return nil }
+
 func (r *fakeRepository) CreateOrder(ctx context.Context, o *Order) error {
 	if o.ID == "" {
 		o.ID = "ord-" + o.OrderNumber
@@ -190,6 +192,13 @@ func (r *fakeRepository) ListOrders(ctx context.Context, filter OrderFilter) (in
 func (r *fakeRepository) UpdateOrder(ctx context.Context, o *Order) error {
 	r.orders[o.ID] = o
 	return nil
+}
+
+func (r *fakeRepository) UpdatePendingOrder(ctx context.Context, o *Order) error {
+	if o.OrderStatus != OrderStatusPendingConfirmation {
+		return ErrOrderNotModifiable
+	}
+	return r.UpdateOrder(ctx, o)
 }
 
 func (r *fakeRepository) NextOrderNumber(ctx context.Context) (string, error) {
@@ -351,6 +360,10 @@ func (dr *fakeDropReader) GetDrop(ctx context.Context, dropID string) (*DropInfo
 		return nil, errors.New("drop not found")
 	}
 	return d, nil
+}
+
+func (dr *fakeDropReader) GetDropForCheckout(ctx context.Context, dropID string) (*DropInfo, error) {
+	return dr.GetDrop(ctx, dropID)
 }
 
 func (dr *fakeDropReader) GetPreorderVariant(ctx context.Context, dropID, variantID string) (*PreorderVariantInfo, error) {

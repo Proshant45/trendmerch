@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"trendmerch-api/internal/customer"
+	commandidempotency "trendmerch-api/internal/idempotency"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -111,6 +112,9 @@ func (s *readyStockCheckout) Create(ctx context.Context, customerID, key string,
 	requestHash := operationRequestHash("ready_stock_checkout", req)
 	var result ReadyStockCheckoutConfirmationResponse
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeCheckout, key); err != nil {
+			return err
+		}
 		var prior checkoutIdempotencyRecord
 		if err := tx.Where("key = ?", key).First(&prior).Error; err == nil {
 			if prior.Operation != "checkout.create" || prior.RequestHash != requestHash || prior.ResourceID == nil {

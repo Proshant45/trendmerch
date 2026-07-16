@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Repository interface {
@@ -37,6 +38,14 @@ type Repository interface {
 	UpdateDropVariant(ctx context.Context, dv *DropVariant) error
 	DeleteDropVariant(ctx context.Context, id string) error
 	HasOverlappingProductWindow(ctx context.Context, productID, excludingDropID string, startsAt, closesAt time.Time) (bool, error)
+}
+
+func (r *SQLRepository) FindDropByIDForUpdate(ctx context.Context, id string) (*Drop, error) {
+	var d Drop
+	if err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&d, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &d, nil
 }
 
 func (r *SQLRepository) FindActiveTermVariant(ctx context.Context, dropID, variantID string) (*ActiveTermVariant, error) {

@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	commandidempotency "trendmerch-api/internal/idempotency"
 )
 
 type SQLStore struct{ db *gorm.DB }
@@ -42,6 +44,9 @@ func commandHash(value any) string {
 func (s *SQLStore) ApplyMovement(ctx context.Context, cmd MovementCommand) (*Balance, error) {
 	var result Balance
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeInventory, cmd.IdempotencyKey); err != nil {
+			return err
+		}
 		hash := commandHash(cmd)
 		var prior idempotencyRecord
 		err := tx.Where("key = ?", cmd.IdempotencyKey).First(&prior).Error
@@ -102,6 +107,9 @@ func (s *SQLStore) Reserve(ctx context.Context, cmd ReserveCommand) (*Reservatio
 	var reservation Reservation
 	var balance Balance
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeInventory, cmd.IdempotencyKey); err != nil {
+			return err
+		}
 		hash := commandHash(cmd)
 		var prior idempotencyRecord
 		err := tx.Where("key = ?", cmd.IdempotencyKey).First(&prior).Error
@@ -157,6 +165,9 @@ func (s *SQLStore) transitionReservation(ctx context.Context, cmd ReservationCom
 	var balance Balance
 	operation := "inventory." + target
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeInventory, cmd.IdempotencyKey); err != nil {
+			return err
+		}
 		hash := commandHash(cmd)
 		var prior idempotencyRecord
 		err := tx.Where("key = ?", cmd.IdempotencyKey).First(&prior).Error

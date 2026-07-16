@@ -13,6 +13,7 @@ import (
 
 	"trendmerch-api/internal/catalog"
 	"trendmerch-api/internal/documents"
+	commandidempotency "trendmerch-api/internal/idempotency"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -448,6 +449,9 @@ func (s *readyStockLifecycle) run(ctx context.Context, orderID, key, expectedSta
 	}
 	var response OrderResponse
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeOrderLifecycle, key); err != nil {
+			return err
+		}
 		var prior lifecycleTransition
 		if err := tx.Where("idempotency_key = ?", key).First(&prior).Error; err == nil {
 			if prior.AggregateID != orderID || prior.ToState != expectedState || prior.RequestHash != requestHash {

@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	commandidempotency "trendmerch-api/internal/idempotency"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -92,6 +93,9 @@ func (s *readyStockReturns) Request(ctx context.Context, orderID, key string, cm
 	requestHash := returnRequestHash(cmd)
 	var result ReturnRecord
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeReturn, key); err != nil {
+			return err
+		}
 		if err := tx.Preload("Items").Where("idempotency_key = ?", key).First(&result).Error; err == nil {
 			if result.OrderID != orderID || result.RequestHash != requestHash {
 				return inventory.ErrIdempotencyConflict
@@ -156,6 +160,9 @@ func (s *readyStockReturns) Inspect(ctx context.Context, returnID, key string, c
 	requestHash := inspectReturnRequestHash(cmd)
 	var result ReturnRecord
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeReturn, key); err != nil {
+			return err
+		}
 		var prior lifecycleTransition
 		if err := tx.Where("idempotency_key = ?", key).First(&prior).Error; err == nil {
 			if prior.AggregateID != returnID || prior.RequestHash != requestHash {
@@ -258,6 +265,9 @@ func (s *readyStockReturns) LinkExchange(ctx context.Context, returnID, key stri
 	requestHash := operationRequestHash("exchange_link", cmd)
 	var result ReturnRecord
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := commandidempotency.Lock(ctx, tx, commandidempotency.ScopeReturn, key); err != nil {
+			return err
+		}
 		var prior lifecycleTransition
 		if err := tx.Where("idempotency_key = ?", key).First(&prior).Error; err == nil {
 			if prior.AggregateID != returnID || prior.RequestHash != requestHash {

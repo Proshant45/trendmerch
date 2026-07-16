@@ -12,10 +12,12 @@ import { CartProvider, cartItemVariantLabel, cartKey, useCart } from "@/componen
 import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
+import { ManualPaymentInstructions } from "@/components/storefront/manual-payment-instructions";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
 import { checkoutPreorder, checkoutReadyStock, quoteReadyStock, submitPaymentAttempt, updateCustomerProfile } from "@/lib/api/customer";
 import { clearCheckoutIdempotencyKey, getCheckoutIdempotencyKey } from "@/lib/idempotency";
 import { poishaToTaka } from "@/lib/format/money";
+import { listPublicManualPaymentMethods, type ManualPaymentMethodCode, type PublicManualPaymentMethod } from "@/lib/api/payment-methods";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -49,7 +51,8 @@ function CheckoutForm() {
   });
 
   const [paymentMethod, setPaymentMethod] = useState<"manual" | "cod">("cod");
-  const [manualPaymentMethod, setManualPaymentMethod] = useState<"bkash_manual" | "nagad_manual">("bkash_manual");
+  const [manualPaymentMethod, setManualPaymentMethod] = useState<ManualPaymentMethodCode>("bkash_manual");
+  const [manualPaymentMethods, setManualPaymentMethods] = useState<PublicManualPaymentMethod[] | null>(null);
   const [paymentInfo, setPaymentInfo] = useState({
     senderNumber: "",
     txId: "",
@@ -87,6 +90,19 @@ function CheckoutForm() {
     }
     initAuth();
   }, [router]);
+
+  useEffect(() => {
+    listPublicManualPaymentMethods()
+      .then((methods) => {
+        setManualPaymentMethods(methods);
+        setManualPaymentMethod((current) =>
+          methods.some((method) => method.method === current) || !methods[0]
+            ? current
+            : methods[0].method,
+        );
+      })
+      .catch(() => setManualPaymentMethods([]));
+  }, []);
 
   // Check if cart has preorder campaign items
   const hasPreorders = useMemo(() => {
@@ -160,6 +176,9 @@ function CheckoutForm() {
       ? displayedGrandTotal
       : Math.min(displayedGrandTotal, preorderAdvance)
     : displayedGrandTotal;
+  const manualPaymentAvailable = Boolean(
+    manualPaymentMethods?.some((method) => method.method === manualPaymentMethod),
+  );
 
   const couponLabel = useMemo(() => {
     if (!appliedCoupon) return "";
@@ -239,6 +258,10 @@ function CheckoutForm() {
 
     // Payment validation
     if (paymentMethod === "manual") {
+      if (!manualPaymentMethods?.some((method) => method.method === manualPaymentMethod)) {
+        toast.error("Manual payment is temporarily unavailable.");
+        return;
+      }
       if (!quote && !hasPreorders) {
         toast.error("Pricing quote is still loading. Please try again.");
         return;
@@ -601,15 +624,18 @@ function CheckoutForm() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* bKash/Mobile option */}
               <label
-                className={`p-4 rounded-lg border cursor-pointer flex items-start space-x-3 transition-all ${
-                  paymentMethod === "manual"
+                className={`p-4 rounded-lg border flex items-start space-x-3 transition-all ${
+                  !manualPaymentAvailable
+                    ? "opacity-40 cursor-not-allowed border-border bg-muted/40 text-muted-foreground/60"
+                    : paymentMethod === "manual"
                     ? "border-brand-accent-ink bg-brand-accent-ink/5 text-foreground"
-                    : "border-border bg-muted text-muted-foreground hover:border-brand-accent-ink/30"
+                    : "cursor-pointer border-border bg-muted text-muted-foreground hover:border-brand-accent-ink/30"
                 }`}
               >
                 <input
                   type="radio"
                   name="paymentMethod"
+                  disabled={!manualPaymentAvailable}
                   checked={paymentMethod === "manual"}
                   onChange={() => setPaymentMethod("manual")}
                   className="hidden"
@@ -654,29 +680,13 @@ function CheckoutForm() {
             {/* bKash Payment Instructions and input fields */}
             {paymentMethod === "manual" && (
               <div className="border-t border-border pt-5 space-y-4">
-                <select
-                  value={manualPaymentMethod}
-                  onChange={(event) => setManualPaymentMethod(event.target.value as "bkash_manual" | "nagad_manual")}
-                  className="w-full rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground"
-                >
-                  <option value="bkash_manual">bKash manual payment</option>
-                  <option value="nagad_manual">Nagad manual payment</option>
-                </select>
-                <div className="p-4 rounded-xl border border-border bg-muted space-y-2">
-                  <span className="text-[10px] font-mono font-black text-brand-accent-ink uppercase tracking-wider block">
-                    ● Send Money Instructions
-                  </span>
-                  <p className="text-[11px] text-muted-foreground leading-normal font-medium">
-                    Please use the bKash or Nagad app to send the amount due now:{" "}
-                    <strong className="text-foreground font-black font-mono">{paymentDueNow.toLocaleString()} BDT</strong> to our official wallet number:{" "}
-                    <strong className="text-brand-accent-ink font-black font-mono">01700-000000</strong>. Enter your Order name as a reference, then fill in the transaction logs below:
-                  </p>
-                  {hasPreorders && paymentDueNow < displayedGrandTotal && (
-                    <p className="text-xs text-muted-foreground leading-normal font-medium">
-                      The remaining {(displayedGrandTotal - paymentDueNow).toLocaleString()} BDT is due according to this drop&apos;s payment terms.
-                    </p>
-                  )}
-                </div>
+                <ManualPaymentInstructions
+                  methods={manualPaymentMethods}
+                  selectedMethod={manualPaymentMethod}
+                  onMethodChange={setManualPaymentMethod}
+                  amountDue={paymentDueNow}
+                  remainingAmount={hasPreorders ? displayedGrandTotal - paymentDueNow : 0}
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col space-y-1.5">
@@ -831,7 +841,7 @@ function CheckoutForm() {
                   form.requestSubmit();
                 }
               }}
-              disabled={isSubmitting}
+              disabled={isSubmitting || (paymentMethod === "manual" && !manualPaymentAvailable)}
               className={`w-full py-3.5 rounded font-black text-xs uppercase tracking-widest transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center space-x-2 ${
                 hasPreorders
                   ? "bg-brand-accent text-white hover:bg-brand-accent-hover"

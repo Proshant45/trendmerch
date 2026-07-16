@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import type { BusinessProfile } from "@/lib/api/documents"
+import type { AdminManualPaymentMethod } from "@/lib/api/payment-methods"
 import {
   updateBusinessProfileAction,
   type BusinessProfileFormState,
@@ -18,7 +19,7 @@ function FieldError({ messages }: { messages?: string[] }) {
   ) : null
 }
 
-export function BusinessProfileForm({ profile }: { profile?: BusinessProfile }) {
+export function BusinessProfileForm({ profile, paymentMethods = [] }: { profile?: BusinessProfile; paymentMethods?: AdminManualPaymentMethod[] }) {
   const [state, action, pending] = useActionState<
     BusinessProfileFormState,
     FormData
@@ -58,6 +59,35 @@ export function BusinessProfileForm({ profile }: { profile?: BusinessProfile }) 
           <Textarea id="address" name="address" defaultValue={profile?.address ?? ""} rows={3} required />
           <FieldError messages={state.fieldErrors?.address} />
         </div>
+      </fieldset>
+
+      <fieldset className="grid gap-5 border-t pt-6" disabled={pending}>
+        <legend className="mb-1 text-sm font-semibold">Manual payment destinations</legend>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Checkout shows only enabled methods. Enabling a method requires a valid Bangladesh wallet number.
+        </p>
+        {(["bkash_manual", "nagad_manual"] as const).map((method) => {
+          const prefix = method === "bkash_manual" ? "bkash" : "nagad"
+          const label = method === "bkash_manual" ? "bKash" : "Nagad"
+          const configured = paymentMethods.find((item) => item.method === method)
+          return (
+            <div key={method} className="grid gap-4 rounded-lg border p-4">
+              <label className="flex items-center gap-3 text-sm font-semibold">
+                <input type="checkbox" name={`${prefix}_enabled`} defaultChecked={configured?.enabled ?? false} className="size-4" />
+                Enable {label} at checkout
+              </label>
+              <div className="grid gap-2">
+                <Label htmlFor={`${prefix}_destination`}>{label} wallet number</Label>
+                <Input id={`${prefix}_destination`} name={`${prefix}_destination`} type="tel" defaultValue={configured?.destination ?? ""} placeholder="01XXXXXXXXX" />
+                <FieldError messages={state.fieldErrors?.[`${prefix}_destination`]} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor={`${prefix}_instructions`}>Customer instructions</Label>
+                <Textarea id={`${prefix}_instructions`} name={`${prefix}_instructions`} defaultValue={configured?.instructions ?? ""} rows={2} placeholder="For example: choose Send Money and include your order reference." />
+              </div>
+            </div>
+          )
+        })}
       </fieldset>
 
       <fieldset className="grid gap-5 border-t pt-6" disabled={pending}>

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { BusinessProfileForm } from "@/features/documents/components/business-profile-form"
 import { ApiError } from "@/lib/api/client"
 import { getBusinessProfile, type BusinessProfile } from "@/lib/api/documents"
+import { listAdminManualPaymentMethods, type AdminManualPaymentMethod } from "@/lib/api/payment-methods"
 import { requireAdminToken, requireAdminUser } from "@/lib/auth/session"
 
 export default async function BusinessProfilePage() {
@@ -14,11 +15,13 @@ export default async function BusinessProfilePage() {
 
   const token = await requireAdminToken()
   let profile: BusinessProfile | undefined
+  let paymentMethods: AdminManualPaymentMethod[] = []
   try {
     profile = await getBusinessProfile(token)
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 422) throw error
   }
+  paymentMethods = await listAdminManualPaymentMethods(token)
 
   return (
     <div className="pb-12">
@@ -35,7 +38,7 @@ export default async function BusinessProfilePage() {
             </div>
           </CardHeader>
           <CardContent>
-            <BusinessProfileForm profile={profile} />
+            <BusinessProfileForm profile={profile} paymentMethods={paymentMethods} />
           </CardContent>
         </Card>
 

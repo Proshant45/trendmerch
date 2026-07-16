@@ -235,14 +235,19 @@ type CatalogVariantInfo struct {
 }
 
 type DropInfo struct {
-	ID                      string
-	Code                    string
-	Status                  string
-	PaymentRule             string
-	AdvanceAmount           *int
-	StartsAt                *time.Time
-	ClosesAt                *time.Time
-	CorrectionWindowMinutes int
+	ID                       string
+	Code                     string
+	Name                     string
+	Slug                     string
+	Status                   string
+	PaymentRule              string
+	AdvanceAmount            *int
+	StartsAt                 *time.Time
+	ClosesAt                 *time.Time
+	EstimatedProductionStart *time.Time
+	EstimatedDeliveryStart   *time.Time
+	EstimatedDeliveryEnd     *time.Time
+	CorrectionWindowMinutes  int
 }
 
 type PreorderVariantInfo struct {
@@ -504,6 +509,31 @@ type CreatePreorderCheckoutRequest struct {
 	CouponCode           string                   `json:"coupon_code"`
 	NotesCustomer        string                   `json:"notes_customer"`
 	Items                []CreateOrderItemRequest `json:"items" binding:"required,min=1"`
+}
+
+type PreorderQuoteResponse struct {
+	Items                    []OrderItemResponse `json:"items"`
+	Subtotal                 int                 `json:"subtotal"`
+	DeliveryCharge           int                 `json:"delivery_charge"`
+	Discount                 int                 `json:"discount"`
+	CouponCode               string              `json:"coupon_code,omitempty"`
+	CouponType               string              `json:"coupon_type,omitempty"`
+	CouponDiscount           int                 `json:"coupon_discount"`
+	CouponShippingDiscount   int                 `json:"coupon_shipping_discount"`
+	RoundingAdjustment       int                 `json:"rounding_adjustment"`
+	Total                    int                 `json:"total"`
+	RequiredAdvance          int                 `json:"required_advance"`
+	AmountDueNow             int                 `json:"amount_due_now"`
+	PaymentRule              string              `json:"payment_rule"`
+	DropID                   string              `json:"drop_id"`
+	DropCode                 string              `json:"drop_code"`
+	DropName                 string              `json:"drop_name"`
+	DropSlug                 string              `json:"drop_slug"`
+	ClosesAt                 *time.Time          `json:"closes_at,omitempty"`
+	EstimatedProductionStart *time.Time          `json:"estimated_production_start,omitempty"`
+	EstimatedDeliveryStart   *time.Time          `json:"estimated_delivery_start,omitempty"`
+	EstimatedDeliveryEnd     *time.Time          `json:"estimated_delivery_end,omitempty"`
+	ExpiresAt                time.Time           `json:"expires_at"`
 }
 
 type UpdateOrderRequest struct {

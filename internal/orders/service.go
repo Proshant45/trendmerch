@@ -15,6 +15,7 @@ type Service interface {
 	// Orders
 	CreateOrder(ctx context.Context, req CreateOrderRequest) (*OrderResponse, error)
 	CreatePreorderCheckout(ctx context.Context, customerID, idempotencyKey string, req CreatePreorderCheckoutRequest) (*OrderResponse, error)
+	QuotePreorder(ctx context.Context, customerID string, req CreatePreorderCheckoutRequest) (*PreorderQuoteResponse, error)
 	GetOrder(ctx context.Context, id string) (*OrderResponse, error)
 	GetOrderByNumber(ctx context.Context, number string) (*OrderResponse, error)
 	ListOrders(ctx context.Context, filter OrderFilter) (*OrderListResponse, error)
@@ -50,8 +51,8 @@ func NewService(repo Repository, catalogReader CatalogReader, dropReader DropRea
 
 func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*OrderResponse, error) {
 	var result *OrderResponse
-	err := s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader, documentService OrderDocumentIssuer) error {
-		created, err := s.createOrder(ctx, req, repo, catalogReader)
+	err := s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader, dropReader DropReader, documentService OrderDocumentIssuer) error {
+		created, err := s.createOrder(ctx, req, repo, catalogReader, dropReader, time.Now().UTC())
 		if err != nil {
 			return err
 		}
@@ -70,14 +71,37 @@ func (s *service) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Ord
 	return result, err
 }
 
-func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo Repository, catalogReader CatalogReader) (*OrderResponse, error) {
-	// 1. Use CustomerReader to find or create customer by phone
+func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo Repository, catalogReader CatalogReader, dropReader DropReader, now time.Time) (*OrderResponse, error) {
 	custInfo, err := s.customerReader.GetOrCreateByPhone(ctx, req.CustomerPhoneRaw, req.CustomerName)
 	if err != nil {
 		return nil, err
 	}
+	order, err := s.resolveOrder(ctx, req, repo, catalogReader, dropReader, custInfo, now)
+	if err != nil {
+		return nil, err
+	}
+	order.OrderNumber, err = repo.NextOrderNumber(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := repo.CreateOrder(ctx, order); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(req.CouponCode) != "" {
+		promotions, ok := repo.(PreorderPromotionRepository)
+		if !ok {
+			return nil, ErrCouponNotEligible
+		}
+		if err := promotions.RecordPreorderCoupon(ctx, order); err != nil {
+			return nil, err
+		}
+	}
+	response := ToOrderResponse(order)
+	return &response, nil
+}
 
-	// 2. Resolve Payment Plan
+func (s *service) resolveOrder(ctx context.Context, req CreateOrderRequest, repo Repository, catalogReader CatalogReader, dropReader DropReader, custInfo *CustomerInfo, now time.Time) (*Order, error) {
+	// 1. Resolve Payment Plan
 	switch req.PaymentPlan {
 	case PaymentPlanCODOnly, PaymentPlanFullPrepaid, PaymentPlanAdvanceThenCOD, PaymentPlanAdvanceThenManual, PaymentPlanManualFull:
 		// valid
@@ -118,7 +142,7 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 		if itemReq.DropID == "" {
 			varInfo, err = catalogReader.GetSellableVariant(ctx, itemReq.VariantID)
 		} else {
-			preorderVariant, err = s.dropReader.GetPreorderVariant(ctx, itemReq.DropID, itemReq.VariantID)
+			preorderVariant, err = dropReader.GetPreorderVariant(ctx, itemReq.DropID, itemReq.VariantID)
 			if err != nil {
 				return nil, err
 			}
@@ -167,14 +191,13 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 			requiredAdvanceSnapshot = preorderVariant.RequiredAdvance
 
 			// Validate Drop campaign is active
-			dropInfo, err := s.dropReader.GetDrop(ctx, itemReq.DropID)
+			dropInfo, err := dropReader.GetDrop(ctx, itemReq.DropID)
 			if err != nil {
 				return nil, err
 			}
 			if dropInfo.Status != "live" {
 				return nil, ErrDropNotLive
 			}
-			now := time.Now().UTC()
 			if dropInfo.StartsAt != nil && now.Before(*dropInfo.StartsAt) {
 				return nil, ErrDropNotLive
 			}
@@ -227,7 +250,7 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 
 	// Validate Drop Payment Rule
 	if firstFulfillmentType == "preorder" && firstDropID != "" {
-		dropInfo, err := s.dropReader.GetDrop(ctx, firstDropID)
+		dropInfo, err := dropReader.GetDrop(ctx, firstDropID)
 		if err != nil {
 			return nil, err
 		}
@@ -270,14 +293,7 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 		advanceRequired = total
 	}
 
-	// 5. Generate order number
-	orderNum, err := repo.NextOrderNumber(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	o := &Order{
-		OrderNumber:             orderNum,
 		CustomerID:              &custInfo.ID,
 		CustomerName:            firstNonEmpty(strings.TrimSpace(req.CustomerName), custInfo.Name),
 		CustomerPhoneRaw:        custInfo.PhoneRaw,
@@ -313,22 +329,16 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 		Items:                   orderItems,
 	}
 
-	// 6. Save Order to Database
-	if err := repo.CreateOrder(ctx, o); err != nil {
-		return nil, err
-	}
 	if strings.TrimSpace(req.CouponCode) != "" {
 		promotions, ok := repo.(PreorderPromotionRepository)
 		if !ok || o.OrderType != OrderTypePreorder {
 			return nil, ErrCouponNotEligible
 		}
-		if err := promotions.ApplyPreorderCoupon(ctx, o, req.CouponCode); err != nil {
+		if err := promotions.ResolvePreorderCoupon(ctx, o, req.CouponCode, now); err != nil {
 			return nil, err
 		}
 	}
-
-	resp := ToOrderResponse(o)
-	return &resp, nil
+	return o, nil
 }
 
 func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempotencyKey string, req CreatePreorderCheckoutRequest) (*OrderResponse, error) {
@@ -352,40 +362,12 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 	if len(req.Items) == 0 || req.Items[0].DropID == "" {
 		return nil, ErrPreorderVariantUnavailable
 	}
-	dropInfo, err := s.dropReader.GetDrop(ctx, req.Items[0].DropID)
-	if err != nil {
-		return nil, err
-	}
-	paymentPlan, remainingPaymentMethod, err := preorderPaymentPlan(dropInfo.PaymentRule, req.PrimaryPaymentMethod)
-	if err != nil {
-		return nil, err
-	}
-
-	orderRequest := CreateOrderRequest{
-		CustomerName:           customerName,
-		CustomerPhoneRaw:       customerInfo.PhoneRaw,
-		CustomerEmail:          customerEmail,
-		BillingName:            req.BillingName,
-		BillingAddress:         req.BillingAddress,
-		DeliveryAddress:        req.DeliveryAddress,
-		District:               req.District,
-		Area:                   req.Area,
-		DeliveryZone:           req.DeliveryZone,
-		SourcePlatform:         "storefront",
-		OrderType:              OrderTypePreorder,
-		PaymentPlan:            paymentPlan,
-		PrimaryPaymentMethod:   req.PrimaryPaymentMethod,
-		RemainingPaymentMethod: remainingPaymentMethod,
-		NotesCustomer:          req.NotesCustomer,
-		CouponCode:             req.CouponCode,
-		Items:                  req.Items,
-	}
 	requestHash := operationRequestHash("preorder_checkout", struct {
 		CustomerID string
 		Request    CreatePreorderCheckoutRequest
 	}{CustomerID: customerID, Request: req})
 	var result *OrderResponse
-	err = s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader, documentService OrderDocumentIssuer) error {
+	err = s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader, dropReader DropReader, documentService OrderDocumentIssuer) error {
 		prior, err := repo.FindCheckoutIdempotency(ctx, idempotencyKey)
 		if err != nil {
 			return err
@@ -413,7 +395,23 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		if !enabled {
 			return ErrPaymentMethodUnavailable
 		}
-		created, err := s.createOrder(ctx, orderRequest, repo, catalogReader)
+		dropInfo, err := dropReader.GetDrop(ctx, req.Items[0].DropID)
+		if err != nil {
+			return err
+		}
+		paymentPlan, remainingPaymentMethod, err := preorderPaymentPlan(dropInfo.PaymentRule, req.PrimaryPaymentMethod)
+		if err != nil {
+			return err
+		}
+		orderRequest := CreateOrderRequest{
+			CustomerName: customerName, CustomerPhoneRaw: customerInfo.PhoneRaw, CustomerEmail: customerEmail,
+			BillingName: req.BillingName, BillingAddress: req.BillingAddress, DeliveryAddress: req.DeliveryAddress,
+			District: req.District, Area: req.Area, DeliveryZone: req.DeliveryZone, SourcePlatform: "storefront",
+			OrderType: OrderTypePreorder, PaymentPlan: paymentPlan, PrimaryPaymentMethod: req.PrimaryPaymentMethod,
+			RemainingPaymentMethod: remainingPaymentMethod, NotesCustomer: req.NotesCustomer,
+			CouponCode: req.CouponCode, Items: req.Items,
+		}
+		created, err := s.createOrder(ctx, orderRequest, repo, catalogReader, dropReader, time.Now().UTC())
 		if err != nil {
 			return err
 		}
@@ -431,6 +429,70 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		return nil
 	})
 	return result, err
+}
+
+func (s *service) QuotePreorder(ctx context.Context, customerID string, req CreatePreorderCheckoutRequest) (*PreorderQuoteResponse, error) {
+	customerInfo, err := s.customerReader.GetCustomer(ctx, customerID)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.Items) == 0 || req.Items[0].DropID == "" {
+		return nil, ErrPreorderVariantUnavailable
+	}
+	var quote *PreorderQuoteResponse
+	err = s.transactions.Run(ctx, func(repo Repository, catalogReader CatalogReader, dropReader DropReader, _ OrderDocumentIssuer) error {
+		now := time.Now().UTC()
+		paymentMethods, ok := repo.(ManualPaymentMethodReader)
+		if !ok {
+			return ErrPaymentMethodUnavailable
+		}
+		enabled, checkErr := paymentMethods.IsManualPaymentMethodEnabled(ctx, req.PrimaryPaymentMethod)
+		if checkErr != nil {
+			return checkErr
+		}
+		if !enabled {
+			return ErrPaymentMethodUnavailable
+		}
+		dropInfo, err := dropReader.GetDrop(ctx, req.Items[0].DropID)
+		if err != nil {
+			return err
+		}
+		paymentPlan, remainingPaymentMethod, err := preorderPaymentPlan(dropInfo.PaymentRule, req.PrimaryPaymentMethod)
+		if err != nil {
+			return err
+		}
+		orderRequest := CreateOrderRequest{
+			CustomerName:     firstNonEmpty(strings.TrimSpace(req.CustomerName), customerInfo.Name),
+			CustomerPhoneRaw: customerInfo.PhoneRaw, CustomerEmail: firstNonEmpty(strings.TrimSpace(req.CustomerEmail), customerInfo.Email),
+			BillingName: req.BillingName, BillingAddress: req.BillingAddress, DeliveryAddress: req.DeliveryAddress,
+			District: req.District, Area: req.Area, DeliveryZone: req.DeliveryZone, SourcePlatform: "storefront",
+			OrderType: OrderTypePreorder, PaymentPlan: paymentPlan, PrimaryPaymentMethod: req.PrimaryPaymentMethod,
+			RemainingPaymentMethod: remainingPaymentMethod, CouponCode: req.CouponCode, Items: req.Items,
+		}
+		resolved, resolveErr := s.resolveOrder(ctx, orderRequest, repo, catalogReader, dropReader, customerInfo, now)
+		if resolveErr != nil {
+			return resolveErr
+		}
+		created := ToOrderResponse(resolved)
+		expiresAt := now.Add(5 * time.Minute)
+		if dropInfo.ClosesAt != nil && dropInfo.ClosesAt.Before(expiresAt) {
+			expiresAt = *dropInfo.ClosesAt
+		}
+		quote = &PreorderQuoteResponse{
+			Items: created.Items, Subtotal: created.Subtotal, DeliveryCharge: created.DeliveryCharge,
+			Discount: created.Discount, CouponCode: created.CouponCode, CouponType: created.CouponType,
+			CouponDiscount: created.CouponDiscount, CouponShippingDiscount: created.CouponShippingDiscount,
+			RoundingAdjustment: created.RoundingAdjustment, Total: created.Total,
+			RequiredAdvance: created.AdvanceRequired, AmountDueNow: created.AdvanceRequired,
+			PaymentRule: dropInfo.PaymentRule, DropID: dropInfo.ID, DropCode: dropInfo.Code,
+			DropName: dropInfo.Name, DropSlug: dropInfo.Slug, ClosesAt: dropInfo.ClosesAt,
+			EstimatedProductionStart: dropInfo.EstimatedProductionStart,
+			EstimatedDeliveryStart:   dropInfo.EstimatedDeliveryStart, EstimatedDeliveryEnd: dropInfo.EstimatedDeliveryEnd,
+			ExpiresAt: expiresAt,
+		}
+		return nil
+	})
+	return quote, err
 }
 
 func firstNonEmpty(value, fallback string) string {

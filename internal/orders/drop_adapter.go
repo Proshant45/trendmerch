@@ -20,14 +20,19 @@ func (r *DropCampaignReader) GetDrop(ctx context.Context, dropID string) (*DropI
 		return nil, err
 	}
 	return &DropInfo{
-		ID:                      d.ID,
-		Code:                    d.Code,
-		Status:                  d.Status,
-		PaymentRule:             d.PaymentRule,
-		AdvanceAmount:           d.AdvanceAmount,
-		StartsAt:                d.StartsAt,
-		ClosesAt:                d.ClosesAt,
-		CorrectionWindowMinutes: d.CorrectionWindowMinutes,
+		ID:                       d.ID,
+		Code:                     d.Code,
+		Name:                     d.Name,
+		Slug:                     d.Slug,
+		Status:                   d.Status,
+		PaymentRule:              d.PaymentRule,
+		AdvanceAmount:            d.AdvanceAmount,
+		StartsAt:                 d.StartsAt,
+		ClosesAt:                 d.ClosesAt,
+		EstimatedProductionStart: d.EstimatedProductionStart,
+		EstimatedDeliveryStart:   d.EstimatedDeliveryStart,
+		EstimatedDeliveryEnd:     d.EstimatedDeliveryEnd,
+		CorrectionWindowMinutes:  d.CorrectionWindowMinutes,
 	}, nil
 }
 

@@ -578,6 +578,7 @@ type ProductResponse struct {
 	BasePrice        int                             `json:"base_price"`
 	IsFeatured       bool                            `json:"is_featured"`
 	Status           string                          `json:"status"`
+	SellingMode      string                          `json:"selling_mode"`
 	CreatedAt        time.Time                       `json:"created_at"`
 	UpdatedAt        time.Time                       `json:"updated_at"`
 	Variants         []VariantResponse               `json:"variants,omitempty"`
@@ -647,6 +648,7 @@ type PublicProductResponse struct {
 	ContentSections  []ProductContentSectionResponse `json:"content_sections,omitempty"`
 	BasePrice        int                             `json:"base_price"`
 	IsFeatured       bool                            `json:"is_featured"`
+	SellingMode      string                          `json:"selling_mode"`
 	Availability     AvailabilitySummary             `json:"availability"`
 	Variants         []PublicVariantResponse         `json:"variants,omitempty"`
 	Images           []PublicProductImageResponse    `json:"images,omitempty"`
@@ -729,12 +731,13 @@ func ToProductResponse(p *Product) ProductResponse {
 		Fabric: p.Fabric, GSM: p.GSM, Fit: p.Fit, PrintMethod: p.PrintMethod,
 		CareInstructions: p.CareInstructions, CountryOfOrigin: p.CountryOfOrigin,
 		ContentSections: ToProductContentSectionResponses(p.ContentSections), Sales: ToProductSaleResponses(p.Sales),
-		BasePrice:  p.BasePrice,
-		IsFeatured: p.IsFeatured,
-		Status:     p.Status,
-		CreatedAt:  p.CreatedAt,
-		UpdatedAt:  p.UpdatedAt,
-		Options:    p.Options,
+		BasePrice:   p.BasePrice,
+		IsFeatured:  p.IsFeatured,
+		Status:      p.Status,
+		SellingMode: p.SellingMode,
+		CreatedAt:   p.CreatedAt,
+		UpdatedAt:   p.UpdatedAt,
+		Options:     p.Options,
 	}
 	for i := range p.Variants {
 		resp.Variants = append(resp.Variants, ToVariantResponse(&p.Variants[i], p.BasePrice))
@@ -785,6 +788,7 @@ func ToPublicProductResponse(p *Product) PublicProductResponse {
 		ContentSections: ToProductContentSectionResponses(p.ContentSections),
 		BasePrice:       p.BasePrice,
 		IsFeatured:      p.IsFeatured,
+		SellingMode:     p.SellingMode,
 		Availability:    availabilitySummary(p.Variants),
 	}
 	optionNamesByValueID := make(map[string]string)

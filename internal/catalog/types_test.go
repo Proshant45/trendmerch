@@ -34,6 +34,23 @@ func TestAdminProductContentAndSalesDoNotExposePersistenceTimestamps(t *testing.
 	}
 }
 
+func TestAdminProductResponseIncludesSellingMode(t *testing.T) {
+	response := ToProductResponse(&Product{SellingMode: "preorder"})
+
+	if response.SellingMode != "preorder" {
+		t.Fatalf("expected selling mode %q, got %q", "preorder", response.SellingMode)
+	}
+}
+
+func TestPublicProductResponseIncludesSellingMode(t *testing.T) {
+	for _, mode := range []string{"ready_stock", "preorder", "unavailable"} {
+		response := ToPublicProductResponse(&Product{SellingMode: mode})
+		if response.SellingMode != mode {
+			t.Fatalf("expected public selling mode %q, got %q", mode, response.SellingMode)
+		}
+	}
+}
+
 func TestProductVariantTShirtTypeColumnMatchesMigration(t *testing.T) {
 	parsed, err := schema.Parse(&ProductVariant{}, &sync.Map{}, schema.NamingStrategy{})
 	if err != nil {

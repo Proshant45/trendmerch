@@ -130,7 +130,7 @@ func (r *SQLRepository) ListDrops(ctx context.Context, filter DropFilter) ([]Dro
 	}
 	if filter.Search != "" {
 		search := "%" + strings.ToLower(strings.TrimSpace(filter.Search)) + "%"
-		query = query.Where("LOWER(name) LIKE ? OR LOWER(code) LIKE ?", search, search)
+		query = query.Where("LOWER(name) LIKE ? OR LOWER(code) LIKE ? OR LOWER(slug) LIKE ?", search, search, search)
 	}
 
 	if err := query.Order("created_at desc").Find(&drops).Error; err != nil {

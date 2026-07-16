@@ -337,6 +337,25 @@ func (h *Handler) CreatePreorderCheckout(c *gin.Context) {
 	c.JSON(http.StatusCreated, resp)
 }
 
+func (h *Handler) QuotePreorder(c *gin.Context) {
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var req CreatePreorderCheckoutRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	resp, err := h.svc.QuotePreorder(c.Request.Context(), customerID, req)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 func (h *Handler) QuoteReadyStock(c *gin.Context) {
 	if h.checkout == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "ready-stock checkout unavailable"})

@@ -63,12 +63,13 @@ func (r *fakeCustomerReader) GetOrCreateByPhone(ctx context.Context, phoneRaw st
 }
 
 func testNewService(repo Repository, cr CatalogReader, dr DropReader) Service {
-	return NewService(repo, cr, dr, newFakeCustomerReader(), &fakeTransactionRunner{repo: repo, catalogReader: cr})
+	return NewService(repo, cr, dr, newFakeCustomerReader(), &fakeTransactionRunner{repo: repo, catalogReader: cr, dropReader: dr})
 }
 
 type fakeTransactionRunner struct {
 	repo           Repository
 	catalogReader  CatalogReader
+	dropReader     DropReader
 	documentIssuer OrderDocumentIssuer
 }
 
@@ -78,12 +79,12 @@ func (fakeDocumentIssuer) IssueInvoice(context.Context, string, string, document
 	return &documents.Document{}, nil
 }
 
-func (r *fakeTransactionRunner) Run(ctx context.Context, fn func(Repository, CatalogReader, OrderDocumentIssuer) error) error {
+func (r *fakeTransactionRunner) Run(ctx context.Context, fn func(Repository, CatalogReader, DropReader, OrderDocumentIssuer) error) error {
 	issuer := r.documentIssuer
 	if issuer == nil {
 		issuer = fakeDocumentIssuer{}
 	}
-	return fn(r.repo, r.catalogReader, issuer)
+	return fn(r.repo, r.catalogReader, r.dropReader, issuer)
 }
 
 type recordingDocumentIssuer struct{ invoices int }
@@ -691,7 +692,7 @@ func TestCreateOrderPreorderRequiresAdvance(t *testing.T) {
 	dr.addPreorderVariant("drop-1", "prod-1", "var-1", 700, 250)
 
 	issuer := &recordingDocumentIssuer{}
-	svc := NewService(repo, cr, dr, newFakeCustomerReader(), &fakeTransactionRunner{repo: repo, catalogReader: cr, documentIssuer: issuer})
+	svc := NewService(repo, cr, dr, newFakeCustomerReader(), &fakeTransactionRunner{repo: repo, catalogReader: cr, dropReader: dr, documentIssuer: issuer})
 
 	req := CreateOrderRequest{
 		CustomerName:     "Ahmed",
@@ -793,6 +794,107 @@ func TestCreatePreorderCheckoutUsesAuthenticatedCustomerAndDropTerms(t *testing.
 	}
 	if retried.ID != resp.ID || len(repo.orders) != 1 {
 		t.Fatalf("expected idempotent retry, got order %s with %d persisted orders", retried.ID, len(repo.orders))
+	}
+}
+
+func TestPreorderQuoteMatchesCreatedCommercialSnapshot(t *testing.T) {
+	setup := func() (*fakeRepository, *fakeCatalogReader, *fakeDropReader) {
+		repo := newFakeRepository()
+		catalogReader := newFakeCatalogReader()
+		dropReader := newFakeDropReader()
+		catalogReader.addProduct("prod-quote", "Quoted Product", 100000)
+		catalogReader.addVariant("var-quote", "prod-quote", "L", "Black", nil, 0)
+		dropReader.addDrop("drop-quote", "DROP-Q", "live", "advance_required", intPtr(40000))
+		dropReader.drops["drop-quote"].Name = "Quote Campaign"
+		dropReader.drops["drop-quote"].Slug = "quote-campaign"
+		closeAt := time.Now().UTC().Add(time.Hour)
+		deliveryStart := closeAt.Add(7 * 24 * time.Hour)
+		deliveryEnd := deliveryStart.Add(3 * 24 * time.Hour)
+		dropReader.drops["drop-quote"].ClosesAt = &closeAt
+		dropReader.drops["drop-quote"].EstimatedDeliveryStart = &deliveryStart
+		dropReader.drops["drop-quote"].EstimatedDeliveryEnd = &deliveryEnd
+		dropReader.addPreorderVariant("drop-quote", "prod-quote", "var-quote", 120000, 40000)
+		return repo, catalogReader, dropReader
+	}
+	request := CreatePreorderCheckoutRequest{
+		DeliveryAddress: "Dhaka", District: "Dhaka", DeliveryZone: DeliveryZoneInsideDhaka,
+		PrimaryPaymentMethod: PaymentMethodManualBKash,
+		Items:                []CreateOrderItemRequest{{ProductID: "prod-quote", VariantID: "var-quote", DropID: "drop-quote", Quantity: 2}},
+	}
+	quoteRepo, quoteCatalog, quoteDrops := setup()
+	quote, err := testNewService(quoteRepo, quoteCatalog, quoteDrops).QuotePreorder(t.Context(), "cust-1", request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quoteRepo.orders) != 0 || quoteRepo.orderNums != 0 {
+		t.Fatalf("quote must not persist orders or consume order numbers: orders=%d numbers=%d", len(quoteRepo.orders), quoteRepo.orderNums)
+	}
+	createRepo, createCatalog, createDrops := setup()
+	created, err := testNewService(createRepo, createCatalog, createDrops).CreatePreorderCheckout(t.Context(), "cust-1", "quote-parity", request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Subtotal != created.Subtotal || quote.DeliveryCharge != created.DeliveryCharge || quote.Total != created.Total || quote.RequiredAdvance != created.AdvanceRequired || quote.AmountDueNow != created.AdvanceRequired {
+		t.Fatalf("quote/create mismatch: quote=%#v created=%#v", quote, created)
+	}
+	if quote.DropName != "Quote Campaign" || quote.DropSlug != "quote-campaign" || quote.ClosesAt == nil || quote.EstimatedDeliveryStart == nil || quote.EstimatedDeliveryEnd == nil {
+		t.Fatalf("quote lost campaign promise: %#v", quote)
+	}
+}
+
+func TestPreorderQuoteRejectsInvalidCampaignInputsWithoutWriting(t *testing.T) {
+	newQuoteFixture := func() (*fakeRepository, *fakeCatalogReader, *fakeDropReader, CreatePreorderCheckoutRequest) {
+		repo := newFakeRepository()
+		catalogReader := newFakeCatalogReader()
+		dropReader := newFakeDropReader()
+		catalogReader.addProduct("prod-1", "Campaign Product", 100000)
+		catalogReader.addVariant("var-1", "prod-1", "L", "Black", nil, 0)
+		dropReader.addDrop("drop-1", "DROP-1", "live", "advance_required", intPtr(40000))
+		dropReader.addPreorderVariant("drop-1", "prod-1", "var-1", 120000, 40000)
+		request := CreatePreorderCheckoutRequest{
+			DeliveryAddress: "Dhaka", DeliveryZone: DeliveryZoneInsideDhaka,
+			PrimaryPaymentMethod: PaymentMethodManualBKash,
+			Items:                []CreateOrderItemRequest{{ProductID: "prod-1", VariantID: "var-1", DropID: "drop-1", Quantity: 1}},
+		}
+		return repo, catalogReader, dropReader, request
+	}
+
+	tests := []struct {
+		name string
+		want error
+		edit func(*fakeCatalogReader, *fakeDropReader, *CreatePreorderCheckoutRequest)
+	}{
+		{name: "closed drop", want: ErrDropNotLive, edit: func(_ *fakeCatalogReader, drops *fakeDropReader, _ *CreatePreorderCheckoutRequest) {
+			closed := time.Now().UTC().Add(-time.Second)
+			drops.drops["drop-1"].ClosesAt = &closed
+		}},
+		{name: "invalid variant", want: ErrProductNotFound, edit: func(_ *fakeCatalogReader, _ *fakeDropReader, request *CreatePreorderCheckoutRequest) {
+			request.Items[0].VariantID = "not-selected"
+		}},
+		{name: "mixed drops", want: ErrMixedDrops, edit: func(catalog *fakeCatalogReader, drops *fakeDropReader, request *CreatePreorderCheckoutRequest) {
+			catalog.addProduct("prod-2", "Other Campaign Product", 90000)
+			catalog.addVariant("var-2", "prod-2", "M", "Blue", nil, 0)
+			drops.addDrop("drop-2", "DROP-2", "live", "advance_required", intPtr(30000))
+			drops.addPreorderVariant("drop-2", "prod-2", "var-2", 110000, 30000)
+			request.Items = append(request.Items, CreateOrderItemRequest{ProductID: "prod-2", VariantID: "var-2", DropID: "drop-2", Quantity: 1})
+		}},
+		{name: "ineligible coupon", want: ErrCouponNotEligible, edit: func(_ *fakeCatalogReader, _ *fakeDropReader, request *CreatePreorderCheckoutRequest) {
+			request.CouponCode = "NOPE"
+		}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			repo, catalogReader, dropReader, request := newQuoteFixture()
+			test.edit(catalogReader, dropReader, &request)
+			_, err := testNewService(repo, catalogReader, dropReader).QuotePreorder(t.Context(), "cust-1", request)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("expected %v, got %v", test.want, err)
+			}
+			if len(repo.orders) != 0 || repo.orderNums != 0 {
+				t.Fatalf("rejected quote wrote state: orders=%d numbers=%d", len(repo.orders), repo.orderNums)
+			}
+		})
 	}
 }
 

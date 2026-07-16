@@ -77,6 +77,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	v1.POST("/checkout/ready-stock/quote", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.QuoteReadyStock)
 	v1.POST("/checkout/ready-stock", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.CreateReadyStockCheckout)
 	v1.POST("/checkout/preorder", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.CreatePreorderCheckout)
+	v1.POST("/checkout/preorder/quote", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.QuotePreorder)
 	v1.POST("/customer/me/orders/:id/payment-attempts", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.SubmitPaymentAttempt)
 
 	// --- Admin Routes (admin JWT required) ---

@@ -31,10 +31,11 @@ type ShippingWeightSnapshotRepository interface {
 }
 
 type PreorderPromotionRepository interface {
-	ApplyPreorderCoupon(context.Context, *Order, string) error
+	ResolvePreorderCoupon(context.Context, *Order, string, time.Time) error
+	RecordPreorderCoupon(context.Context, *Order) error
 }
 
-func (r *SQLRepository) ApplyPreorderCoupon(ctx context.Context, order *Order, code string) error {
+func (r *SQLRepository) ResolvePreorderCoupon(ctx context.Context, order *Order, code string, now time.Time) error {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	var coupon Coupon
 	if err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("code=?", code).First(&coupon).Error; errors.Is(err, gorm.ErrRecordNotFound) {
@@ -42,7 +43,6 @@ func (r *SQLRepository) ApplyPreorderCoupon(ctx context.Context, order *Order, c
 	} else if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
 	if !coupon.Active || (coupon.StartsAt != nil && now.Before(*coupon.StartsAt)) || (coupon.EndsAt != nil && !now.Before(*coupon.EndsAt)) {
 		return ErrCouponInactive
 	}
@@ -150,10 +150,14 @@ func (r *SQLRepository) ApplyPreorderCoupon(ctx context.Context, order *Order, c
 		order.AdvanceRequired = order.Total
 	}
 	order.AmountDue = order.Total
-	if err := r.db.WithContext(ctx).Save(order).Error; err != nil {
-		return err
+	return nil
+}
+
+func (r *SQLRepository) RecordPreorderCoupon(ctx context.Context, order *Order) error {
+	if order.CouponID == nil {
+		return nil
 	}
-	return r.db.WithContext(ctx).Create(&CouponRedemption{ID: uuid.NewString(), CouponID: coupon.ID, OrderID: order.ID, CustomerID: valueOrEmpty(order.CustomerID), Code: coupon.Code, Discount: discount, ShippingDiscount: shippingDiscount}).Error
+	return r.db.WithContext(ctx).Create(&CouponRedemption{ID: uuid.NewString(), CouponID: *order.CouponID, OrderID: order.ID, CustomerID: valueOrEmpty(order.CustomerID), Code: order.CouponCode, Discount: order.CouponDiscount, ShippingDiscount: order.CouponShippingDiscount}).Error
 }
 
 func (r *SQLRepository) FindCheckoutIdempotency(ctx context.Context, key string) (*checkoutIdempotencyRecord, error) {

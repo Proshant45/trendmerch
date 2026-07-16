@@ -172,6 +172,13 @@ func (r *SQLRepository) CreateCheckoutIdempotency(ctx context.Context, record *c
 	return r.db.WithContext(ctx).Create(record).Error
 }
 
+func (r *SQLRepository) IsManualPaymentMethodEnabled(ctx context.Context, method string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Table("manual_payment_methods").
+		Where("method = ? AND enabled = ?", method, true).Count(&count).Error
+	return count == 1, err
+}
+
 type SQLRepository struct {
 	db *gorm.DB
 }

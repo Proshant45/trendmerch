@@ -723,6 +723,7 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrCouponNotEligible),
 		errors.Is(err, ErrCouponUsageExceeded),
 		errors.Is(err, ErrInvalidPaymentMethod),
+		errors.Is(err, ErrPaymentMethodUnavailable),
 		errors.Is(err, ErrPaymentAmountMismatch),
 		errors.Is(err, ErrPaymentAttemptNotFound),
 		errors.Is(err, ErrPaymentAttemptTransition),

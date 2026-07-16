@@ -32,6 +32,10 @@ type service struct {
 	transactions   TransactionRunner
 }
 
+type ManualPaymentMethodReader interface {
+	IsManualPaymentMethodEnabled(context.Context, string) (bool, error)
+}
+
 func NewService(repo Repository, catalogReader CatalogReader, dropReader DropReader, customerReader CustomerReader, transactions TransactionRunner) Service {
 	return &service{
 		repo:           repo,
@@ -397,6 +401,17 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 			response := ToOrderResponse(order)
 			result = &response
 			return nil
+		}
+		paymentMethods, ok := repo.(ManualPaymentMethodReader)
+		if !ok {
+			return ErrPaymentMethodUnavailable
+		}
+		enabled, err := paymentMethods.IsManualPaymentMethodEnabled(ctx, req.PrimaryPaymentMethod)
+		if err != nil {
+			return err
+		}
+		if !enabled {
+			return ErrPaymentMethodUnavailable
 		}
 		created, err := s.createOrder(ctx, orderRequest, repo, catalogReader)
 		if err != nil {

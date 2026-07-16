@@ -40,6 +40,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	v1.GET("/drops/current", s.dropsHandler.GetCurrentPublicDrop)
 	v1.GET("/drops/:slug", s.dropsHandler.GetPublicDropBySlug)
 	v1.GET("/hero-slides", s.catalogHandler.ListPublicHeroSlides)
+	v1.GET("/manual-payment-methods", s.documentsHandler.ListPublicManualPaymentMethods)
 
 	// Public Reviews
 	v1.GET("/service-reviews", s.reviewsHandler.ListPublicServiceReviews)
@@ -84,6 +85,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 	businessProfileRoutes := adminRoutes.Group("/business-profile", auth.RequireRoles(admin.UserRoleAdmin))
 	businessProfileRoutes.GET("", s.documentsHandler.GetBusinessProfile)
 	businessProfileRoutes.PUT("", s.documentsHandler.UpdateBusinessProfile)
+	manualPaymentRoutes := adminRoutes.Group("/manual-payment-methods", auth.RequireRoles(admin.UserRoleAdmin))
+	manualPaymentRoutes.GET("", s.documentsHandler.ListAdminManualPaymentMethods)
+	manualPaymentRoutes.PUT("", s.documentsHandler.UpdateManualPaymentMethods)
 
 	// Admin Users
 	adminUserRoutes := adminRoutes.Group("/users", auth.RequireRoles(admin.UserRoleAdmin))

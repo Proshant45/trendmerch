@@ -83,6 +83,13 @@ func (s *readyStockPaymentAttempts) Submit(ctx context.Context, customerID, orde
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
+		enabled, err := NewRepository(tx).(ManualPaymentMethodReader).IsManualPaymentMethodEnabled(ctx, method)
+		if err != nil {
+			return err
+		}
+		if !enabled {
+			return ErrPaymentMethodUnavailable
+		}
 		var order Order
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ? AND customer_id = ?", orderID, customerID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {

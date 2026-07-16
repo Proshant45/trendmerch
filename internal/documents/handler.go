@@ -13,6 +13,38 @@ type Handler struct{ service *Service }
 
 func NewHandler(service *Service) *Handler { return &Handler{service: service} }
 
+func (h *Handler) ListPublicManualPaymentMethods(c *gin.Context) {
+	methods, err := h.service.ListPublicManualPaymentMethods(c.Request.Context())
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": methods})
+}
+
+func (h *Handler) ListAdminManualPaymentMethods(c *gin.Context) {
+	methods, err := h.service.ListAdminManualPaymentMethods(c.Request.Context())
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": methods})
+}
+
+func (h *Handler) UpdateManualPaymentMethods(c *gin.Context) {
+	var input ManualPaymentMethodsInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	methods, err := h.service.UpdateManualPaymentMethods(c.Request.Context(), input)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": methods})
+}
+
 func (h *Handler) GetBusinessProfile(c *gin.Context) {
 	profile, err := h.service.GetBusinessProfile(c.Request.Context())
 	if err != nil {
@@ -109,7 +141,7 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrDocumentNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrBusinessProfileIncomplete), errors.Is(err, ErrInvalidDocumentAmount):
+	case errors.Is(err, ErrBusinessProfileIncomplete), errors.Is(err, ErrInvalidDocumentAmount), errors.Is(err, ErrInvalidPaymentConfiguration):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrDocumentConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})

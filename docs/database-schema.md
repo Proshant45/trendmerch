@@ -1,12 +1,34 @@
 # Database Schema
 
-Implemented PostgreSQL schema generated from all migrations through `0064_preserve_substitution_decision_evidence.sql`. This document describes the current database, not proposed or future entities. The migrations remain authoritative.
+Implemented PostgreSQL schema generated from all migrations through `0065_create_manual_payment_methods.sql`. This document describes the current database, not proposed or future entities. The migrations remain authoritative.
 
 > Visual map: [ER diagram](er-diagram.md). Money columns are integer BDT poisha unless stated otherwise.
 
 Composite unique keys are listed as complete definitions under Constraints; `UK` appears beside a column only for single-column uniqueness.
 
 ## Tables
+
+### `manual_payment_methods`
+
+```text
+method text [PK] NOT NULL
+enabled boolean NOT NULL DEFAULT false
+display_label text NOT NULL
+destination text NOT NULL DEFAULT ''
+instructions text NOT NULL DEFAULT ''
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `manual_payment_methods_method_check`: CHECK method is `bkash_manual` or `nagad_manual`
+- `manual_payment_methods_label_check`: CHECK display label is non-empty
+- `manual_payment_methods_enabled_destination_check`: CHECK enabled methods have a non-empty destination
+
+Public checkout responses expose only enabled methods and display-safe fields. Future gateway credentials must remain in a separate private configuration model.
+
+---
 
 ### `admin_permissions`
 

@@ -96,9 +96,17 @@ func (r *recordingDocumentIssuer) IssueInvoice(context.Context, string, string, 
 // --- Fake Repository ---
 
 type fakeRepository struct {
-	orders      map[string]*Order
-	idempotency map[string]*checkoutIdempotencyRecord
-	orderNums   int64
+	orders               map[string]*Order
+	idempotency          map[string]*checkoutIdempotencyRecord
+	orderNums            int64
+	manualPaymentEnabled *bool
+}
+
+func (r *fakeRepository) IsManualPaymentMethodEnabled(context.Context, string) (bool, error) {
+	if r.manualPaymentEnabled == nil {
+		return true, nil
+	}
+	return *r.manualPaymentEnabled, nil
 }
 
 func newFakeRepository() *fakeRepository {
@@ -751,6 +759,15 @@ func TestCreatePreorderCheckoutUsesAuthenticatedCustomerAndDropTerms(t *testing.
 			ProductID: "prod-1", VariantID: "var-1", DropID: "drop-1", Quantity: 1,
 		}},
 	}
+	disabled := false
+	repo.manualPaymentEnabled = &disabled
+	if _, err := svc.CreatePreorderCheckout(t.Context(), "cust-1", "preorder-disabled-method", request); !errors.Is(err, ErrPaymentMethodUnavailable) {
+		t.Fatalf("expected disabled payment method rejection, got %v", err)
+	}
+	if len(repo.orders) != 0 {
+		t.Fatalf("disabled method must not create an order")
+	}
+	disabled = true
 	resp, err := svc.CreatePreorderCheckout(t.Context(), "cust-1", "preorder-checkout-1", request)
 	if err != nil {
 		t.Fatalf("creating preorder checkout: %v", err)

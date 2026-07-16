@@ -31,6 +31,83 @@ func (s *Service) UpdateBusinessProfile(ctx context.Context, input BusinessProfi
 	return s.repository.upsertProfile(ctx, input)
 }
 
+func (s *Service) ListPublicManualPaymentMethods(ctx context.Context) ([]PublicManualPaymentMethod, error) {
+	methods, err := s.repository.manualPaymentMethods(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	return toPublicManualPaymentMethods(methods), nil
+}
+
+func toPublicManualPaymentMethods(methods []ManualPaymentMethod) []PublicManualPaymentMethod {
+	result := make([]PublicManualPaymentMethod, 0, len(methods))
+	for _, method := range methods {
+		if !method.Enabled {
+			continue
+		}
+		result = append(result, PublicManualPaymentMethod{
+			Method: method.Method, DisplayLabel: method.DisplayLabel,
+			Destination: method.Destination, Instructions: method.Instructions,
+		})
+	}
+	return result
+}
+
+func (s *Service) ListAdminManualPaymentMethods(ctx context.Context) ([]ManualPaymentMethod, error) {
+	return s.repository.manualPaymentMethods(ctx, false)
+}
+
+func (s *Service) UpdateManualPaymentMethods(ctx context.Context, input ManualPaymentMethodsInput) ([]ManualPaymentMethod, error) {
+	methods, err := normalizeManualPaymentMethods(input.Methods)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository.upsertManualPaymentMethods(ctx, methods)
+}
+
+func normalizeManualPaymentMethods(inputs []ManualPaymentMethodInput) ([]ManualPaymentMethodInput, error) {
+	if len(inputs) != 2 {
+		return nil, ErrInvalidPaymentConfiguration
+	}
+	seen := map[string]bool{}
+	for index := range inputs {
+		input := &inputs[index]
+		input.Method = strings.ToLower(strings.TrimSpace(input.Method))
+		input.DisplayLabel = strings.TrimSpace(input.DisplayLabel)
+		input.Destination = strings.TrimSpace(input.Destination)
+		input.Instructions = strings.TrimSpace(input.Instructions)
+		if (input.Method != ManualPaymentBKash && input.Method != ManualPaymentNagad) || seen[input.Method] || input.DisplayLabel == "" {
+			return nil, ErrInvalidPaymentConfiguration
+		}
+		seen[input.Method] = true
+		if input.Enabled && !validBangladeshWallet(input.Destination) {
+			return nil, ErrInvalidPaymentConfiguration
+		}
+		if input.Destination != "" && !validBangladeshWallet(input.Destination) {
+			return nil, ErrInvalidPaymentConfiguration
+		}
+	}
+	return inputs, nil
+}
+
+func validBangladeshWallet(value string) bool {
+	normalized := strings.NewReplacer(" ", "", "-", "").Replace(value)
+	if strings.HasPrefix(normalized, "+88") {
+		normalized = strings.TrimPrefix(normalized, "+88")
+	} else if strings.HasPrefix(normalized, "88") {
+		normalized = strings.TrimPrefix(normalized, "88")
+	}
+	if len(normalized) != 11 || !strings.HasPrefix(normalized, "01") || normalized[2] < '3' || normalized[2] > '9' {
+		return false
+	}
+	for _, char := range normalized {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Service) ListForOrder(ctx context.Context, orderID string) ([]DocumentSummary, error) {
 	documents, err := s.repository.listForOrder(ctx, orderID)
 	if err != nil {

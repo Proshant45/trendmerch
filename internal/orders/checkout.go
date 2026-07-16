@@ -164,6 +164,13 @@ func (s *readyStockCheckout) Create(ctx context.Context, customerID, key string,
 			if primaryMethod != PaymentMethodManualBKash && primaryMethod != PaymentMethodManualNagad {
 				return ErrInvalidPaymentMethod
 			}
+			enabled, err := NewRepository(tx).(ManualPaymentMethodReader).IsManualPaymentMethodEnabled(ctx, primaryMethod)
+			if err != nil {
+				return err
+			}
+			if !enabled {
+				return ErrPaymentMethodUnavailable
+			}
 			paymentStatus = PaymentStatusPendingVerification
 			paymentPlan = PaymentPlanFullPrepaid
 		}

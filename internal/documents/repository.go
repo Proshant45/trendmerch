@@ -20,6 +20,8 @@ func newRepository(db *gorm.DB) *repository { return &repository{db: db} }
 type Repository interface {
 	profile(context.Context) (*BusinessProfile, error)
 	upsertProfile(context.Context, BusinessProfileInput) (*BusinessProfile, error)
+	manualPaymentMethods(context.Context, bool) ([]ManualPaymentMethod, error)
+	upsertManualPaymentMethods(context.Context, []ManualPaymentMethodInput) ([]ManualPaymentMethod, error)
 	nextNumber(context.Context, string, time.Time) (string, error)
 	create(context.Context, *Document, Actor) error
 	byIdempotencyKey(context.Context, string) (*Document, error)
@@ -29,6 +31,40 @@ type Repository interface {
 	get(context.Context, string) (*Document, error)
 	lockInvoice(context.Context, string) (*Document, error)
 	creditedTotal(context.Context, string) (int, error)
+}
+
+func (r *repository) manualPaymentMethods(ctx context.Context, enabledOnly bool) ([]ManualPaymentMethod, error) {
+	var methods []ManualPaymentMethod
+	query := r.db.WithContext(ctx).Order("method")
+	if enabledOnly {
+		query = query.Where("enabled = ?", true)
+	}
+	if err := query.Find(&methods).Error; err != nil {
+		return nil, err
+	}
+	return methods, nil
+}
+
+func (r *repository) upsertManualPaymentMethods(ctx context.Context, inputs []ManualPaymentMethodInput) ([]ManualPaymentMethod, error) {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, input := range inputs {
+			method := ManualPaymentMethod{
+				Method: input.Method, Enabled: input.Enabled, DisplayLabel: input.DisplayLabel,
+				Destination: input.Destination, Instructions: input.Instructions,
+			}
+			if err := tx.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "method"}},
+				DoUpdates: clause.AssignmentColumns([]string{"enabled", "display_label", "destination", "instructions", "updated_at"}),
+			}).Create(&method).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.manualPaymentMethods(ctx, false)
 }
 
 func (r *repository) profile(ctx context.Context) (*BusinessProfile, error) {

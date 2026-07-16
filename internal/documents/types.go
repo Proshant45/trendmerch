@@ -51,6 +51,44 @@ type BusinessProfileInput struct {
 	TaxIdentifier string `json:"tax_identifier"`
 }
 
+const (
+	ManualPaymentBKash = "bkash_manual"
+	ManualPaymentNagad = "nagad_manual"
+)
+
+type ManualPaymentMethod struct {
+	Method       string    `gorm:"primaryKey" json:"method"`
+	Enabled      bool      `json:"enabled"`
+	DisplayLabel string    `json:"display_label"`
+	Destination  string    `json:"destination"`
+	Instructions string    `json:"instructions"`
+	CreatedAt    time.Time `json:"-"`
+	UpdatedAt    time.Time `json:"-"`
+}
+
+func (ManualPaymentMethod) TableName() string { return "manual_payment_methods" }
+
+type ManualPaymentMethodInput struct {
+	Method       string `json:"method"`
+	Enabled      bool   `json:"enabled"`
+	DisplayLabel string `json:"display_label"`
+	Destination  string `json:"destination"`
+	Instructions string `json:"instructions"`
+}
+
+type ManualPaymentMethodsInput struct {
+	Methods []ManualPaymentMethodInput `json:"methods"`
+}
+
+// PublicManualPaymentMethod deliberately contains display-only checkout data.
+// Operational metadata and any future gateway credentials must never be added.
+type PublicManualPaymentMethod struct {
+	Method       string `json:"method"`
+	DisplayLabel string `json:"display_label"`
+	Destination  string `json:"destination"`
+	Instructions string `json:"instructions"`
+}
+
 type Document struct {
 	ID               string          `gorm:"type:uuid;primaryKey" json:"id"`
 	OrderID          string          `gorm:"type:uuid;not null" json:"order_id"`

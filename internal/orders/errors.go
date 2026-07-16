@@ -30,6 +30,7 @@ var (
 	ErrPreorderVariantUnavailable = errors.New("variant is not selected for this live preorder drop")
 	ErrInvalidPaymentPlan         = errors.New("invalid payment plan selection")
 	ErrInvalidPaymentPlanForDrop  = errors.New("payment plan selection violates drop campaign payment rules")
+	ErrPaymentMethodUnavailable   = errors.New("manual payment method is not currently available")
 	ErrInvalidDeliveryZone        = errors.New("invalid delivery zone")
 	ErrInvalidDistrict            = errors.New("district is required")
 )

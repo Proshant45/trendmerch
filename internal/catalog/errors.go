@@ -48,4 +48,6 @@ var (
 	ErrInvalidProductSale             = errors.New("invalid product sale")
 	ErrOverlappingProductSale         = errors.New("product sale overlaps an existing sale")
 	ErrDropCatalogCommitted           = errors.New("product or variant is committed to a scheduled or live drop")
+	ErrInvalidSellingMode             = errors.New("invalid selling mode")
+	ErrReadyStockUnavailable          = errors.New("product needs active inventory before ready-stock publication")
 )

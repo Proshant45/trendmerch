@@ -121,6 +121,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	catalogAdmin.GET("/products", s.catalogHandler.ListProducts)
 	catalogAdmin.GET("/products/:id", s.catalogHandler.GetProduct)
 	catalogAdmin.PUT("/products/:id", s.catalogHandler.UpdateProduct)
+	catalogAdmin.PUT("/products/:id/selling-mode", s.catalogHandler.SetProductSellingMode)
 	catalogAdmin.DELETE("/products/:id", s.catalogHandler.DeleteProduct)
 	catalogAdmin.GET("/products/:id/content-sections", s.catalogHandler.ListProductContentSections)
 	catalogAdmin.POST("/products/:id/content-sections", s.catalogHandler.CreateProductContentSection)

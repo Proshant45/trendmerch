@@ -37,6 +37,7 @@ type Service interface {
 	GetProduct(ctx context.Context, id string) (*ProductResponse, error)
 	ListProducts(ctx context.Context, filter ProductFilter) ([]ProductResponse, error)
 	UpdateProduct(ctx context.Context, id string, req UpdateProductRequest) (*ProductResponse, error)
+	SetProductSellingMode(ctx context.Context, id, mode string) (*ProductResponse, error)
 	DeleteProduct(ctx context.Context, id string) error
 	CreateProductContentSection(ctx context.Context, productID string, req ProductContentSectionInput) (*ProductContentSectionResponse, error)
 	ListProductContentSections(ctx context.Context, productID string) ([]ProductContentSectionResponse, error)
@@ -761,6 +762,22 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 
 	resp := ToProductResponse(p)
 	return &resp, nil
+}
+
+func (s *service) SetProductSellingMode(ctx context.Context, id, mode string) (*ProductResponse, error) {
+	mode = strings.TrimSpace(strings.ToLower(mode))
+	if mode != "ready_stock" && mode != "unavailable" {
+		return nil, ErrInvalidSellingMode
+	}
+	if err := s.repo.SetProductSellingMode(ctx, id, mode); err != nil {
+		return nil, err
+	}
+	product, err := s.repo.FindProductByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	response := ToProductResponse(product)
+	return &response, nil
 }
 
 func normalizeContentSections(productID string, inputs []ProductContentSectionInput) ([]ProductContentSection, error) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -43,6 +44,7 @@ type Repository interface {
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
 	ListPublicProducts(ctx context.Context, filter PublicProductFilter) (int64, []Product, error)
 	UpdateProduct(ctx context.Context, p *Product) error
+	SetProductSellingMode(ctx context.Context, productID, mode string) error
 	DeleteProduct(ctx context.Context, id string) error
 	ReplaceProductContentSections(ctx context.Context, productID string, sections []ProductContentSection) error
 	CreateProductContentSection(ctx context.Context, section *ProductContentSection) error
@@ -581,6 +583,48 @@ func (r *SQLRepository) UpdateProduct(ctx context.Context, p *Product) error {
 		return err
 	}
 	return nil
+}
+
+func (r *SQLRepository) SetProductSellingMode(ctx context.Context, productID, mode string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var product Product
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "id = ? AND status != ?", productID, ProductStatusArchived).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrProductNotFound
+			}
+			return err
+		}
+		var committed bool
+		if err := tx.Raw(`SELECT EXISTS(
+			SELECT 1 FROM drops d
+			JOIN drop_term_versions dtv ON dtv.drop_id=d.id AND dtv.version=d.active_terms_version
+			JOIN drop_term_products dtp ON dtp.term_version_id=dtv.id
+			WHERE dtp.product_id=? AND d.status IN ('scheduled','live')
+		)`, productID).Scan(&committed).Error; err != nil {
+			return err
+		}
+		if committed {
+			return ErrDropCatalogCommitted
+		}
+		if mode == "ready_stock" {
+			if product.Status != ProductStatusActive {
+				return ErrProductNotActivatable
+			}
+			var available int
+			if err := tx.Raw(`SELECT COALESCE(SUM(GREATEST(0,ib.on_hand_quantity-ib.reserved_quantity)),0)
+				FROM inventory_balances ib JOIN product_variants pv ON pv.id=ib.variant_id
+				WHERE pv.product_id=? AND pv.active=true AND ib.location_id=?`, productID, inventory.DefaultLocationID).Scan(&available).Error; err != nil {
+				return err
+			}
+			if available <= 0 {
+				return ErrReadyStockUnavailable
+			}
+		}
+		return tx.Model(&Product{}).Where("id = ?", productID).Updates(map[string]any{
+			"selling_mode": mode,
+			"updated_at":   time.Now().UTC(),
+		}).Error
+	})
 }
 
 func (r *SQLRepository) DeleteProduct(ctx context.Context, id string) error {

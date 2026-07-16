@@ -415,6 +415,15 @@ func (r *fakeRepository) UpdateProduct(ctx context.Context, p *Product) error {
 	return nil
 }
 
+func (r *fakeRepository) SetProductSellingMode(_ context.Context, productID, mode string) error {
+	product, ok := r.products[productID]
+	if !ok {
+		return ErrProductNotFound
+	}
+	product.SellingMode = mode
+	return nil
+}
+
 func (r *fakeRepository) DeleteProduct(ctx context.Context, id string) error {
 	p, ok := r.products[id]
 	if !ok {
@@ -1072,6 +1081,21 @@ func TestUpdateProductVariantsShippingWeightAppliesToEveryVariant(t *testing.T) 
 		if *repo.variants[variant.ID].ShippingWeightGrams != 650 {
 			t.Fatalf("variant %s weight was not updated", variant.ID)
 		}
+	}
+}
+
+func TestSetProductSellingModeAllowsOnlyAdminControlledModes(t *testing.T) {
+	repo := newFakeRepository()
+	product := &Product{ID: "product-mode", Name: "Mode Product", Status: ProductStatusActive, SellingMode: "unavailable"}
+	repo.products[product.ID] = product
+	svc := NewService(repo)
+
+	updated, err := svc.SetProductSellingMode(t.Context(), product.ID, "ready_stock")
+	if err != nil || updated.SellingMode != "ready_stock" {
+		t.Fatalf("publish ready stock: response=%#v err=%v", updated, err)
+	}
+	if _, err := svc.SetProductSellingMode(t.Context(), product.ID, "preorder"); !errors.Is(err, ErrInvalidSellingMode) {
+		t.Fatalf("preorder must remain drop-lifecycle controlled, got %v", err)
 	}
 }
 

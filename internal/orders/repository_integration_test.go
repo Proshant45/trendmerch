@@ -96,8 +96,18 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	stock := inventory.NewService(inventory.NewSQLStore(db))
-	if _, err := stock.ApplyMovement(ctx, inventory.MovementCommand{VariantID: variantID, LocationID: inventory.DefaultLocationID, QuantityDelta: 2, Reason: inventory.MovementInitialStock, IdempotencyKey: "initial-ledger-stock", Actor: inventory.Actor{Type: "admin", ID: adminID}}); err != nil {
-		t.Fatalf("initial stock: %v", err)
+	initialStock := inventory.MovementCommand{VariantID: variantID, LocationID: inventory.DefaultLocationID, QuantityDelta: 2, Reason: inventory.MovementInitialStock, IdempotencyKey: "initial-ledger-stock", Actor: inventory.Actor{Type: "admin", ID: adminID}}
+	firstStockErr, secondStockErr := concurrentResults(
+		func(ready func()) error { ready(); _, err := stock.ApplyMovement(ctx, initialStock); return err },
+		func(ready func()) error { ready(); _, err := stock.ApplyMovement(ctx, initialStock); return err },
+	)
+	if firstStockErr != nil || secondStockErr != nil {
+		t.Fatalf("concurrent identical initial stock must replay: first=%v second=%v", firstStockErr, secondStockErr)
+	}
+	conflictingStock := initialStock
+	conflictingStock.QuantityDelta = 3
+	if _, err := stock.ApplyMovement(ctx, conflictingStock); !errors.Is(err, inventory.ErrIdempotencyConflict) {
+		t.Fatalf("expected changed inventory replay conflict, got %v", err)
 	}
 	if _, err := stock.ApplyMovement(ctx, inventory.MovementCommand{VariantID: variantID, LocationID: inventory.DefaultLocationID, QuantityDelta: 1, Reason: inventory.MovementInitialStock, IdempotencyKey: "duplicate-initial-stock", Actor: inventory.Actor{Type: "admin", ID: adminID}}); !errors.Is(err, inventory.ErrInitialStockAlreadySet) {
 		t.Fatalf("expected duplicate initial stock rejection, got %v", err)
@@ -184,9 +194,25 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if _, err := returns.Request(ctx, order.ID, "return-duplicate-items", RequestReturnCommand{Reason: "invalid", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}, {OrderItemID: order.Items[0].ID, Quantity: 1}}}, actor); !errors.Is(err, ErrInvalidReturnQuantity) {
 		t.Fatalf("expected duplicate return item rejection, got %v", err)
 	}
-	requestedReturn, err := returns.Request(ctx, order.ID, "return-ledger-order", RequestReturnCommand{Reason: "customer_requested", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}}}, actor)
-	if err != nil {
-		t.Fatalf("request return: %v", err)
+	returnCommand := RequestReturnCommand{Reason: "customer_requested", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}}}
+	firstReturnErr, secondReturnErr := concurrentResults(
+		func(ready func()) error {
+			ready()
+			_, err := returns.Request(ctx, order.ID, "return-ledger-order", returnCommand, actor)
+			return err
+		},
+		func(ready func()) error {
+			ready()
+			_, err := returns.Request(ctx, order.ID, "return-ledger-order", returnCommand, actor)
+			return err
+		},
+	)
+	if firstReturnErr != nil || secondReturnErr != nil {
+		t.Fatalf("concurrent identical return must replay: first=%v second=%v", firstReturnErr, secondReturnErr)
+	}
+	var requestedReturn ReturnRecord
+	if err := db.Preload("Items").Where("order_id = ?", order.ID).First(&requestedReturn).Error; err != nil {
+		t.Fatalf("load concurrent return: %v", err)
 	}
 	if _, err := returns.Request(ctx, order.ID, "return-ledger-order", RequestReturnCommand{Reason: "changed_reason", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}}}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
 		t.Fatalf("expected changed return replay conflict, got %v", err)
@@ -223,8 +249,26 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if err := repo.CreateOrder(ctx, prepaid); err != nil {
 		t.Fatalf("create prepaid cancellation order: %v", err)
 	}
-	if _, err := financial.RecordPayment(ctx, prepaid.ID, "prepaid-before-confirmation", PaymentCommand{Amount: 55000, Method: "bkash_manual", ExternalReference: "PREPAID-1"}, actor); err != nil {
-		t.Fatalf("record prepaid payment: %v", err)
+	paymentCommand := PaymentCommand{Amount: 55000, Method: "bkash_manual", ExternalReference: "PREPAID-1"}
+	firstPaymentErr, secondPaymentErr := concurrentResults(
+		func(ready func()) error {
+			ready()
+			_, err := financial.RecordPayment(ctx, prepaid.ID, "prepaid-before-confirmation", paymentCommand, actor)
+			return err
+		},
+		func(ready func()) error {
+			ready()
+			_, err := financial.RecordPayment(ctx, prepaid.ID, "prepaid-before-confirmation", paymentCommand, actor)
+			return err
+		},
+	)
+	if firstPaymentErr != nil || secondPaymentErr != nil {
+		t.Fatalf("concurrent identical payment must replay: first=%v second=%v", firstPaymentErr, secondPaymentErr)
+	}
+	conflictingPayment := paymentCommand
+	conflictingPayment.Amount = 54000
+	if _, err := financial.RecordPayment(ctx, prepaid.ID, "prepaid-before-confirmation", conflictingPayment, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
+		t.Fatalf("expected changed payment replay conflict, got %v", err)
 	}
 	if _, err := lifecycle.Cancel(ctx, prepaid.ID, "stock unavailable", "cancel-paid-unconfirmed", actor); err != nil {
 		t.Fatalf("cancel paid unconfirmed order: %v", err)

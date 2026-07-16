@@ -111,6 +111,7 @@ export default async function AdminProductsPage({
                 <TableHead>Category</TableHead>
                 <TableHead>Base Price</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Selling mode</TableHead>
                 <TableHead>Variants</TableHead>
                 <TableHead>Created At</TableHead>
                 <TableHead className="text-right">Next action</TableHead>
@@ -130,6 +131,7 @@ export default async function AdminProductsPage({
                   <TableCell>
                     <ProductStatusBadge status={product.status} />
                   </TableCell>
+                  <TableCell className="text-sm font-medium capitalize">{product.selling_mode.replaceAll("_", " ")}</TableCell>
                   <TableCell>
                     {product.variants ? product.variants.length : 0} variants
                   </TableCell>
@@ -152,7 +154,7 @@ export default async function AdminProductsPage({
               {products.length === 0 && (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={9}
                     className="h-24 text-center text-muted-foreground"
                   >
                     No products found.

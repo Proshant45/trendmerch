@@ -8,16 +8,24 @@ import { ApiError } from "@/lib/api/client"
 import {
   createDrop,
   updateDrop,
-  updateDropStatus,
+  archiveDrop,
+  cancelDrop,
+  closeDropEarly,
+  openDropNow,
+  reconcileLegacyDrop,
+  reviseDropTerms,
+  scheduleDrop,
   addDropProduct,
   addDropVariant,
   updateDropProduct,
   updateDropVariant,
   removeDropProduct,
   removeDropVariant,
+  extendDrop,
+  restoreDropProductReadyStock,
 } from "@/lib/api/drops"
 import { requireAdminToken } from "@/lib/auth/session"
-import { DROP_STATUSES, PAYMENT_RULES, dropStatusLabels } from "@/lib/domain/drops"
+import { PAYMENT_RULES } from "@/lib/domain/drops"
 import type { DropsFormState } from "@/features/drops/drops-form-state"
 import { takaToPoisha } from "@/lib/format/money"
 
@@ -200,28 +208,63 @@ export async function updateDropAction(
   }
 }
 
-export async function updateDropStatusAction(
+export async function dropLifecycleAction(
   dropId: string,
-  status: string,
+  operation: "schedule" | "open_now" | "close_early" | "cancel" | "cancel_production" | "archive" | "revise_terms" | "reconcile_legacy",
+  reason = "",
 ): Promise<{ ok: boolean; message: string }> {
-  if (!DROP_STATUSES.includes(status as (typeof DROP_STATUSES)[number])) {
-    return { ok: false, message: "Invalid status." }
-  }
-
   const token = await requireAdminToken()
 
   try {
-    await updateDropStatus(token, dropId, status)
+    if (operation === "schedule") await scheduleDrop(token, dropId)
+    if (operation === "open_now") await openDropNow(token, dropId)
+    if (operation === "close_early") await closeDropEarly(token, dropId, reason)
+    if (operation === "cancel") await cancelDrop(token, dropId, reason)
+    if (operation === "cancel_production") await cancelDrop(token, dropId, reason, true)
+    if (operation === "archive") await archiveDrop(token, dropId)
+    if (operation === "revise_terms") await reviseDropTerms(token, dropId, reason)
+    if (operation === "reconcile_legacy") await reconcileLegacyDrop(token, dropId, reason)
   } catch (error) {
-    return { ok: false, message: apiMessage(error, "Could not update status.") }
+    return { ok: false, message: apiMessage(error, "Could not complete lifecycle action.") }
   }
 
   revalidatePath("/admin/drops")
   revalidatePath(`/admin/drops/${dropId}`)
   return {
     ok: true,
-    message: `Drop moved to ${dropStatusLabels[status as (typeof DROP_STATUSES)[number]]}.`,
+    message: "Drop lifecycle updated.",
   }
+}
+
+export async function extendDropAction(
+  dropId: string,
+  input: { closes_at: string; estimated_delivery_start: string; estimated_delivery_end: string; reason: string },
+): Promise<{ ok: boolean; message: string }> {
+  const token = await requireAdminToken()
+  try {
+    await extendDrop(token, dropId, {
+      ...input,
+      closes_at: new Date(input.closes_at).toISOString(),
+      estimated_delivery_start: new Date(input.estimated_delivery_start).toISOString(),
+      estimated_delivery_end: new Date(input.estimated_delivery_end).toISOString(),
+    })
+  } catch (error) {
+    return { ok: false, message: apiMessage(error, "Could not extend the drop promise.") }
+  }
+  revalidatePath(`/admin/drops/${dropId}`)
+  return { ok: true, message: "Drop promise extended." }
+}
+
+export async function restoreReadyStockAction(dropId: string, productId: string) {
+  const token = await requireAdminToken()
+  try {
+    await restoreDropProductReadyStock(token, dropId, productId)
+  } catch (error) {
+    return { ok: false, message: apiMessage(error, "Could not restore ready stock.") }
+  }
+  revalidatePath(`/admin/drops/${dropId}`)
+  revalidatePath("/admin/inventory")
+  return { ok: true, message: "Surplus production restored to ready stock." }
 }
 
 export async function addDropProductAction(

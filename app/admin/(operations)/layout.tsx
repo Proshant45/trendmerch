@@ -44,6 +44,11 @@ const navSections: AdminNavSection[] = [
         iconName: "payments",
       },
       {
+        href: "/admin/refunds",
+        label: "Refunds",
+        iconName: "refunds",
+      },
+      {
         href: "/admin/coupons",
         label: "Coupons",
         iconName: "coupons",
@@ -104,7 +109,11 @@ const navSections: AdminNavSection[] = [
         href: "/admin/production-batches",
         label: "Production",
         iconName: "production",
-        disabled: true,
+      },
+      {
+        href: "/admin/customer-notices",
+        label: "Customer notices",
+        iconName: "notices",
       },
     ],
   },
@@ -138,12 +147,27 @@ export default async function AdminOperationsLayout({
   modal: React.ReactNode
 }) {
   const user = await requireAdminUser()
+  const permissions = new Set(user.permissions ?? [])
+  const requiredPermission: Record<string, string> = {
+    "/admin/categories": "catalog.manage",
+    "/admin/products": "catalog.manage",
+    "/admin/variants": "catalog.manage",
+    "/admin/inventory": "inventory.adjust",
+    "/admin/drops": "drops.manage",
+    "/admin/preorders": "orders.manage",
+    "/admin/orders": "orders.manage",
+    "/admin/payments": "payments.manage",
+    "/admin/refunds": "refunds.manage",
+    "/admin/coupons": "promotions.manage",
+    "/admin/production-batches": "drops.production.manage",
+    "/admin/customer-notices": "orders.manage",
+  }
   const visibleNavSections = navSections.map((section) => ({
     ...section,
     items: section.items.filter(
       (item) =>
-        user.role === "admin" ||
-        !["/admin/inventory", "/admin/settings/business", "/admin/homepage"].includes(item.href),
+        (!requiredPermission[item.href] || permissions.has(requiredPermission[item.href])) &&
+        (user.role === "admin" || !["/admin/settings/business", "/admin/homepage"].includes(item.href)),
     ),
   }))
 

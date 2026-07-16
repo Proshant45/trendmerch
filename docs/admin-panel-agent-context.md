@@ -297,14 +297,15 @@ cancelled
 draft
 scheduled
 live
-closing_soon
 closed
 production_pending
 in_production
-fulfilled
+production_complete
 archived
 cancelled
 ```
+
+`closing_soon` is a derived UI label based on `closes_at`; it is not persisted as a Drop status.
 
 ## 12. Admin Dashboard Cards
 

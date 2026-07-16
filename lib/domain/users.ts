@@ -11,6 +11,7 @@ export type AdminUser = {
   role: StaffRole
   status: UserStatus
   last_login_at?: string | null
+  permissions?: string[]
 }
 
 export const staffRoleLabels: Record<StaffRole, string> = {

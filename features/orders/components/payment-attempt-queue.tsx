@@ -80,6 +80,8 @@ export function PaymentAttemptQueue({ attempts }: { attempts: PaymentAttempt[] }
                 <p className="text-xs text-muted-foreground">Order {attempt.order_id}</p>
                 <p className="text-xs">Sender: {attempt.sender_phone || "—"} · TxID: {attempt.external_reference || "—"}</p>
                 <p className="text-xs font-semibold uppercase text-amber-700">{attempt.status.replaceAll("_", " ")}</p>
+                {attempt.replaces_attempt_id && <p className="text-xs text-muted-foreground">Correction for attempt {attempt.replaces_attempt_id}</p>}
+                {attempt.correction_deadline && <p className="text-xs font-semibold text-amber-800">Correction deadline: {new Intl.DateTimeFormat("en-BD", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" }).format(new Date(attempt.correction_deadline))}</p>}
                 {mismatched && (
                   <p className="text-xs text-destructive">
                     Submitted amount does not match the order total — open the order to confirm, then reject this attempt so the customer can resubmit.

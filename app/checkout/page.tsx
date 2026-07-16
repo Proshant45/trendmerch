@@ -324,6 +324,7 @@ function CheckoutForm() {
         delivery_zone: shippingInfo.zone,
         primary_payment_method: manualPaymentMethod,
         notes_customer: checkoutInput.notes_customer,
+        coupon_code: appliedCoupon?.code,
         items: cart.map((item) => ({
           product_id: item.productId!,
           variant_id: item.variantId!,
@@ -747,7 +748,7 @@ function CheckoutForm() {
             </div>
 
             {/* Coupon Promo Section */}
-            {!hasPreorders && <div className="border-b border-border pb-4">
+            <div className="border-b border-border pb-4">
               <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-2">
                 Promo Code
               </span>
@@ -756,7 +757,7 @@ function CheckoutForm() {
                   <div className="text-xs">
                      <span className="font-mono font-black text-foreground">{appliedCoupon.code}</span>
                      <span className="text-[10px] text-brand-accent-ink block">
-{couponLabel}
+{hasPreorders ? "Eligibility and advance effect checked when you place the preorder" : couponLabel}
                      </span>
                   </div>
                   <button
@@ -784,7 +785,7 @@ function CheckoutForm() {
                   </button>
                 </div>
               )}
-            </div>}
+            </div>
 
             {/* Calculations block */}
             <div className="space-y-2 border-b border-border pb-4 text-xs font-bold">

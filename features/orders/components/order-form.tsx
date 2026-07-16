@@ -355,7 +355,7 @@ export function OrderForm({
                   >
                     <option value="">Select Drop Campaign...</option>
                     {drops
-                      .filter((d) => d.status === "live" || d.status === "closing_soon")
+                      .filter((d) => d.status === "live")
                       .map((d) => (
                         <option key={d.id} value={d.id}>
                           {d.name} ({d.code})

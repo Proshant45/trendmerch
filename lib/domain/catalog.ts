@@ -8,6 +8,7 @@ export const PRODUCT_STATUSES = [
   "archived",
 ] as const
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
+export type SellingMode = "unavailable" | "ready_stock" | "preorder"
 
 export const PRODUCT_IMAGE_TYPES = [
   "mockup",
@@ -148,6 +149,7 @@ export type Product = {
   sales?: ProductSale[]
   base_price: number // integer poisha
   status: ProductStatus
+  selling_mode: SellingMode
   created_at: string
   updated_at: string
   variants?: ProductVariant[]

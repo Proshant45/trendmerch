@@ -8,6 +8,8 @@ Frontend for TrendMerch, a Bangladesh-focused platform that turns fast-moving cu
 A limited-time preorder campaign where customers order merchandise that is subsequently produced and fulfilled as one run.
 _Avoid_: Campaign, launch
 
+Drop lifecycle statuses are canonical backend facts. “Closing soon” is derived from the live Drop’s close time, and production completion is distinct from order delivery.
+
 **Concept**:
 A trend, cultural moment, creative brief, or approved artwork that can be applied to one or more merchandise products.
 _Avoid_: Product, SKU

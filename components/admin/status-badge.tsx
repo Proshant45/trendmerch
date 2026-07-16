@@ -85,11 +85,10 @@ export function DropStatusBadge({ status }: { status: DropStatus }) {
     draft: "gray",
     scheduled: "blue",
     live: "green",
-    closing_soon: "amber",
     closed: "red",
     production_pending: "blue",
     in_production: "amber",
-    fulfilled: "green",
+    production_complete: "green",
     archived: "gray",
     cancelled: "red",
   }

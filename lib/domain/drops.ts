@@ -2,11 +2,10 @@ export const DROP_STATUSES = [
   "draft",
   "scheduled",
   "live",
-  "closing_soon",
   "closed",
   "production_pending",
   "in_production",
-  "fulfilled",
+  "production_complete",
   "archived",
   "cancelled",
 ] as const
@@ -33,9 +32,19 @@ export type Drop = {
   estimated_delivery_start?: string | null
   estimated_delivery_end?: string | null
   payment_rule: PaymentRule
+  correction_window_minutes: number
+  active_terms_version: number
   advance_amount?: number | null
   minimum_order_threshold?: number | null
   social_post_url?: string
+  scheduled_at?: string | null
+  activated_at?: string | null
+  closed_at?: string | null
+  finalized_at?: string | null
+  production_completed_at?: string | null
+  cancelled_at?: string | null
+  archived_at?: string | null
+  legacy_lifecycle: boolean
   created_at: string
   updated_at: string
 }
@@ -74,11 +83,10 @@ export const dropStatusLabels: Record<DropStatus, string> = {
   draft: "Draft",
   scheduled: "Scheduled",
   live: "Live",
-  closing_soon: "Closing Soon",
   closed: "Closed",
   production_pending: "Production Pending",
   in_production: "In Production",
-  fulfilled: "Fulfilled",
+  production_complete: "Production Complete",
   archived: "Archived",
   cancelled: "Cancelled",
 }
@@ -89,55 +97,27 @@ export const paymentRuleLabels: Record<PaymentRule, string> = {
   cod_remaining_allowed: "COD + Remaining Allowed",
 }
 
-// Allowed forward transitions from each status.
-export const allowedTransitions: Record<DropStatus, DropStatus[]> = {
-  draft: ["scheduled", "live", "cancelled"],
-  scheduled: ["live", "cancelled"],
-  live: ["closing_soon", "closed", "cancelled"],
-  closing_soon: ["closed", "cancelled"],
-  closed: ["production_pending", "cancelled"],
-  production_pending: ["in_production", "cancelled"],
-  in_production: ["fulfilled"],
-  fulfilled: ["archived"],
-  archived: [],
-  cancelled: [],
-}
-
 export const terminalStatuses: DropStatus[] = ["archived", "cancelled"]
 
 export const dropLifecycleStatuses: DropStatus[] = [
   "draft",
   "scheduled",
   "live",
-  "closing_soon",
   "closed",
   "production_pending",
   "in_production",
-  "fulfilled",
+  "production_complete",
   "archived",
 ]
-
-export const dropTransitionLabels: Partial<Record<DropStatus, string>> = {
-  scheduled: "Schedule drop",
-  live: "Open preorders",
-  closing_soon: "Mark closing soon",
-  closed: "Close preorders",
-  production_pending: "Prepare production",
-  in_production: "Start production",
-  fulfilled: "Mark fulfilled",
-  archived: "Archive drop",
-  cancelled: "Cancel drop",
-}
 
 export const dropNextActionLabels: Record<DropStatus, string> = {
   draft: "Complete setup and schedule",
   scheduled: "Open preorders at launch",
   live: "Monitor paid demand",
-  closing_soon: "Close the order window",
   closed: "Lock paid production quantities",
   production_pending: "Send the run to production",
   in_production: "Track completion and fulfilment",
-  fulfilled: "Archive when reconciliation is complete",
+  production_complete: "Archive when reconciliation is complete",
   archived: "No further action",
   cancelled: "No further action",
 }

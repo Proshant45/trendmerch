@@ -225,6 +225,9 @@ export type PaymentAttempt = {
   external_reference?: string
   rejection_reason?: string
   rejection_note?: string
+  replaces_attempt_id?: string
+  correction_deadline?: string
+  created_at: string
 }
 
 export const PAYMENT_REJECTION_REASONS = [
@@ -277,6 +280,10 @@ export type Coupon = {
   usage_limit?: number | null
   per_customer_limit?: number | null
   active: boolean
+  eligible_order_types: Array<"ready_stock" | "preorder">
+  drop_ids: string[]
+  product_ids: string[]
+  reduces_required_advance: boolean
 }
 
 export async function listCoupons(token: string, includeInactive = true) {
@@ -290,4 +297,10 @@ export async function createCoupon(token: string, input: Omit<Coupon, "id">) {
 
 export async function updateCoupon(token: string, id: string, input: Omit<Coupon, "id">) {
   return apiFetch<Coupon>(`/admin/coupons/${id}`, { method: "PUT", token, body: JSON.stringify(input) })
+}
+
+export type RefundObligation = { id: string; order_id: string; order_number: string; source_type: string; amount: number; settled_amount: number; status: "due" | "partially_settled" | "settled" | "waived"; reason: string; created_at: string }
+export async function listRefundObligations(token: string, status?: string) {
+  const response = await apiFetch<{ data: RefundObligation[] }>("/admin/refund-obligations", { token, query: { status } })
+  return response.data
 }

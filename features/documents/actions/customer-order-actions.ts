@@ -7,6 +7,7 @@ import {
   cancelMyOrder,
   getMyOrder,
   submitPaymentAttempt,
+  decideMyProductionSubstitution,
 } from "@/lib/api/customer"
 import { requireCustomerToken } from "@/lib/auth/customer-session"
 
@@ -15,6 +16,7 @@ const paymentSchema = z.object({
   method: z.enum(["bkash_manual", "nagad_manual"]),
   senderPhone: z.string().trim().min(10).max(20),
   externalReference: z.string().trim().min(3).max(100),
+  replacesAttemptId: z.string().uuid().optional(),
 })
 
 export async function submitCustomerPaymentAction(input: unknown) {
@@ -37,6 +39,7 @@ export async function submitCustomerPaymentAction(input: unknown) {
             : order.amount_due,
         sender_phone: parsed.data.senderPhone,
         external_reference: parsed.data.externalReference,
+        replaces_attempt_id: parsed.data.replacesAttemptId,
       },
       crypto.randomUUID(),
     )
@@ -73,4 +76,12 @@ export async function cancelCustomerOrderAction(orderId: string) {
       message: error instanceof Error ? error.message : "Could not cancel order.",
     }
   }
+}
+
+export async function decideCustomerSubstitutionAction(id: string, decision: "accepted" | "wait_replacement" | "cancelled") {
+  try {
+    await decideMyProductionSubstitution(await requireCustomerToken(), id, decision, `customer_${decision}`)
+    revalidatePath("/account")
+    return { ok: true as const, message: "Your production decision was recorded." }
+  } catch (error) { return { ok: false as const, message: error instanceof Error ? error.message : "Could not record decision." } }
 }

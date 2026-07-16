@@ -9,7 +9,7 @@ import Navbar from "@/components/storefront/navbar"
 import { StatusBadge } from "@/components/admin/status-badge"
 import { CustomerOrderActions } from "@/features/documents/components/customer-order-actions"
 import { DocumentList } from "@/features/documents/components/document-list"
-import { getMyOrder } from "@/lib/api/customer"
+import { getMyOrder, listMyPaymentAttempts, listMyProductionSubstitutions } from "@/lib/api/customer"
 import { listCustomerOrderDocuments } from "@/lib/api/documents"
 import { ApiError } from "@/lib/api/client"
 import { requireCustomerToken } from "@/lib/auth/customer-session"
@@ -32,12 +32,14 @@ export default async function CustomerOrderPage({ params }: CustomerOrderPagePro
     data = await Promise.all([
       getMyOrder(token, id),
       listCustomerOrderDocuments(token, id),
+      listMyPaymentAttempts(token, id),
+      listMyProductionSubstitutions(token, id),
     ])
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound()
     throw error
   }
-  const [order, documents] = data
+  const [order, documents, paymentAttempts, substitutions] = data
   const advanceStillDue = ["unpaid", "pending_verification", "rejected"].includes(
     order.payment_status,
   )
@@ -126,7 +128,7 @@ export default async function CustomerOrderPage({ params }: CustomerOrderPagePro
                   </div>
                 </section>
 
-                <CustomerOrderActions order={order} />
+                <CustomerOrderActions order={order} paymentAttempts={paymentAttempts} substitutions={substitutions} />
               </div>
 
               <aside className="grid gap-5 lg:sticky lg:top-24">

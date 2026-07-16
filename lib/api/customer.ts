@@ -82,6 +82,7 @@ export type CustomerCheckoutInput = {
     amount: number
     sender_phone: string
     external_reference: string
+    replaces_attempt_id?: string
   }
   items: { variant_id: string; quantity: number }[]
 }
@@ -139,6 +140,7 @@ export type CustomerPreorderCheckoutInput = {
   delivery_zone: string
   primary_payment_method: "bkash_manual" | "nagad_manual"
   notes_customer?: string
+  coupon_code?: string
   items: Array<{
     product_id: string
     variant_id: string
@@ -200,6 +202,20 @@ export async function quoteReadyStock(token: string, input: ReadyStockQuoteInput
 
 export async function getMyOrder(token: string, id: string) {
   return apiFetch<CustomerOrderDetail>(`/customer/me/orders/${id}`, { token })
+}
+
+export type CustomerPaymentAttempt = { id: string; order_id: string; method: string; amount: number; status: string; external_reference?: string; rejection_reason?: string; rejection_note?: string; replaces_attempt_id?: string; correction_deadline?: string; created_at: string }
+export async function listMyPaymentAttempts(token: string, orderId: string) {
+  const response = await apiFetch<{ data: CustomerPaymentAttempt[] }>(`/customer/me/orders/${orderId}/payment-attempts`, { token })
+  return response.data
+}
+export type CustomerSubstitution = { id: string; production_allocation_id: string; replacement_variant_id?: string; decision: "pending" | "accepted" | "wait_replacement" | "cancelled"; reason?: string; quantity: number; price_adjustment: number; deadline: string; decided_at?: string }
+export async function listMyProductionSubstitutions(token: string, orderId: string) {
+  const response = await apiFetch<{ data: CustomerSubstitution[] }>(`/customer/me/orders/${orderId}/production-substitutions`, { token })
+  return response.data
+}
+export async function decideMyProductionSubstitution(token: string, id: string, decision: "accepted" | "wait_replacement" | "cancelled", reason: string) {
+  return apiFetch<CustomerSubstitution>(`/customer/me/production-substitutions/${id}/decision`, { method: "POST", token, headers: { "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ decision, reason }) })
 }
 
 export type CustomerOrderDetail = {

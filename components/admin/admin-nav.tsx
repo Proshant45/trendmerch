@@ -37,6 +37,7 @@ export type AdminNavItem = {
     | "drops"
     | "orders"
     | "payments"
+    | "refunds"
     | "production"
     | "products"
     | "users"
@@ -45,6 +46,7 @@ export type AdminNavItem = {
     | "inventory"
     | "homepage"
     | "settings"
+    | "notices"
   disabled?: boolean
 }
 
@@ -63,6 +65,7 @@ const iconMap: Record<AdminNavItem["iconName"], LucideIcon> = {
   drops: Layers3Icon,
   orders: ClipboardListIcon,
   payments: WalletCardsIcon,
+  refunds: WalletCardsIcon,
   production: FactoryIcon,
   products: ShapesIcon,
   users: UsersIcon,
@@ -71,6 +74,7 @@ const iconMap: Record<AdminNavItem["iconName"], LucideIcon> = {
   inventory: WarehouseIcon,
   homepage: ImagesIcon,
   settings: Settings2Icon,
+  notices: MessageSquareIcon,
 }
 
 export function AdminNav({

@@ -54,8 +54,8 @@ export type StorefrontDrop = Omit<CurrentDropResponse, "products"> & {
 
 const PLACEHOLDER_IMAGE = "/images/chaos_dhaka_tee.jpg"
 
-export async function getCurrentStorefrontDrop(): Promise<StorefrontDrop> {
-  const drop = await apiFetch<CurrentDropResponse>("/drops/current")
+async function loadStorefrontDrop(path: string): Promise<StorefrontDrop> {
+  const drop = await apiFetch<CurrentDropResponse>(path)
   const products = await Promise.all(
     [...(drop.products ?? [])]
       .sort((a, b) => a.sort_order - b.sort_order)
@@ -104,4 +104,12 @@ export async function getCurrentStorefrontDrop(): Promise<StorefrontDrop> {
   )
 
   return { ...drop, products }
+}
+
+export function getCurrentStorefrontDrop() {
+  return loadStorefrontDrop("/drops/current")
+}
+
+export function getStorefrontDropBySlug(slug: string) {
+  return loadStorefrontDrop(`/drops/${encodeURIComponent(slug)}`)
 }

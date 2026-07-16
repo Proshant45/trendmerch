@@ -30,6 +30,7 @@ import {
   addDropProductAction,
   removeDropProductAction,
   updateDropProductAction,
+  restoreReadyStockAction,
 } from "@/features/drops/actions/drops-actions"
 import { DropVariantManager } from "@/features/drops/components/drop-variant-manager"
 
@@ -38,6 +39,7 @@ type DropProductManagerProps = {
   dropStatus: DropStatus
   dropProducts: DropProduct[]
   catalogProducts: Product[]
+  canRestoreReadyStock?: boolean
 }
 
 export function DropProductManager({
@@ -45,6 +47,7 @@ export function DropProductManager({
   dropStatus,
   dropProducts,
   catalogProducts,
+  canRestoreReadyStock = false,
 }: DropProductManagerProps) {
   const [isPending, startTransition] = useTransition()
   const [selectedProductId, setSelectedProductId] = useState("")
@@ -136,6 +139,15 @@ export function DropProductManager({
     })
   }
 
+  function restoreReadyStock(productId: string) {
+    if (!confirm("Restore unallocated surplus from this production run to ready stock?")) return
+    startTransition(async () => {
+      const result = await restoreReadyStockAction(dropId, productId)
+      if (result.ok) toast.success(result.message)
+      else toast.error(result.message)
+    })
+  }
+
   return (
     <div className="grid gap-5">
       <div className="overflow-hidden rounded-md border bg-background">
@@ -195,6 +207,20 @@ export function DropProductManager({
           </TableBody>
         </Table>
       </div>
+
+      {canRestoreReadyStock && dropProducts.length > 0 && (
+        <section className="rounded-md border p-4">
+          <h3 className="text-sm font-semibold">Ready-stock restoration</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Move remaining accepted production surplus into sellable inventory once per product.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {dropProducts.map((dropProduct) => (
+              <Button key={dropProduct.id} size="sm" variant="outline" disabled={isPending} onClick={() => restoreReadyStock(dropProduct.product_id)}>
+                Restore {dropProduct.product_name}
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {isAddRemoveAllowed && (
         <section className="rounded-md border bg-muted/40 p-4" aria-labelledby="add-drop-product">

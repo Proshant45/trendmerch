@@ -4,13 +4,14 @@ import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import type { CustomerOrderDetail } from "@/lib/api/customer"
+import type { CustomerOrderDetail, CustomerPaymentAttempt, CustomerSubstitution } from "@/lib/api/customer"
 import {
   cancelCustomerOrderAction,
+  decideCustomerSubstitutionAction,
   submitCustomerPaymentAction,
 } from "../actions/customer-order-actions"
 
-export function CustomerOrderActions({ order }: { order: CustomerOrderDetail }) {
+export function CustomerOrderActions({ order, paymentAttempts, substitutions }: { order: CustomerOrderDetail; paymentAttempts: CustomerPaymentAttempt[]; substitutions: CustomerSubstitution[] }) {
   const [method, setMethod] = useState<"bkash_manual" | "nagad_manual">(
     order.primary_payment_method === "nagad_manual"
       ? "nagad_manual"
@@ -19,6 +20,8 @@ export function CustomerOrderActions({ order }: { order: CustomerOrderDetail }) 
   const [senderPhone, setSenderPhone] = useState("")
   const [externalReference, setExternalReference] = useState("")
   const [pending, startTransition] = useTransition()
+  const [mountedAt] = useState(() => Date.now())
+  const correctionAttempt = [...paymentAttempts].reverse().find((attempt) => attempt.status === "rejected" && attempt.correction_deadline && new Date(attempt.correction_deadline).getTime() > mountedAt)
 
   const canSubmitPayment =
     order.order_status === "pending_confirmation" &&
@@ -30,7 +33,8 @@ export function CustomerOrderActions({ order }: { order: CustomerOrderDetail }) 
       order.payment_status,
     )
 
-  if (!canSubmitPayment && !canCancel) return null
+  const pendingSubstitutions = substitutions.filter((substitution) => substitution.decision === "pending")
+  if (!canSubmitPayment && !canCancel && pendingSubstitutions.length === 0) return null
 
   function submitPayment() {
     startTransition(async () => {
@@ -39,6 +43,7 @@ export function CustomerOrderActions({ order }: { order: CustomerOrderDetail }) 
         method,
         senderPhone,
         externalReference,
+        replacesAttemptId: correctionAttempt?.id,
       })
       if (result.ok) {
         setSenderPhone("")
@@ -102,6 +107,7 @@ export function CustomerOrderActions({ order }: { order: CustomerOrderDetail }) 
           >
             Submit payment for verification
           </Button>
+          {correctionAttempt?.correction_deadline && <p className="text-xs font-semibold text-amber-800 sm:col-span-2">Submit the corrected payment before {new Intl.DateTimeFormat("en-BD", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" }).format(new Date(correctionAttempt.correction_deadline))}.</p>}
         </div>
       ) : null}
       {canCancel ? (
@@ -115,6 +121,7 @@ export function CustomerOrderActions({ order }: { order: CustomerOrderDetail }) 
           Cancel pending order
         </Button>
       ) : null}
+      {pendingSubstitutions.map((substitution) => <div key={substitution.id} className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4"><p className="font-semibold">Production substitution requested</p><p className="mt-1 text-sm text-amber-900">{substitution.quantity} unit(s){substitution.price_adjustment < 0 ? " include a price credit" : ""}. Reply before {new Intl.DateTimeFormat("en-BD", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" }).format(new Date(substitution.deadline))}.</p><div className="mt-3 flex flex-wrap gap-2">{(["accepted", "wait_replacement", "cancelled"] as const).map((decision) => <Button key={decision} size="sm" variant={decision === "accepted" ? "default" : "outline"} disabled={pending} onClick={() => startTransition(async () => { const result = await decideCustomerSubstitutionAction(substitution.id, decision); if (result.ok) toast.success(result.message); else toast.error(result.message) })}>{decision.replaceAll("_", " ")}</Button>)}</div></div>)}
     </section>
   )
 }

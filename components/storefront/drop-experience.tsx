@@ -28,7 +28,7 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
     return <DropUnavailable />
   }
 
-  const acceptsOrders = drop.status === "live" || drop.status === "closing_soon"
+  const acceptsOrders = drop.status === "live"
   const purchasable = acceptsOrders && windowOpen
   const heroProduct = drop.products[0]
   const heroImage = heroProduct?.image ?? "/images/neon_rickshaw_tee.jpg"
@@ -264,7 +264,7 @@ function CampaignTiming({ drop }: { drop: StorefrontDrop }) {
 
 function HowItWorks({ status }: { status: StorefrontDrop["status"] }) {
   const productionActive = status === "production_pending" || status === "in_production"
-  const fulfilled = status === "fulfilled"
+  const fulfilled = status === "production_complete" || status === "archived"
   return (
     <section id="how-it-works" className="scroll-mt-24 border-y border-border bg-muted/35">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">

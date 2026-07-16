@@ -10,6 +10,8 @@ export interface CartItem {
   variantId?: string;
   /** Drop UUID for preorder lines; omitted for ready-stock items. */
   dropId?: string;
+  /** Public campaign slug used to recover an expired preorder cart. */
+  dropSlug?: string;
   /** Backend product UUID required for preorder validation. */
   productId?: string;
   paymentRule?: "full_payment" | "advance_required" | "cod_remaining_allowed";

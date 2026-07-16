@@ -18,6 +18,8 @@ interface ProductCardProps {
   variants?: StorefrontVariant[]
   purchasable?: boolean
   unavailableLabel?: string
+  href?: string
+  showMerchandiseType?: boolean
 }
 
 export default function ProductCard({
@@ -32,6 +34,8 @@ export default function ProductCard({
   variants,
   purchasable = true,
   unavailableLabel = "Unavailable",
+  href,
+  showMerchandiseType = false,
 }: ProductCardProps) {
   const [showAlternate, setShowAlternate] = useState(false)
   const availableVariants = (variants ?? []).filter(
@@ -46,7 +50,7 @@ export default function ProductCard({
   const displayBadge = displayOffer?.onSale
     ? displayOffer.saleLabel || `${displayOffer.discountPercentage}% off`
     : badgeText
-  const productHref = type === "preorder" ? "/drop#drop-products" : `/products/${id}`
+  const productHref = href ?? `/products/${id}`
   const availabilityLabel = !purchasable
     ? unavailableLabel
     : soldOut
@@ -106,6 +110,11 @@ export default function ProductCard({
       </Link>
 
       <div className="pt-3">
+        {showMerchandiseType ? (
+          <p className="mb-1 text-xs font-medium text-muted-foreground">
+            {merchandiseType}
+          </p>
+        ) : null}
         <Link href={productHref} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink">
           <h3 className="line-clamp-2 text-sm font-medium leading-5 text-foreground transition-colors group-hover:text-brand-accent-ink">
             {name}

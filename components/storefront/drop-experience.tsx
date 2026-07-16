@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Banknote,
   ChevronDown,
+  Clock3,
   Layers,
   PackageCheck,
   Truck,
@@ -20,6 +21,7 @@ import Navbar from "@/components/storefront/navbar"
 import ProductCard from "@/components/storefront/product-card"
 import type { StorefrontDrop } from "@/lib/api/public-drops"
 import { dropStatusLabels } from "@/lib/domain/drops"
+import { campaignPurchasability } from "@/lib/domain/campaign-window"
 
 export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
   const [windowOpen, setWindowOpen] = useState(false)
@@ -28,7 +30,8 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
     return <DropUnavailable />
   }
 
-  const acceptsOrders = drop.status === "live"
+  const eligibility = campaignPurchasability({ status: drop.status, startsAt: drop.starts_at, closesAt: drop.closes_at })
+  const acceptsOrders = eligibility.purchasable
   const purchasable = acceptsOrders && windowOpen
   const heroProduct = drop.products[0]
   const heroImage = heroProduct?.image ?? "/images/neon_rickshaw_tee.jpg"
@@ -49,15 +52,15 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
       <div className="min-h-screen bg-background text-foreground">
         <Navbar />
         <main>
-          <section className="bg-primary text-primary-foreground">
-            <div className="mx-auto grid min-h-[calc(100svh-96px)] max-w-7xl lg:grid-cols-12">
-              <div className="relative min-h-[420px] overflow-hidden lg:col-span-6 lg:min-h-full">
+          <section className="overflow-hidden bg-primary text-primary-foreground">
+            <div className="mx-auto grid min-h-[calc(100svh-96px)] max-w-[1440px] lg:grid-cols-12">
+              <div className="relative min-h-[58svh] overflow-hidden lg:order-2 lg:col-span-7 lg:min-h-full">
                 <Image
                   src={heroImage}
                   alt={heroProduct ? `${heroProduct.name} from ${drop.name}` : drop.name}
                   fill
                   priority
-                  sizes="(min-width: 1024px) 50vw, 100vw"
+                  sizes="(min-width: 1024px) 58vw, 100vw"
                   className="object-cover"
                 />
                 <div
@@ -65,22 +68,20 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
                   aria-hidden
                 />
                 <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-5 text-white sm:p-8">
-                  <p className="max-w-sm text-sm leading-6 text-white/80">
-                    {heroProduct?.description ?? drop.description}
-                  </p>
-                  {startingPrice !== null && (
-                    <span className="shrink-0 font-mono text-lg font-bold">
-                      From {startingPrice.toLocaleString("en-BD")} BDT
-                    </span>
-                  )}
+                  <span className="max-w-sm text-sm font-medium leading-6 text-white/85">
+                    {heroProduct?.name ?? drop.name}
+                  </span>
+                  <span className="text-sm text-white/75">Campaign image</span>
                 </div>
               </div>
 
-              <div className="flex flex-col justify-center px-4 py-12 sm:px-8 sm:py-16 lg:col-span-6 lg:px-14 lg:py-20">
-                <p className="text-sm font-semibold text-primary-foreground/70">
-                  {drop.code} · {dropStatusLabels[drop.status]}
-                </p>
-                <h1 className="mt-4 max-w-2xl text-balance text-4xl font-bold leading-[1.03] tracking-[-0.035em] sm:text-5xl lg:text-6xl">
+              <div className="flex flex-col justify-between px-4 py-10 sm:px-8 sm:py-14 lg:col-span-5 lg:px-12 lg:py-14 xl:px-16">
+                <div className="flex items-center justify-between gap-4 text-sm font-semibold">
+                  <p className="text-primary-foreground/70">{drop.code}</p>
+                  <p className="inline-flex items-center gap-2"><span className="size-2 rounded-full bg-brand-accent" aria-hidden />{dropStatusLabels[drop.status]}</p>
+                </div>
+                <div className="py-12 lg:py-16">
+                <h1 className="max-w-2xl text-balance text-5xl font-bold leading-[0.98] tracking-[-0.035em] sm:text-6xl lg:text-7xl">
                   {drop.name}
                 </h1>
                 {drop.description && (
@@ -89,7 +90,7 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
                   </p>
                 )}
 
-                <div className="mt-8">
+                <div className="mt-9">
                   {acceptsOrders && drop.closes_at ? (
                     <>
                       <p className="mb-3 text-sm font-semibold text-primary-foreground/70">
@@ -106,23 +107,24 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
                   )}
                 </div>
 
-                <div className="mt-8 flex flex-wrap gap-3">
+                <div className="mt-9 flex flex-wrap gap-3">
                   <Link
                     href="#drop-products"
-                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-accent px-6 text-sm font-semibold text-white transition-colors hover:bg-brand-accent-hover"
+                    className="inline-flex min-h-12 items-center justify-center rounded-lg bg-brand-accent px-6 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-brand-accent-hover active:translate-y-px"
                   >
                     {purchasable ? "Choose your piece" : "View the assortment"}
                     <ArrowRight className="ml-2 size-4" aria-hidden />
                   </Link>
                   <Link
                     href="#how-it-works"
-                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-primary-foreground/25 px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/10"
+                    className="inline-flex min-h-12 items-center justify-center rounded-lg border border-primary-foreground/25 px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/10"
                   >
                     How preorder works
                   </Link>
                 </div>
 
-                <dl className="mt-9 grid grid-cols-2 gap-4 border-t border-primary-foreground/15 pt-5 text-sm">
+                </div>
+                <dl className="grid grid-cols-2 gap-5 border-t border-primary-foreground/15 pt-5 text-sm">
                   <div>
                     <dt className="text-primary-foreground/65">Payment</dt>
                     <dd className="mt-1 font-semibold">{paymentLabel(drop.payment_rule)}</dd>
@@ -136,25 +138,27 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
             </div>
           </section>
 
-          <section id="drop-products" className="scroll-mt-24 py-16 sm:py-20 lg:py-24">
+          <section id="drop-products" className="scroll-mt-24 py-16 sm:py-20 lg:py-28">
             <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-              <div className="mb-9 max-w-2xl">
-                <h2 className="text-balance text-3xl font-bold tracking-[-0.025em] sm:text-4xl">
-                  The {drop.name} assortment
+              <div className="mb-10 grid gap-5 border-b border-border pb-8 lg:grid-cols-12 lg:items-end">
+                <h2 className="text-balance text-3xl font-bold tracking-[-0.025em] sm:text-4xl lg:col-span-7">
+                  Made for this run
                 </h2>
-                <p className="mt-3 text-pretty text-base leading-7 text-muted-foreground">
+                <p className="max-w-xl text-pretty text-base leading-7 text-muted-foreground lg:col-span-5">
                   Prices and available options come directly from this campaign. Choose only
                   from the variants committed to the production run.
                 </p>
               </div>
               {drop.products.length > 0 ? (
-                <div className="grid gap-6 sm:grid-cols-2 lg:max-w-5xl">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-6 lg:grid-cols-3 lg:gap-x-8">
                   {drop.products.map((product) => (
                     <ProductCard
                       key={product.id}
                       {...product}
                       purchasable={purchasable}
                       unavailableLabel={unavailableLabel}
+                      href={`/products/${product.id}?drop=${encodeURIComponent(drop.slug)}`}
+                      showMerchandiseType
                     />
                   ))}
                 </div>
@@ -170,6 +174,19 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
           </section>
 
           <HowItWorks status={drop.status} />
+
+          <section className="bg-brand-accent text-white">
+            <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-9 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+              <div className="flex items-start gap-4">
+                <Clock3 className="mt-0.5 size-5 shrink-0" aria-hidden />
+                <div>
+                  <h2 className="font-semibold">One window. One production run.</h2>
+                  <p className="mt-1 max-w-2xl text-sm leading-6 text-white/80">Orders are collected before production begins, so the close date and delivery estimate stay visible from selection through checkout.</p>
+                </div>
+              </div>
+              {startingPrice !== null ? <p className="shrink-0 text-lg font-bold tabular-nums">From {startingPrice.toLocaleString("en-BD")} BDT</p> : null}
+            </div>
+          </section>
 
           <section className="border-b border-border">
             <div className="mx-auto grid max-w-7xl divide-y divide-border md:grid-cols-3 md:divide-x md:divide-y-0">

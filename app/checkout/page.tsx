@@ -13,8 +13,9 @@ import Navbar from "@/components/storefront/navbar";
 import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
 import { ManualPaymentInstructions } from "@/components/storefront/manual-payment-instructions";
+import { PreorderPromisePanel } from "@/components/storefront/preorder-promise-panel";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
-import { checkoutPreorder, checkoutReadyStock, quoteReadyStock, submitPaymentAttempt, updateCustomerProfile } from "@/lib/api/customer";
+import { checkoutPreorder, checkoutReadyStock, quotePreorder, quoteReadyStock, submitPaymentAttempt, updateCustomerProfile } from "@/lib/api/customer";
 import { clearCheckoutIdempotencyKey, getCheckoutIdempotencyKey } from "@/lib/idempotency";
 import { poishaToTaka } from "@/lib/format/money";
 import { listPublicManualPaymentMethods, type ManualPaymentMethodCode, type PublicManualPaymentMethod } from "@/lib/api/payment-methods";
@@ -60,6 +61,9 @@ function CheckoutForm() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [quote, setQuote] = useState<Awaited<ReturnType<typeof quoteReadyStock>> | null>(null);
+  const [preorderQuote, setPreorderQuote] = useState<Awaited<ReturnType<typeof quotePreorder>> | null>(null);
+  const [preorderQuoteError, setPreorderQuoteError] = useState("");
+  const [quoteRefresh, setQuoteRefresh] = useState(0);
 
   // Verify auth on mount
   useEffect(() => {
@@ -137,6 +141,46 @@ function CheckoutForm() {
     return () => window.clearTimeout(timer);
   }, [token, cart, shippingInfo.zone, appliedCoupon?.code, hasPreorders]);
 
+  useEffect(() => {
+    if (!token || cart.length === 0 || !hasPreorders) return;
+    const invalid = cart.some((item) => !item.productId || !item.variantId || !item.dropId);
+    const timer = window.setTimeout(() => {
+      if (invalid || new Set(cart.map((item) => item.dropId)).size !== 1) {
+        setPreorderQuote(null);
+        setPreorderQuoteError("This preorder cart is outdated. Add the items again from the live drop.");
+        return;
+      }
+      setPreorderQuote(null);
+      setPreorderQuoteError("");
+      quotePreorder(token, {
+        customer_name: "",
+        delivery_address: "Quote only",
+        district: "",
+        area: undefined,
+        delivery_zone: shippingInfo.zone,
+        primary_payment_method: manualPaymentMethod,
+        coupon_code: appliedCoupon?.code,
+        items: cart.map((item) => ({
+          product_id: item.productId!, variant_id: item.variantId!, drop_id: item.dropId!, quantity: item.quantity,
+        })),
+      }).then(setPreorderQuote).catch((error: unknown) => {
+        setPreorderQuote(null);
+        setPreorderQuoteError(error instanceof Error ? error.message : "This preorder can no longer be quoted.");
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [token, cart, hasPreorders, shippingInfo.zone, manualPaymentMethod, appliedCoupon?.code, quoteRefresh]);
+
+  useEffect(() => {
+    if (!preorderQuote) return;
+    const delay = Math.max(0, new Date(preorderQuote.expires_at).getTime() - Date.now());
+    const timer = window.setTimeout(() => {
+      setPreorderQuote(null);
+      setQuoteRefresh((value) => value + 1);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [preorderQuote]);
+
   // Calculate dynamic shipping cost
   const shippingFee = useMemo(() => {
     if (cart.length === 0) return 0;
@@ -161,20 +205,16 @@ function CheckoutForm() {
     return Math.max(0, cartTotal + shippingFee - discountAmount);
   }, [cartTotal, shippingFee, discountAmount]);
 
-  const displayedSubtotal = quote ? poishaToTaka(quote.subtotal) : cartTotal;
-  const displayedShippingFee = quote
+  const displayedSubtotal = hasPreorders ? (preorderQuote ? poishaToTaka(preorderQuote.subtotal) : 0) : quote ? poishaToTaka(quote.subtotal) : cartTotal;
+  const displayedShippingFee = hasPreorders
+    ? preorderQuote ? poishaToTaka(preorderQuote.delivery_charge - preorderQuote.coupon_shipping_discount) : 0
+    : quote
     ? poishaToTaka(quote.delivery_charge - quote.coupon_shipping_discount)
     : shippingFee;
-  const displayedDiscountAmount = quote ? poishaToTaka(quote.discount) : discountAmount;
-  const displayedGrandTotal = quote ? poishaToTaka(quote.total) : grandTotal;
-  const preorderAdvance = cart.reduce(
-    (total, item) => total + (item.requiredAdvance ?? 0) * item.quantity,
-    0,
-  );
+  const displayedDiscountAmount = hasPreorders ? (preorderQuote ? poishaToTaka(preorderQuote.coupon_discount) : 0) : quote ? poishaToTaka(quote.discount) : discountAmount;
+  const displayedGrandTotal = hasPreorders ? (preorderQuote ? poishaToTaka(preorderQuote.total) : 0) : quote ? poishaToTaka(quote.total) : grandTotal;
   const paymentDueNow = hasPreorders
-    ? cart[0]?.paymentRule === "full_payment"
-      ? displayedGrandTotal
-      : Math.min(displayedGrandTotal, preorderAdvance)
+    ? preorderQuote ? poishaToTaka(preorderQuote.amount_due_now) : 0
     : displayedGrandTotal;
   const manualPaymentAvailable = Boolean(
     manualPaymentMethods?.some((method) => method.method === manualPaymentMethod),
@@ -264,6 +304,10 @@ function CheckoutForm() {
       }
       if (!quote && !hasPreorders) {
         toast.error("Pricing quote is still loading. Please try again.");
+        return;
+      }
+      if (hasPreorders && (!preorderQuote || new Date(preorderQuote.expires_at).getTime() <= Date.now())) {
+        toast.error(preorderQuoteError || "The preorder quote is still loading. Please try again.");
         return;
       }
       if (!paymentInfo.senderNumber || !paymentInfo.txId) {
@@ -620,6 +664,15 @@ function CheckoutForm() {
               </div>
             )}
 
+            {hasPreorders ? (
+              <PreorderPromisePanel
+                quote={preorderQuote}
+                error={preorderQuoteError}
+                recoveryDropSlug={cart.find((item) => item.type === "preorder")?.dropSlug}
+                onRemoveStaleItems={clearCart}
+              />
+            ) : null}
+
             {/* Payment Method Selector */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* bKash/Mobile option */}
@@ -680,13 +733,19 @@ function CheckoutForm() {
             {/* bKash Payment Instructions and input fields */}
             {paymentMethod === "manual" && (
               <div className="border-t border-border pt-5 space-y-4">
-                <ManualPaymentInstructions
-                  methods={manualPaymentMethods}
-                  selectedMethod={manualPaymentMethod}
-                  onMethodChange={setManualPaymentMethod}
-                  amountDue={paymentDueNow}
-                  remainingAmount={hasPreorders ? displayedGrandTotal - paymentDueNow : 0}
-                />
+                {!hasPreorders || preorderQuote ? (
+                  <ManualPaymentInstructions
+                    methods={manualPaymentMethods}
+                    selectedMethod={manualPaymentMethod}
+                    onMethodChange={setManualPaymentMethod}
+                    amountDue={paymentDueNow}
+                    remainingAmount={hasPreorders ? displayedGrandTotal - paymentDueNow : 0}
+                  />
+                ) : (
+                  <div className="rounded-xl border border-border bg-muted p-4 text-xs text-muted-foreground">
+                    Payment instructions unlock after the live preorder quote is verified.
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col space-y-1.5">
@@ -841,7 +900,7 @@ function CheckoutForm() {
                   form.requestSubmit();
                 }
               }}
-              disabled={isSubmitting || (paymentMethod === "manual" && !manualPaymentAvailable)}
+              disabled={isSubmitting || (paymentMethod === "manual" && !manualPaymentAvailable) || (hasPreorders && !preorderQuote)}
               className={`w-full py-3.5 rounded font-black text-xs uppercase tracking-widest transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center space-x-2 ${
                 hasPreorders
                   ? "bg-brand-accent text-white hover:bg-brand-accent-hover"

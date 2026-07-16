@@ -2,12 +2,13 @@ import { apiFetch } from "@/lib/api/client"
 import {
   getPublicProductBySlug,
   orderedImageUrls,
+  toStorefrontProduct,
   toStorefrontVariant,
+  type StorefrontProduct,
   type StorefrontVariant,
 } from "@/lib/api/public-catalog"
 import type { DropStatus, PaymentRule } from "@/lib/domain/drops"
 import { poishaToTaka } from "@/lib/format/money"
-import type { Product } from "@/lib/mock-data"
 
 type PublicDropVariant = {
   variant_id: string
@@ -41,7 +42,7 @@ type CurrentDropResponse = {
   products: PublicDropProduct[]
 }
 
-export type StorefrontDropProduct = Product & {
+export type StorefrontDropProduct = StorefrontProduct & {
   dropId: string
   productId: string
   paymentRule: PaymentRule
@@ -76,6 +77,7 @@ async function loadStorefrontDrop(path: string): Promise<StorefrontDrop> {
             }
           })
         const images = orderedImageUrls(catalogProduct)
+        const catalogStorefrontProduct = toStorefrontProduct(catalogProduct)
         const startingPrice = variants.reduce<number | null>(
           (minimum, variant) =>
             minimum === null ? variant.price : Math.min(minimum, variant.price),
@@ -92,6 +94,7 @@ async function loadStorefrontDrop(path: string): Promise<StorefrontDrop> {
           image: images[0] ?? PLACEHOLDER_IMAGE,
           hoverImage: images[1],
           type: "preorder",
+          offerKind: "drop_preorder",
           badgeText: `Preorder · ${drop.code}`,
           description: catalogProduct.description,
           category: drop.theme ?? "Drop",
@@ -99,6 +102,7 @@ async function loadStorefrontDrop(path: string): Promise<StorefrontDrop> {
           inspiration: catalogProduct.inspiration ?? drop.theme,
           specifications: catalogProduct.specifications,
           variants,
+          contentSections: catalogStorefrontProduct.contentSections,
         }
       }),
   )

@@ -33,6 +33,10 @@ function firstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
 
+function formatSellingMode(sellingMode: string | undefined) {
+  return sellingMode?.replaceAll("_", " ") ?? "Not reported"
+}
+
 export default async function AdminProductsPage({
   searchParams,
 }: ProductsPageProps) {
@@ -131,7 +135,9 @@ export default async function AdminProductsPage({
                   <TableCell>
                     <ProductStatusBadge status={product.status} />
                   </TableCell>
-                  <TableCell className="text-sm font-medium capitalize">{product.selling_mode.replaceAll("_", " ")}</TableCell>
+                  <TableCell className="text-sm font-medium capitalize">
+                    {formatSellingMode(product.selling_mode)}
+                  </TableCell>
                   <TableCell>
                     {product.variants ? product.variants.length : 0} variants
                   </TableCell>

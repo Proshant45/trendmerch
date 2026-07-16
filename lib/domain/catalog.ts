@@ -149,7 +149,7 @@ export type Product = {
   sales?: ProductSale[]
   base_price: number // integer poisha
   status: ProductStatus
-  selling_mode: SellingMode
+  selling_mode?: SellingMode
   created_at: string
   updated_at: string
   variants?: ProductVariant[]

@@ -91,6 +91,7 @@ export type PublicProduct = {
   content_sections?: PublicProductContentSection[]
   base_price: number
   is_featured: boolean
+  selling_mode: "ready_stock" | "preorder" | "unavailable"
   /** Optional vNext merchandising fields. The current backend may omit these. */
   merchandise_type?: string
   inspiration?: string
@@ -182,6 +183,7 @@ export type StorefrontOptionValue = {
 // The storefront `Product` shape plus the variants needed to resolve a concrete
 // variant_id (and its price/stock) at add-to-cart time.
 export type StorefrontProduct = Product & {
+  offerKind: "ready_stock" | "drop_preorder" | "preorder_context_required" | "unavailable"
   variants: StorefrontVariant[]
   contentSections: PublicProductContentSection[]
 }
@@ -303,6 +305,12 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
     image: images[0] ?? PLACEHOLDER_IMAGE,
     hoverImage: images[1],
     type: "ready_stock",
+    offerKind:
+      product.selling_mode === "ready_stock"
+        ? "ready_stock"
+        : product.selling_mode === "preorder"
+          ? "preorder_context_required"
+          : "unavailable",
     badgeText: promotedOffer?.saleLabel || (promotedOffer ? `${promotedOffer.discountPercentage}% off` : publicBadge(product)),
     description: product.short_description ?? product.description,
     category: "",

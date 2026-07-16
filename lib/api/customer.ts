@@ -162,6 +162,48 @@ export async function checkoutPreorder(
   })
 }
 
+export type PreorderQuoteResponse = {
+  items: Array<{
+    product_id?: string
+    variant_id?: string
+    product_name_snapshot: string
+    variant_label_snapshot?: string
+    unit_price: number
+    quantity: number
+    line_total: number
+    required_advance_snapshot: number
+  }>
+  subtotal: number
+  delivery_charge: number
+  discount: number
+  coupon_code?: string
+  coupon_type?: string
+  coupon_discount: number
+  coupon_shipping_discount: number
+  rounding_adjustment: number
+  total: number
+  required_advance: number
+  amount_due_now: number
+  payment_rule: "full_payment" | "advance_required" | "cod_remaining_allowed"
+  drop_id: string
+  drop_code: string
+  drop_name: string
+  drop_slug: string
+  closes_at?: string
+  estimated_production_start?: string
+  estimated_delivery_start?: string
+  estimated_delivery_end?: string
+  expires_at: string
+}
+
+export function quotePreorder(token: string, input: CustomerPreorderCheckoutInput) {
+  return apiFetch<PreorderQuoteResponse>("/checkout/preorder/quote", {
+    method: "POST",
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
 export type ReadyStockQuoteInput = {
   delivery_zone: string
   coupon_code?: string

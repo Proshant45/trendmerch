@@ -20,8 +20,18 @@ import {
   type StorefrontProduct,
   type StorefrontVariant,
 } from "@/lib/api/public-catalog"
+import {
+  getCurrentStorefrontDrop,
+  getStorefrontDropBySlug,
+  type StorefrontDrop,
+  type StorefrontDropProduct,
+} from "@/lib/api/public-drops"
+import { campaignPurchasability } from "@/lib/domain/campaign-window"
 
-type DetailsProps = { params: Promise<{ id: string }> }
+type DetailsProps = {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ drop?: string | string[] }>
+}
 
 type OptionGroup = {
   id: string
@@ -30,30 +40,52 @@ type OptionGroup = {
   values: StorefrontOptionValue[]
 }
 
-function ProductDetails({ id }: { id: string }) {
+function ProductDetails({ id, dropSlug }: { id: string; dropSlug?: string }) {
   const { addToCart } = useCart()
   const [publicProduct, setPublicProduct] = useState<PublicProduct | null>(null)
+  const [drop, setDrop] = useState<StorefrontDrop | null>(null)
+  const [dropProduct, setDropProduct] = useState<StorefrontDropProduct | null>(null)
   const [relatedProducts, setRelatedProducts] = useState<StorefrontProduct[]>([])
   const [selectedVariantId, setSelectedVariantId] = useState("")
   const [galleryIndex, setGalleryIndex] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  const [campaignNow, setCampaignNow] = useState(() => new Date())
+  const [campaignSlug, setCampaignSlug] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
     async function load() {
       try {
-        const [productResult, relatedResult] = await Promise.allSettled([
+        const [productResult, relatedResult, dropResult] = await Promise.allSettled([
           getPublicProductBySlug(id),
           listPublicProducts({ sort: "newest", limit: 8 }),
+          dropSlug ? getStorefrontDropBySlug(dropSlug) : Promise.resolve(null),
         ])
         if (cancelled) return
         if (productResult.status === "rejected") throw productResult.reason
         const productResponse = productResult.value
         setPublicProduct(productResponse)
-        const product = toStorefrontProduct(productResponse)
+        if (!dropSlug && productResponse.selling_mode === "preorder") {
+          try {
+            const currentDrop = await getCurrentStorefrontDrop()
+            if (!cancelled && currentDrop.products.some((candidate) => candidate.id === id)) {
+              setCampaignSlug(currentDrop.slug)
+            }
+          } catch {
+            if (!cancelled) setCampaignSlug(null)
+          }
+        }
+        const resolvedDrop = dropResult.status === "fulfilled" ? dropResult.value : null
+        const resolvedDropProduct = resolvedDrop?.products.find((candidate) => candidate.id === id) ?? null
+        if (dropSlug && (!resolvedDrop || !resolvedDropProduct)) {
+          throw new Error("Product is not part of the requested drop")
+        }
+        setDrop(resolvedDrop)
+        setDropProduct(resolvedDropProduct)
+        const product = resolvedDropProduct ?? toStorefrontProduct(productResponse)
         const firstAvailable =
           product.variants.find((variant) => variant.availableStock > 0) ?? product.variants[0]
         setSelectedVariantId(firstAvailable?.id ?? "")
@@ -76,11 +108,27 @@ function ProductDetails({ id }: { id: string }) {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [dropSlug, id])
+
+  useEffect(() => {
+    if (!drop) return
+    const now = Date.now()
+    const nextBoundary = [drop.starts_at, drop.closes_at]
+      .filter((value): value is string => Boolean(value))
+      .map((value) => new Date(value).getTime())
+      .filter((value) => value > now)
+      .sort((a, b) => a - b)[0]
+    if (!nextBoundary) return
+    const timer = window.setTimeout(
+      () => setCampaignNow(new Date()),
+      Math.min(nextBoundary - now, 2_147_000_000),
+    )
+    return () => window.clearTimeout(timer)
+  }, [drop, campaignNow])
 
   const product = useMemo(
-    () => (publicProduct ? toStorefrontProduct(publicProduct) : null),
-    [publicProduct],
+    () => dropProduct ?? (publicProduct ? toStorefrontProduct(publicProduct) : null),
+    [dropProduct, publicProduct],
   )
   const variants = useMemo(() => product?.variants ?? [], [product])
   const selectedVariant =
@@ -115,8 +163,15 @@ function ProductDetails({ id }: { id: string }) {
   const gallery = images.length ? images : [product.image]
   const price = selectedVariant?.price ?? product.price
   const compareAtPrice = selectedVariant?.compareAtPrice
+  const isPreorder = product.type === "preorder"
   const inStock = Boolean(selectedVariant && selectedVariant.availableStock > 0)
-  const canPurchase = variants.length > 0 && inStock
+  const campaignEligibility = drop
+    ? campaignPurchasability({ status: drop.status, startsAt: drop.starts_at, closesAt: drop.closes_at }, campaignNow)
+    : null
+  const hasExplicitOffer = isPreorder
+    ? Boolean(dropProduct && campaignEligibility?.purchasable)
+    : product.offerKind === "ready_stock"
+  const canPurchase = variants.length > 0 && hasExplicitOffer && (isPreorder || inStock)
   const specifications = Object.entries(product.specifications ?? {})
 
   function selectOption(value: StorefrontOptionValue) {
@@ -155,6 +210,11 @@ function ProductDetails({ id }: { id: string }) {
         price,
         image: product.image,
         type: product.type,
+        dropId: dropProduct?.dropId,
+        dropSlug: drop?.slug,
+        productId: dropProduct?.productId,
+        paymentRule: dropProduct?.paymentRule,
+        requiredAdvance: selectedVariant.requiredAdvance,
       },
       quantity,
     )
@@ -164,10 +224,11 @@ function ProductDetails({ id }: { id: string }) {
     <main className="flex-1">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
         <Link
-          href="/shop"
+          href={dropSlug ? `/drops/${encodeURIComponent(dropSlug)}` : "/shop"}
           className="mb-8 inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground transition-colors hover:text-brand-accent-ink"
         >
-          <ArrowLeft className="mr-2 size-4" aria-hidden /> Back to all merchandise
+          <ArrowLeft className="mr-2 size-4" aria-hidden />
+          {dropSlug ? `Back to ${drop?.name ?? "the drop"}` : "Back to all merchandise"}
         </Link>
 
         <div className="grid items-start gap-10 lg:grid-cols-12 lg:gap-16">
@@ -241,7 +302,7 @@ function ProductDetails({ id }: { id: string }) {
                             key={value.id}
                             type="button"
                             onClick={() => selectOption(value)}
-                            disabled={!available}
+                            disabled={!canPurchase || !available}
                             aria-pressed={selected}
                             className={`relative inline-flex min-h-10 min-w-12 items-center justify-center rounded-md border px-4 text-sm font-medium transition-[background-color,border-color,color,transform] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-35 ${
                               selected
@@ -268,20 +329,32 @@ function ProductDetails({ id }: { id: string }) {
 
             <div className="mt-7 rounded-lg bg-muted p-4 text-sm">
               <p className="font-semibold text-foreground">
-                {canPurchase ? "Ready stock available" : "This option is currently unavailable"}
+                {canPurchase
+                  ? isPreorder
+                    ? `Preorder open${drop?.closes_at ? ` until ${new Date(drop.closes_at).toLocaleDateString("en-BD", { dateStyle: "medium" })}` : ""}`
+                    : "Ready stock available"
+                  : campaignEligibility?.reason ?? (product.offerKind === "preorder_context_required" ? "Choose this product from its live drop." : "This option is currently unavailable")}
               </p>
               <p className="mt-1 leading-5 text-muted-foreground">
                 {canPurchase
-                  ? "Confirmed orders are prepared for courier dispatch on the next business day."
-                  : "Choose another available option or check the next drop."}
+                  ? isPreorder
+                    ? `Production begins after this campaign closes.${selectedVariant?.requiredAdvance !== undefined ? ` Required advance: ${selectedVariant.requiredAdvance.toLocaleString("en-BD")} BDT.` : ""}`
+                    : "Confirmed orders are prepared for courier dispatch on the next business day."
+                  : product.offerKind === "preorder_context_required" ? "Open the current drop to see committed variants and preorder terms." : "Choose another available option or check the next drop."}
               </p>
             </div>
+            {product.offerKind === "preorder_context_required" && campaignSlug ? (
+              <Link href={`/products/${encodeURIComponent(id)}?drop=${encodeURIComponent(campaignSlug)}`} className="mt-3 inline-flex min-h-11 items-center py-2 text-sm font-semibold text-brand-accent-ink">
+                View this product in its drop
+              </Link>
+            ) : null}
 
             <div className="mt-6 flex gap-3">
               <div className="flex min-h-11 items-center rounded-lg border border-border">
                 <button
                   type="button"
                   onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                  disabled={!canPurchase}
                   className="grid size-11 place-items-center text-muted-foreground hover:text-foreground"
                   aria-label="Decrease quantity"
                 >
@@ -291,6 +364,7 @@ function ProductDetails({ id }: { id: string }) {
                 <button
                   type="button"
                   onClick={() => setQuantity((current) => current + 1)}
+                  disabled={!canPurchase}
                   className="grid size-11 place-items-center text-muted-foreground hover:text-foreground"
                   aria-label="Increase quantity"
                 >
@@ -381,13 +455,17 @@ function variantMatchesSelections(
   )
 }
 
-export default function ProductDetailsPage({ params }: DetailsProps) {
+export default function ProductDetailsPage({ params, searchParams }: DetailsProps) {
   const { id } = use(params)
+  const resolvedSearchParams = use(searchParams)
+  const dropSlug = Array.isArray(resolvedSearchParams.drop)
+    ? resolvedSearchParams.drop[0]
+    : resolvedSearchParams.drop
   return (
     <CartProvider>
       <div className="flex min-h-screen flex-col bg-background text-foreground">
         <Navbar />
-        <ProductDetails id={id} />
+        <ProductDetails id={id} dropSlug={dropSlug} />
         <Footer />
         <CartDrawer />
       </div>

@@ -53,6 +53,18 @@ describe("checkout cart contracts", () => {
     )
     expect(result.current.cart).toEqual([preorderLine])
   })
+
+  it("retains the authoritative preorder campaign identifiers and terms", () => {
+    const { result } = renderHook(() => useCart(), { wrapper })
+    act(() => result.current.addToCart(preorderLine))
+    expect(result.current.cart[0]).toMatchObject({
+      productId: preorderLine.productId,
+      variantId: preorderLine.variantId,
+      dropId: preorderLine.dropId,
+      paymentRule: preorderLine.paymentRule,
+      requiredAdvance: preorderLine.requiredAdvance,
+    })
+  })
 })
 
 describe("checkout money and retry contracts", () => {

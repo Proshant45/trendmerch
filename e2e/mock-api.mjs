@@ -1,0 +1,39 @@
+import http from "node:http"
+
+const now = Date.now()
+const product = (mode = "ready_stock") => ({
+  name: mode === "ready_stock" ? "Lifecycle Ready Tee" : "Lifecycle Drop Tee",
+  slug: mode === "ready_stock" ? "lifecycle-ready-tee" : "lifecycle-drop-tee",
+  short_description: "Deterministic commerce lifecycle fixture.", base_price: 50000,
+  is_featured: false, selling_mode: mode, merchandise_type: "T-shirt",
+  availability: { available: true, available_stock_total: 5, variant_count: 1, available_variant_count: 1 },
+  variants: [{ id: mode === "ready_stock" ? "variant-ready" : "variant-drop", sku: "LIFE-M", size: "M", resolved_price: 50000, available_stock: 5, offer: { price: 50000, on_sale: false, discount_amount: 0, discount_percentage: 0 } }],
+  images: [{ url: "/icon.svg", image_type: "mockup", sort_order: 0, is_primary: true }],
+})
+const liveDrop = { id: "drop-live", code: "LIFE-001", name: "Lifecycle Drop", slug: "lifecycle-drop", status: "live", starts_at: new Date(now - 3600000).toISOString(), closes_at: new Date(now + 86400000).toISOString(), estimated_production_start: new Date(now + 172800000).toISOString(), estimated_delivery_start: new Date(now + 604800000).toISOString(), estimated_delivery_end: new Date(now + 864000000).toISOString(), payment_rule: "advance_required", products: [{ product_id: "product-drop", product_name: "Lifecycle Drop Tee", product_slug: "lifecycle-drop-tee", sort_order: 0, featured: true, variants: [{ variant_id: "variant-drop", preorder_price: 55000, required_advance: 25000 }] }] }
+const closedDrop = { ...liveDrop, id: "drop-closed", slug: "closed-drop", status: "closed", closes_at: new Date(now - 1000).toISOString() }
+
+function send(res, status, body) {
+  res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "http://127.0.0.1:3100", "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS" })
+  res.end(JSON.stringify(body))
+}
+
+http.createServer((req, res) => {
+  if (req.method === "OPTIONS") return send(res, 204, {})
+  const path = new URL(req.url, "http://127.0.0.1").pathname.replace(/^\/v1/, "")
+  if (path === "/health") return send(res, 200, { ok: true })
+  if (path === "/customer/me") return send(res, 200, { id: "customer-1", name: "Lifecycle Customer", phone_normalized: "01712345678", email: "customer@example.com", default_district: "Dhaka", default_area: "", default_address: "Dhanmondi, Dhaka" })
+  if (path === "/manual-payment-methods") return send(res, 200, { data: [{ method: "bkash_manual", display_label: "bKash", destination: "01700000000", instructions: "Send Money" }] })
+  if (path === "/products/lifecycle-ready-tee") return send(res, 200, product("ready_stock"))
+  if (path === "/products/lifecycle-drop-tee") return send(res, 200, product("preorder"))
+  if (path === "/products/sold-out-tee") return send(res, 200, { ...product("ready_stock"), name: "Sold Out Tee", slug: "sold-out-tee", availability: { available: false, available_stock_total: 0, variant_count: 1, available_variant_count: 0 }, variants: product("ready_stock").variants.map((variant) => ({ ...variant, available_stock: 0 })) })
+  if (path === "/products") return send(res, 200, { total: 0, page: 1, limit: 20, data: [] })
+  if (path === "/drops/current" || path === "/drops/lifecycle-drop") return send(res, 200, liveDrop)
+  if (path === "/drops/closed-drop") return send(res, 200, closedDrop)
+  if (path === "/checkout/ready-stock/quote") return send(res, 200, { items: [], subtotal: 50000, delivery_charge: 8000, discount: 0, coupon_discount: 0, coupon_shipping_discount: 0, rounding_adjustment: 0, total: 58000, amount_due: 58000, expires_at: new Date(now + 600000).toISOString() })
+  if (path === "/checkout/preorder/quote") return send(res, 200, { items: [], subtotal: 55000, delivery_charge: 8000, discount: 0, coupon_discount: 0, coupon_shipping_discount: 0, rounding_adjustment: 0, total: 63000, required_advance: 25000, amount_due_now: 25000, payment_rule: "advance_required", drop_id: liveDrop.id, drop_code: liveDrop.code, drop_name: liveDrop.name, drop_slug: liveDrop.slug, closes_at: liveDrop.closes_at, estimated_production_start: liveDrop.estimated_production_start, estimated_delivery_start: liveDrop.estimated_delivery_start, estimated_delivery_end: liveDrop.estimated_delivery_end, expires_at: new Date(Date.now() + 600000).toISOString() })
+  if (path === "/checkout/ready-stock") return send(res, 201, { order_id: "order-ready", order_number: "TM-READY", order_status: "pending_confirmation", payment_status: "unpaid", delivery_status: "not_ready", total: 58000, amount_due: 58000, items: [] })
+  if (path === "/checkout/preorder") return send(res, 201, { id: "order-preorder", order_number: "TM-PRE", order_type: "preorder", advance_required: 25000, amount_due: 63000, total: 63000, order_status: "pending_confirmation", payment_status: "unpaid" })
+  if (path.endsWith("/payment-attempts")) return send(res, 201, { id: "attempt-1", status: "pending_verification" })
+  return send(res, 404, { error: `Unhandled fixture route: ${req.method} ${path}` })
+}).listen(8181, "127.0.0.1")

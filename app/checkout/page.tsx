@@ -504,7 +504,7 @@ function CheckoutForm() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Left Column: Shipping & Payment Form */}
-        <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-8">
+        <form id="checkout-form" onSubmit={handleSubmit} className="lg:col-span-7 space-y-8">
           {/* Shipping Form Card */}
           <div className="p-6 rounded-2xl border border-border bg-card shadow-md space-y-5">
             <div>
@@ -895,7 +895,7 @@ function CheckoutForm() {
             {/* Checkout action button */}
             <button
               onClick={() => {
-                const form = document.querySelector("form");
+                const form = document.getElementById("checkout-form") as HTMLFormElement | null;
                 if (form) {
                   form.requestSubmit();
                 }

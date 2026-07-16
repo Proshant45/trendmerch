@@ -13,6 +13,7 @@ import { ProductImageManager } from "@/features/catalog/components/product-image
 import { ProductOptionsManager } from "@/features/catalog/components/product-options-manager"
 import { ProductContentManager } from "@/features/catalog/components/product-content-manager"
 import { ProductSaleManager } from "@/features/catalog/components/product-sale-manager"
+import { SellingModeManager } from "@/features/catalog/components/selling-mode-manager"
 import { getProduct, listCategories } from "@/lib/api/catalog"
 import { ApiError } from "@/lib/api/client"
 import { listInventoryVariants } from "@/lib/api/inventory"
@@ -66,6 +67,10 @@ export default async function ProductDetailPage({ params, searchParams }: PagePr
     { label: "Primary Image", ready: Boolean(product.images?.some((image) => image.is_primary)) },
     { label: "Sellable Variant", ready: Boolean(inventory?.data.some((variant) => variant.variant_active && variant.resolved_price >= 0)) },
   ]
+  const availableStock = inventory?.data.reduce(
+    (total, variant) => total + Math.max(0, variant.on_hand_quantity - variant.reserved_quantity),
+    0,
+  ) ?? 0
 
   return (
     <>
@@ -83,6 +88,7 @@ export default async function ProductDetailPage({ params, searchParams }: PagePr
       />
 
       <div className="grid gap-5 p-4 sm:p-6">
+        <SellingModeManager productId={product.id} mode={product.selling_mode} status={product.status} availableStock={availableStock} />
         <div className="grid gap-3 sm:grid-cols-3" aria-label="Product readiness">
           {readiness.map((item) => (
             <div key={item.label} className="flex items-center justify-between rounded-md border bg-card px-4 py-3 text-sm">

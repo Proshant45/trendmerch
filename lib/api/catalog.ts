@@ -146,6 +146,18 @@ export async function updateProductVariantsShippingWeight(token: string, product
   })
 }
 
+export async function setProductSellingMode(
+  token: string,
+  productId: string,
+  sellingMode: "ready_stock" | "unavailable",
+) {
+  return apiFetch<Product>(`/admin/products/${productId}/selling-mode`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ selling_mode: sellingMode }),
+  })
+}
+
 export type UpdateProductInput = {
   category_id?: string
   name?: string

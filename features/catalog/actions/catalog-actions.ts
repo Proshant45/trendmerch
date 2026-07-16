@@ -22,6 +22,7 @@ import {
   configureProductOptions,
   updateProductVariantsShippingWeight,
   updateVariantMerchandising,
+  setProductSellingMode,
   type ProductOptionInput,
   createCategoryImageUploadURL,
   setCategoryImage,
@@ -96,6 +97,22 @@ function apiMessage(error: unknown, fallback: string) {
     return error.message
   }
   return fallback
+}
+
+export async function setProductSellingModeAction(
+  productId: string,
+  sellingMode: "ready_stock" | "unavailable",
+): Promise<CatalogActionResult<null>> {
+  const token = await requireAdminToken()
+  try {
+    await setProductSellingMode(token, productId, sellingMode)
+    revalidatePath("/admin/products")
+    revalidatePath(`/admin/products/${productId}`)
+    revalidatePath("/shop")
+    return { ok: true, data: null }
+  } catch (error) {
+    return apiActionError(error, "Could not update storefront availability.")
+  }
 }
 
 function apiActionError(error: unknown, fallback: string) {

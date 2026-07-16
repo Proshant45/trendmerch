@@ -1,1143 +1,1796 @@
 # Database Schema
 
-PostgreSQL schema plan for the TrendMerch ecommerce MVP.
+Implemented PostgreSQL schema generated from all migrations through `0064_preserve_substitution_decision_evidence.sql`. This document describes the current database, not proposed or future entities. The migrations remain authoritative.
 
-> Visual map: [ER diagram](er-diagram.md). Ready-stock lifecycle rules: [ready-stock-lifecycle.md](specs/ready-stock-lifecycle.md). Domain language: [CONTEXT.md](../CONTEXT.md).
+> Visual map: [ER diagram](er-diagram.md). Money columns are integer BDT poisha unless stated otherwise.
 
-The schema is optimized for:
+Composite unique keys are listed as complete definitions under Constraints; `UK` appears beside a column only for single-column uniqueness.
 
-- ready-stock products with generic options and inventory ledgers
-- hierarchical catalog categories
-- preorder drops
-- custom requests
-- bulk/group requests
-- manual bKash/Nagad payments and COD
-- separate order, delivery, and payment lifecycles
-- returns and return-to-stock
-- production batches (later)
-- staff operations with named admin permissions
+## Tables
 
-## 1. Conventions
+### `admin_permissions`
 
-- Database: PostgreSQL
-- Primary keys: `uuid` (application-generated UUIDv7 in lifecycle code; migrations also use `gen_random_uuid()` where convenient)
-- **Money fields: integer BDT poisha** (1 taka = 100 poisha). Never float. Customer settlement rounds to nearest whole taka (half-up) with an explicit `rounding_adjustment` on orders.
-- Status fields: `text` with application constants first
-- Timestamps: `created_at`, `updated_at`
-- Do not physically delete order, payment, delivery, return, or inventory movement records
-- Stock- and money-affecting commands use idempotency keys and request hashes
-
-Common columns:
-
-```sql
-id uuid primary key default gen_random_uuid(),
-created_at timestamptz not null default now(),
-updated_at timestamptz not null default now()
+```text
+user_id uuid [PK, FK → users.id] NOT NULL
+permission text [PK] NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
 ```
 
-## 2. Core Tables
+Constraints:
 
-### `users`
+- `admin_permissions_user_id_fkey`: FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+- `admin_permissions_permission_check`: CHECK ((permission = ANY (ARRAY['catalog.manage'::text, 'inventory.adjust'::text, 'orders.manage'::text, 'payments.manage'::text, 'promotions.manage'::text, 'drops.manage'::text, 'drops.activate'::text, 'drops.cancel'::text, 'drops.finalize'::text, 'drops.production.manage'::text, 'drops.minimum.override'::text, 'drops.promise.change'::text, 'drops.ready_stock.restore'::text, 'refunds.manage'::text])))
 
-Internal staff users.
+---
 
-```sql
-id uuid pk
-name text not null
-email text not null unique
-phone text null
-password_hash text not null
-role text not null -- admin, manager
-status text not null default 'active'
-auth_version bigint not null default 1 -- for tracking auth version to invalidate JWTs
-last_login_at timestamptz null
-created_at timestamptz
-updated_at timestamptz
+### `business_profiles`
+
+```text
+id uuid [PK] NOT NULL
+trading_name text NOT NULL
+legal_name text NULL
+address text NOT NULL
+phone text NOT NULL
+email text NULL
+logo_url text NULL
+currency text NOT NULL DEFAULT 'BDT'::text
+timezone text NOT NULL DEFAULT 'Asia/Dhaka'::text
+tax_identifier text NULL
+tax_invoice_enabled boolean NOT NULL DEFAULT false
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
 ```
+
+Constraints:
+
+- `business_profiles_address_check`: CHECK ((length(btrim(address)) > 0))
+- `business_profiles_currency_check`: CHECK ((currency = 'BDT'::text))
+- `business_profiles_phone_check`: CHECK ((length(btrim(phone)) > 0))
+- `business_profiles_timezone_check`: CHECK ((timezone = 'Asia/Dhaka'::text))
+- `business_profiles_trading_name_check`: CHECK ((length(btrim(trading_name)) > 0))
 
 Indexes:
 
-- `email` unique
-- `role`
-- `status`
-
-Allowed roles for MVP: `admin`, `manager`.
+- `business_profiles_singleton`: CREATE UNIQUE INDEX business_profiles_singleton ON public.business_profiles USING btree ((true))
 
 ---
 
 ### `categories`
 
-Hierarchical storefront taxonomy (arbitrary-depth tree). See [ADR 0009](adr/0009-use-hierarchical-categories.md).
-
-```sql
-id uuid pk
-parent_category_id uuid null references categories(id) on delete restrict
-name text not null
-slug text not null unique  -- globally unique
-description text null
-image_object_key text null unique -- R2 object used by the storefront category card
-image_url text null
-image_alt_text text null
-sort_order int not null default 0
-status text not null default 'active' -- active, inactive
-created_at timestamptz
-updated_at timestamptz
-deleted_at timestamptz null
-```
-
-Rules:
-
-- cycles forbidden (enforced in application)
-- products attach to one direct category; parent browsing includes descendants
-- an inactive ancestor hides the branch from public navigation without rewriting descendants
-
-Indexes:
-
-- `slug` unique
-- `parent_category_id`
-- `status`
-
----
-
-### `hero_slides`
-
-Admin-managed storefront campaign artwork. Only active, non-deleted rows are public.
-
-```sql
-id uuid pk
-desktop_object_key text null unique
-desktop_image_url text null
-mobile_object_key text null unique
-mobile_image_url text null
-alt_text text not null default ''
-destination_url text not null -- validated same-site path beginning with /
-sort_order int not null default 0
-status text not null default 'inactive' -- active, inactive
-created_at timestamptz
-updated_at timestamptz
-deleted_at timestamptz null
-```
-
-Activation requires desktop artwork, non-empty alt text, and a safe internal destination. Mobile artwork is optional.
-
----
-
-### `size_charts`
-
-Reusable size charts for regular/oversized/drop-shoulder products.
-
-```sql
-id uuid pk
-name text not null
-tshirt_type text not null -- regular, oversized, drop_shoulder
-chart_data jsonb not null
-unit text not null default 'inch'
-notes text null
-active boolean not null default true
-created_at timestamptz
-updated_at timestamptz
-```
-
----
-
-### `product_designs`
-
-Design/artwork concept separate from sellable products.
-
-```sql
-id uuid pk
-title text not null
-slug text null unique
-design_type text not null -- meme, event, typography, campus, custom, bulk, evergreen
-source_trend text null
-brief text null
-risk_level text not null default 'low' -- low, medium, high, rejected
-risk_notes text null
-artwork_url text null
-mockup_url text null
-status text not null default 'idea' -- idea, review, approved, rejected, archived
-created_by_user_id uuid null references users(id) on delete set null
-approved_by_user_id uuid null references users(id) on delete set null
-approved_at timestamptz null
-created_at timestamptz
-updated_at timestamptz
-```
-
-Indexes:
-
-- `design_type`
-- `status`
-- `risk_level`
-
----
-
-### `products`
-
-Public sellable products.
-
-```sql
-id uuid pk
-category_id uuid not null references categories(id)
-design_id uuid null references product_designs(id) on delete set null
-size_chart_id uuid null references size_charts(id) on delete set null
-name text not null
-slug text not null unique
-product_code text null unique  -- immutable short SKU prefix once set
-short_description text null
-long_description text null
-product_kind text not null default 'standard' -- standard, custom_template, bulk_template
-default_fulfillment_type text not null default 'stock' -- stock, preorder
-status text not null default 'draft' -- draft, active, paused, archived
-base_price int not null check (base_price >= 0)  -- poisha
-fabric text null
-gsm int null check (gsm is null or gsm > 0)
-fit text null
-print_method text null
-care_instructions text null
-country_of_origin text null
-is_featured boolean not null default false
-created_at timestamptz
-updated_at timestamptz
-deleted_at timestamptz null
-```
-
-Storefront sale prices are scheduled separately rather than stored as mutable product prices:
-
-```sql
-product_sales (
-  id uuid primary key,
-  product_id uuid not null references products(id),
-  variant_id uuid null references product_variants(id),
-  sale_price int not null,
-  label text not null,
-  starts_at timestamptz not null,
-  ends_at timestamptz not null,
-  active boolean not null
-)
-```
-
-Variant-targeted sales take precedence over product-wide sales. Active sales for the same target may not overlap. Coupons apply after sale pricing.
-
-Ordered storefront detail blocks are stored in `product_content_sections` with `section_type`, `title`, `body`, and `sort_order`.
-Catalog administrators manage these blocks through dedicated create, list, update, reorder, and delete endpoints. Public responses expose only `id`, `section_type`, `title`, `body`, and `sort_order`; persistence ownership and timestamps remain internal.
-
-Activation (status → `active`) requires an effectively active category, at least one active variant, a primary image, and valid resolved prices. Zero stock is allowed. Archive is terminal. All catalog deletion is logical.
-
-Preorder availability is determined by `drop_products` joined to a live `drops` row, not only by product fields.
-
-Indexes:
-
-- `slug` unique
-- `product_code` unique (partial where not null)
-- `category_id`
-- `design_id`
-- `product_kind`
-- `default_fulfillment_type`
-- `status`
-- `is_featured`
-
----
-
-### `product_images`
-
-Product image/mockup gallery.
-
-```sql
-id uuid pk
-product_id uuid not null references products(id) on delete cascade
-object_key text not null unique
-url text not null
-alt_text text null
-image_type text not null -- mockup, flatlay, lifestyle, artwork
-sort_order int not null default 0
-is_primary boolean not null default false
-created_at timestamptz
-updated_at timestamptz
-```
-
-Indexes:
-
-- `product_id`
-- `(product_id, sort_order)`
-
-Recommended unique partial index:
-
-```sql
-unique(product_id) where is_primary = true
-```
-
-The backend must also unset other primary images for the product when a new primary image is created or selected.
-
----
-
-### `product_options`
-
-Ordered configurable axes owned by a product (e.g. Size, Color). See [ADR 0010](adr/0010-generate-variants-from-product-owned-options.md).
-
-```sql
-id uuid pk
-product_id uuid not null references products(id) on delete restrict
-name text not null
-presentation_type text not null default 'text'  -- text, color, image
-sort_order int not null default 0
-active boolean not null default true
-created_at timestamptz
-updated_at timestamptz
-unique(product_id, name)
-```
-
-### `product_option_values`
-
-Ordered allowed values within an option.
-
-```sql
-id uuid pk
-product_option_id uuid not null references product_options(id) on delete restrict
-label text not null
-swatch_hex text null
-image_url text null
-sort_order int not null default 0
-active boolean not null default true
-created_at timestamptz
-updated_at timestamptz
-unique(product_option_id, label)
-```
-
-### `variant_option_values`
-
-Join table: which option values compose a variant.
-
-```sql
-variant_id uuid not null references product_variants(id) on delete restrict
-option_value_id uuid not null references product_option_values(id) on delete restrict
-primary key (variant_id, option_value_id)
-```
-
-### `product_variants`
-
-Purchasable combinations of a product’s option values. Inventory identity is the variant SKU; stock quantities live in inventory tables, not as the primary counters here.
-
-```sql
-id uuid pk
-product_id uuid not null references products(id) on delete restrict
-sku text null unique                    -- immutable once assigned
-combination_key text null               -- stable identity within product; 'default' for no-option products
--- Legacy presentation columns (migration compatibility; not identity for new generic variants):
-tshirt_type text not null default ''
-size text not null default ''
-color_name text not null default ''
-color_hex text null
-price_override int null check (price_override is null or price_override >= 0)  -- poisha
-stock_quantity int not null default 0   -- legacy; not source of truth for ready-stock
-reserved_quantity int not null default 0 -- legacy; not source of truth for ready-stock
-active boolean not null default true
-created_at timestamptz
-updated_at timestamptz
-```
-
-Constraints / indexes:
-
-```sql
-unique index on sku where sku is not null
-unique index on (product_id, combination_key) where combination_key is not null
-```
-
-A product without options has one default variant. Option configuration reconciles the Cartesian matrix (cap 100). Merchandising (price override, active) is updated without rewriting SKU or combination identity.
-
-Resolved price:
-
 ```text
-coalesce(price_override, product.base_price)
-```
-
-Available stock (ready-stock):
-
-```text
-max(0, inventory_balances.on_hand_quantity - inventory_balances.reserved_quantity)
-```
-
----
-
-## 3. Inventory (ready-stock)
-
-See [ADR 0007](adr/0007-inventory-ledgers-with-cached-variant-totals.md).
-
-### `inventory_locations`
-
-```sql
-id uuid pk
-code text not null unique
-name text not null
-active boolean not null default true
-created_at timestamptz
-updated_at timestamptz
-```
-
-Seeded default: id `00000000-0000-0000-0000-000000000001`, code `main`.
-
-### `inventory_balances`
-
-Cached projection per variant and location. Updated in the same transaction as movements and reservations.
-
-```sql
-variant_id uuid not null references product_variants(id) on delete restrict
-location_id uuid not null references inventory_locations(id) on delete restrict
-on_hand_quantity int not null default 0 check (on_hand_quantity >= 0)
-reserved_quantity int not null default 0 check (reserved_quantity >= 0)
-updated_at timestamptz not null default now()
-primary key (variant_id, location_id)
-```
-
-### `inventory_movements`
-
-Immutable on-hand ledger.
-
-```sql
-id uuid pk
-variant_id uuid not null references product_variants(id) on delete restrict
-location_id uuid not null references inventory_locations(id) on delete restrict
-quantity_delta int not null check (quantity_delta <> 0)
-resulting_on_hand_quantity int not null check (resulting_on_hand_quantity >= 0)
-reason text not null
-  -- initial_stock, restock, correction_increase, correction_decrease,
-  -- dispatch, return_to_stock, damage, loss
-note text null
-source_type text null
-source_id uuid null
-actor_type text not null  -- customer, admin, system, courier
-actor_id uuid null
-idempotency_key text not null unique
-created_at timestamptz
-```
-
-### `stock_reservations`
-
-One reservation per order item while confirmed and undispatched.
-
-```sql
-id uuid pk
-order_item_id uuid not null unique references order_items(id) on delete restrict
-variant_id uuid not null references product_variants(id) on delete restrict
-location_id uuid not null references inventory_locations(id) on delete restrict
-quantity int not null check (quantity > 0)
-state text not null  -- active, released, consumed
-idempotency_key text not null unique
-created_at timestamptz
-released_at timestamptz null
-consumed_at timestamptz null
-```
-
----
-
-## 4. Drops and Preorders
-
-### `drops`
-
-Preorder/drop campaigns.
-
-```sql
-id uuid pk
-code text not null unique -- DROP-001
-name text not null
-slug text not null unique
-theme text null
-description text null
-status text not null default 'draft'
-starts_at timestamptz null
-closes_at timestamptz null
-estimated_production_start date null
-estimated_delivery_start date null
-estimated_delivery_end date null
-payment_rule text not null default 'advance_required' -- full_payment, advance_required, cod_remaining_allowed
-advance_amount int null check (advance_amount is null or advance_amount >= 0)
-minimum_order_threshold int null check (minimum_order_threshold is null or minimum_order_threshold > 0)
-social_post_url text null
-created_at timestamptz
-updated_at timestamptz
+id uuid [PK] NOT NULL
+name text NOT NULL
+slug text [UK] NOT NULL
+description text NULL
+sort_order integer NOT NULL DEFAULT 0
+status text NOT NULL DEFAULT 'active'::text
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+deleted_at timestamp with time zone NULL
+parent_category_id uuid [FK → categories.id] NULL
+image_object_key text NULL
+image_url text NULL
+image_alt_text text NULL
 ```
 
 Constraints:
 
-```sql
-check (closes_at is null or starts_at is null or closes_at > starts_at)
-check (estimated_delivery_end is null or estimated_delivery_start is null or estimated_delivery_end >= estimated_delivery_start)
-```
+- `categories_slug_key`: UNIQUE (slug)
+- `categories_parent_category_id_fkey`: FOREIGN KEY (parent_category_id) REFERENCES categories(id) ON DELETE RESTRICT
 
-Status values:
+Indexes:
 
-```text
-draft, scheduled, live, closing_soon, closed, production_pending, in_production, fulfilled, archived, cancelled
-```
+- `idx_categories_deleted_at`: CREATE INDEX idx_categories_deleted_at ON public.categories USING btree (deleted_at)
+- `idx_categories_image_object_key`: CREATE UNIQUE INDEX idx_categories_image_object_key ON public.categories USING btree (image_object_key) WHERE ((image_object_key IS NOT NULL) AND (image_object_key <> ''::text))
+- `idx_categories_parent`: CREATE INDEX idx_categories_parent ON public.categories USING btree (parent_category_id)
+- `idx_categories_slug`: CREATE INDEX idx_categories_slug ON public.categories USING btree (slug)
+- `idx_categories_status`: CREATE INDEX idx_categories_status ON public.categories USING btree (status)
 
 ---
 
-### `drop_products`
+### `coupon_drop_scopes`
 
-Products included in a drop.
-
-```sql
-id uuid pk
-drop_id uuid not null references drops(id) on delete cascade
-product_id uuid not null references products(id) on delete restrict
-sort_order int not null default 0
-featured boolean not null default false
-drop_price int null check (drop_price is null or drop_price >= 0)
-created_at timestamptz
+```text
+coupon_id uuid [PK, FK → coupons.id] NOT NULL
+drop_id uuid [PK, FK → drops.id] NOT NULL
 ```
 
 Constraints:
 
-```sql
-unique(drop_id, product_id)
+- `coupon_drop_scopes_coupon_id_fkey`: FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE CASCADE
+- `coupon_drop_scopes_drop_id_fkey`: FOREIGN KEY (drop_id) REFERENCES drops(id) ON DELETE CASCADE
+
+---
+
+### `coupon_product_scopes`
+
+```text
+coupon_id uuid [PK, FK → coupons.id] NOT NULL
+product_id uuid [PK, FK → products.id] NOT NULL
+```
+
+Constraints:
+
+- `coupon_product_scopes_coupon_id_fkey`: FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE CASCADE
+- `coupon_product_scopes_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+
+---
+
+### `coupon_redemptions`
+
+```text
+id uuid [PK] NOT NULL
+coupon_id uuid [FK → coupons.id] NOT NULL
+order_id uuid [UK, FK → orders.id] NOT NULL
+customer_id uuid [FK → customers.id] NOT NULL
+code text NOT NULL
+discount integer NOT NULL DEFAULT 0
+shipping_discount integer NOT NULL DEFAULT 0
+created_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `coupon_redemptions_coupon_id_customer_id_order_id_key`: UNIQUE (coupon_id, customer_id, order_id)
+- `coupon_redemptions_order_id_key`: UNIQUE (order_id)
+- `coupon_redemptions_coupon_id_fkey`: FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE RESTRICT
+- `coupon_redemptions_customer_id_fkey`: FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT
+- `coupon_redemptions_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `coupon_redemptions_discount_check`: CHECK ((discount >= 0))
+- `coupon_redemptions_shipping_discount_check`: CHECK ((shipping_discount >= 0))
+
+Indexes:
+
+- `idx_coupon_redemptions_customer`: CREATE INDEX idx_coupon_redemptions_customer ON public.coupon_redemptions USING btree (coupon_id, customer_id)
+
+---
+
+### `coupons`
+
+```text
+id uuid [PK] NOT NULL
+code text [UK] NOT NULL
+discount_type text NOT NULL
+value integer NOT NULL
+max_discount integer NULL
+minimum_subtotal integer NOT NULL DEFAULT 0
+starts_at timestamp with time zone NULL
+ends_at timestamp with time zone NULL
+usage_limit integer NULL
+per_customer_limit integer NULL
+active boolean NOT NULL DEFAULT true
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+eligible_order_types text[] NOT NULL DEFAULT ARRAY['ready_stock'::text]
+reduces_required_advance boolean NOT NULL DEFAULT false
+```
+
+Constraints:
+
+- `coupons_code_key`: UNIQUE (code)
+- `coupons_check`: CHECK (((ends_at IS NULL) OR (starts_at IS NULL) OR (ends_at > starts_at)))
+- `coupons_check1`: CHECK (((discount_type <> 'percentage'::text) OR ((value >= 1) AND (value <= 100))))
+- `coupons_check2`: CHECK (((discount_type <> 'fixed'::text) OR (value > 0)))
+- `coupons_check3`: CHECK (((discount_type <> 'free_shipping'::text) OR (value = 0)))
+- `coupons_discount_type_check`: CHECK ((discount_type = ANY (ARRAY['percentage'::text, 'fixed'::text, 'free_shipping'::text])))
+- `coupons_max_discount_check`: CHECK (((max_discount IS NULL) OR (max_discount >= 0)))
+- `coupons_minimum_subtotal_check`: CHECK ((minimum_subtotal >= 0))
+- `coupons_per_customer_limit_check`: CHECK (((per_customer_limit IS NULL) OR (per_customer_limit > 0)))
+- `coupons_usage_limit_check`: CHECK (((usage_limit IS NULL) OR (usage_limit > 0)))
+- `coupons_value_check`: CHECK ((value >= 0))
+
+Indexes:
+
+- `idx_coupons_active_window`: CREATE INDEX idx_coupons_active_window ON public.coupons USING btree (active, starts_at, ends_at)
+
+---
+
+### `courier_events`
+
+```text
+id uuid [PK] NOT NULL
+provider text NOT NULL
+delivery_id uuid [FK → deliveries.id] NULL
+order_id uuid [FK → orders.id] NULL
+consignment_id text NULL
+merchant_order_id text NULL
+event_name text NOT NULL
+provider_status text NULL
+provider_timestamp timestamp with time zone NULL
+payload jsonb NOT NULL
+collected_amount integer NULL
+invoice_id text NULL
+return_reference text NULL
+deduplication_hash text [UK] NOT NULL
+processing_state text NOT NULL DEFAULT 'pending'::text
+processing_error text NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+processed_at timestamp with time zone NULL
+reason text NULL
+return_type text NULL
+delivery_fee integer NULL
+```
+
+Constraints:
+
+- `courier_events_deduplication_hash_key`: UNIQUE (deduplication_hash)
+- `courier_events_delivery_id_fkey`: FOREIGN KEY (delivery_id) REFERENCES deliveries(id) ON DELETE RESTRICT
+- `courier_events_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `courier_events_collected_amount_check`: CHECK ((collected_amount >= 0))
+- `courier_events_delivery_fee_check`: CHECK ((delivery_fee >= 0))
+- `courier_events_processing_state_check`: CHECK ((processing_state = ANY (ARRAY['pending'::text, 'applied'::text, 'needs_review'::text, 'unmatched'::text])))
+
+Indexes:
+
+- `courier_events_delivery_timeline`: CREATE INDEX courier_events_delivery_timeline ON public.courier_events USING btree (delivery_id, COALESCE(provider_timestamp, created_at), created_at)
+- `courier_events_pending`: CREATE INDEX courier_events_pending ON public.courier_events USING btree (processing_state) WHERE (processing_state = 'pending'::text)
+
+---
+
+### `courier_tokens`
+
+```text
+provider text [PK] NOT NULL
+encrypted_access_token bytea NOT NULL
+encrypted_refresh_token bytea NULL
+expires_at timestamp with time zone NOT NULL
+updated_at timestamp with time zone NOT NULL DEFAULT now()
 ```
 
 ---
 
-## 5. Customers and Orders
-
-### `customers`
-
-Phone-first customer record. Customer checkout requires OTP-authenticated customer JWT ([ADR 0005](adr/0005-authenticated-only-customer-checkout.md)).
-
-```sql
-id uuid pk
-name text null
-phone_raw text not null
-phone_normalized text not null unique
-email text null
-default_district text null
-default_area text null
-default_address text null
-failed_delivery_count int not null default 0 check (failed_delivery_count >= 0)
-successful_order_count int not null default 0 check (successful_order_count >= 0)
-notes text null
-created_at timestamptz
-updated_at timestamptz
-```
-
-Phone normalization target:
+### `customer_notices`
 
 ```text
-+8801XXXXXXXXX
+id uuid [PK] NOT NULL
+outbox_event_id uuid [FK → outbox_events.id] NOT NULL
+customer_id uuid [FK → customers.id] NULL
+order_id uuid [FK → orders.id] NULL
+drop_id uuid [FK → drops.id] NULL
+event_type text NOT NULL
+channel text NOT NULL
+destination text NOT NULL
+payload jsonb NOT NULL
+status text NOT NULL
+attempt_count integer NOT NULL DEFAULT 0
+next_attempt_at timestamp with time zone NOT NULL DEFAULT now()
+last_error text NULL
+delivered_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
 ```
+
+Constraints:
+
+- `customer_notices_customer_id_fkey`: FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL
+- `customer_notices_drop_id_fkey`: FOREIGN KEY (drop_id) REFERENCES drops(id) ON DELETE SET NULL
+- `customer_notices_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL
+- `customer_notices_outbox_event_id_fkey`: FOREIGN KEY (outbox_event_id) REFERENCES outbox_events(id) ON DELETE RESTRICT
+- `customer_notices_channel_check`: CHECK ((channel = ANY (ARRAY['sms'::text, 'email'::text])))
+- `customer_notices_status_check`: CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'delivered'::text, 'failed'::text, 'dead'::text])))
+
+Indexes:
+
+- `idx_customer_notice_event_destination`: CREATE UNIQUE INDEX idx_customer_notice_event_destination ON public.customer_notices USING btree (outbox_event_id, channel, destination)
+- `idx_customer_notices_due`: CREATE INDEX idx_customer_notices_due ON public.customer_notices USING btree (next_attempt_at) WHERE (status = ANY (ARRAY['pending'::text, 'failed'::text]))
 
 ---
 
 ### `customer_otps`
 
-One-time passwords for customer authentication.
-
-```sql
-id uuid pk
-phone_normalized text not null
-otp_code text not null
-expires_at timestamptz not null
-attempts int not null default 0
-verified boolean not null default false
-created_at timestamptz
+```text
+id uuid [PK] NOT NULL DEFAULT gen_random_uuid()
+phone_normalized text NOT NULL
+otp_code text NOT NULL
+expires_at timestamp with time zone NOT NULL
+attempts integer NOT NULL DEFAULT 0
+verified boolean NOT NULL DEFAULT false
+created_at timestamp with time zone NOT NULL DEFAULT now()
 ```
 
 Indexes:
-- `phone_normalized`
-- `expires_at`
+
+- `idx_customer_otps_expires_at`: CREATE INDEX idx_customer_otps_expires_at ON public.customer_otps USING btree (expires_at)
+- `idx_customer_otps_phone_normalized`: CREATE INDEX idx_customer_otps_phone_normalized ON public.customer_otps USING btree (phone_normalized)
 
 ---
 
-### `orders`
-
-Main order record.
-
-```sql
-id uuid pk
-order_number text not null unique
-customer_id uuid null references customers(id) on delete set null
-customer_name text not null
-customer_phone_raw text not null
-customer_phone_normalized text not null
-customer_email text null
-delivery_address text not null
-district text null
-area text null
-delivery_zone text not null default 'inside_dhaka' -- inside_dhaka, outside_dhaka
-source_platform text null -- website, facebook, instagram, tiktok, whatsapp, admin_manual
-source_ref text null -- post URL, campaign code, referral note
-utm_source text null
-utm_medium text null
-utm_campaign text null
-order_type text not null -- ready_stock, preorder, custom, bulk, manual
-subtotal int not null check (subtotal >= 0)                    -- poisha
-delivery_charge int not null default 0 check (delivery_charge >= 0)
-discount int not null default 0 check (discount >= 0)
-rounding_adjustment int not null default 0  -- nearest-taka half-up delta applied to total
-total int not null check (total >= 0)                          -- settlement total after rounding
-advance_required int not null default 0 check (advance_required >= 0)
-amount_due int not null default 0 check (amount_due >= 0)
-payment_plan text not null -- cod_only, full_prepaid, advance_then_cod, advance_then_manual, manual_full
-primary_payment_method text null -- cod, bkash_manual, nagad_manual, bank_transfer
-remaining_payment_method text null -- cod, bkash_manual, nagad_manual
-payment_status text not null default 'unpaid'   -- cached projection from payments ledger
-order_status text not null default 'pending_confirmation'
-delivery_status text not null default 'not_ready'  -- denormalized; see deliveries table
-notes_customer text null
-notes_admin text null
-confirmed_at timestamptz null
-cancelled_at timestamptz null
-completed_at timestamptz null
-created_at timestamptz
-updated_at timestamptz
-```
-
-Order commercial statuses (ready-stock commands own transitions for ready-stock):
+### `customers`
 
 ```text
-pending_confirmation, confirmed, processing, production_pending, in_production,
-ready_to_ship, shipped, delivered, completed, cancelled, returned, partially_returned, refunded
+id uuid [PK] NOT NULL
+name text NULL
+phone_raw text NOT NULL
+phone_normalized text [UK] NOT NULL
+email text NULL
+default_district text NULL
+default_area text NULL
+default_address text NULL
+failed_delivery_count integer NOT NULL DEFAULT 0
+successful_order_count integer NOT NULL DEFAULT 0
+notes text NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
 ```
 
-Ready-stock lifecycle note: dispatch/deliver progress primarily in `deliveries`; order may auto-complete when delivery is `delivered` and payment is settled. See [ADR 0006](adr/0006-separate-order-delivery-and-payment-lifecycles.md).
+Constraints:
 
-Payment summary statuses (projection):
-
-```text
-unpaid, pending_verification, advance_paid, partially_paid, paid,
-cod_pending, cod_collected, cod_payout_pending, cod_received,
-rejected, refunded, partially_refunded
-```
-
-Default delivery charges (poisha): `inside_dhaka` = 8000 (৳80), `outside_dhaka` = 13000 (৳130).
+- `customers_phone_normalized_key`: UNIQUE (phone_normalized)
+- `customers_failed_delivery_count_check`: CHECK ((failed_delivery_count >= 0))
+- `customers_successful_order_count_check`: CHECK ((successful_order_count >= 0))
 
 Indexes:
 
-- `order_number` unique
-- `customer_id`
-- `customer_phone_normalized`
-- `order_type`
-- `source_platform`
-- `payment_status`
-- `order_status`
-- `delivery_status`
-- `created_at`
-
----
-
-### `order_number_counters`
-
-Monotonically increasing daily counter for generating sequential custom `order_number` prefixes.
-
-```sql
-order_date date pk
-last_value bigint not null check (last_value > 0)
-```
-
----
-
-### `order_items`
-
-Line items with historical snapshots.
-
-```sql
-id uuid pk
-order_id uuid not null references orders(id) on delete restrict
-product_id uuid null references products(id) on delete set null
-variant_id uuid null references product_variants(id) on delete set null
-drop_id uuid null references drops(id) on delete set null
-product_name_snapshot text not null
-variant_label_snapshot text null
-tshirt_type_snapshot text null
-size_snapshot text null
-color_snapshot text null
-unit_price int not null check (unit_price >= 0)
-quantity int not null check (quantity > 0)
-line_total int not null check (line_total >= 0)
-fulfillment_type text not null -- stock, preorder, custom, bulk
-production_batch_id uuid null -- FK added after production_batches exists
-created_at timestamptz
-```
-
-Indexes:
-
-- `order_id`
-- `product_id`
-- `variant_id`
-- `drop_id`
-- `fulfillment_type`
-- `production_batch_id`
-
----
-
-## 5b. Reviews
-
-### `product_reviews`
-
-Public customer reviews for specific products.
-
-```sql
-id uuid pk
-product_id uuid not null references products(id) on delete cascade
-customer_id uuid not null references customers(id) on delete cascade
-customer_name text not null
-location text null
-rating int not null check (rating >= 1 and rating <= 5)
-comment text not null
-status text not null default 'pending' -- pending, approved, rejected
-created_at timestamptz
-updated_at timestamptz
-```
-
-Indexes:
-- `product_id`
-- `customer_id`
-- `status`
-- `created_at`
-
----
-
-### `service_reviews`
-
-Public customer reviews for overall service.
-
-```sql
-id uuid pk
-customer_id uuid not null unique references customers(id) on delete cascade
-customer_name text not null
-location text null
-rating int not null check (rating >= 1 and rating <= 5)
-comment text not null
-status text not null default 'pending' -- pending, approved, rejected
-created_at timestamptz
-updated_at timestamptz
-```
-
-Indexes:
-- `customer_id`
-- `status`
-- `created_at`
-
----
-
-## 6. Payments, Delivery, and Returns
-
-Verified payment rows are the financial source of truth; order totals/status are cached projections.
-
-### `payments`
-
-```sql
-id uuid pk
-order_id uuid not null references orders(id) on delete restrict
-parent_payment_id uuid null references payments(id) on delete restrict  -- refunds link to a payment
-kind text not null  -- payment, refund
-amount int not null check (amount > 0)  -- poisha
-currency text not null default 'BDT'
-method text not null  -- cod, bkash_manual, nagad_manual, bank_transfer, manual, ...
-status text not null  -- submitted, verified, rejected, completed, failed
-external_reference text null  -- e.g. bKash trx id, courier payout ref
-reason text null  -- required for refunds / corrections
-actor_type text not null  -- customer, admin, system, courier
-actor_id uuid null
-idempotency_key text not null unique
-request_hash text not null default ''
-created_at timestamptz
-updated_at timestamptz
-```
-
-Notes:
-
-- refunds cannot exceed verified receipts; they may require cancellation, accepted return quantities, or an explained correction
-- delivery charges are non-refundable after dispatch unless an admin refund includes them with policy override
-- schema still allows `submitted` for a future customer-submit → admin-verify path; current admin record-payment command writes `verified` directly
-
-### `business_profiles`
-
-Singleton issuer identity required before financial documents can be issued. Currency and timezone are fixed to `BDT` and `Asia/Dhaka`; tax-invoice mode is currently disabled.
-
-### `financial_documents`
-
-Immutable commercial snapshots for `invoice`, `receipt`, `credit_note`, and `refund_receipt`. Each row has an independent human-readable number, lifecycle status, JSON snapshot, content hash, template version, and idempotency key. There is one Invoice per Order and one Receipt or Refund Receipt per Payment.
-
-### `financial_document_counters`
-
-Concurrency-safe yearly counters by document type for `TM-INV`, `TM-RCP`, `TM-CRN`, and `TM-RFR` numbering.
-
-### `financial_document_events`
-
-Append-only audit trail for issuance, payment application, voiding, crediting, and reversal. Delivery-ready issuance/status events are also written to `outbox_events` in the same transaction.
+- `idx_customers_phone_normalized`: CREATE INDEX idx_customers_phone_normalized ON public.customers USING btree (phone_normalized)
 
 ---
 
 ### `deliveries`
 
-Provider-neutral delivery record (1:1 with order for ready-stock). Courier-specific booking states deferred.
-
-```sql
-id uuid pk
-order_id uuid not null unique references orders(id) on delete restrict
-status text not null  -- ready, dispatched, delivered, returned
-courier_provider text null
-courier_reference text null
-dispatched_at timestamptz null
-delivered_at timestamptz null
-returned_at timestamptz null
-created_at timestamptz
-updated_at timestamptz
+```text
+id uuid [PK] NOT NULL
+order_id uuid [UK, FK → orders.id] NOT NULL
+status text NOT NULL
+provider text NULL
+consignment_id text NULL
+dispatched_at timestamp with time zone NULL
+delivered_at timestamp with time zone NULL
+returned_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+booking_state text NOT NULL DEFAULT 'unbooked'::text
+booking_idempotency_key text NULL
+latest_provider_status text NULL
+provider_store_id bigint NULL
+provider_city_id bigint NULL
+provider_zone_id bigint NULL
+provider_area_id bigint NULL
+delivery_type integer NULL
+shipment_weight_grams integer NULL
+cod_amount integer NULL
+quoted_courier_fee integer NULL
+actual_courier_fee integer NULL
+special_instructions text NULL
+booked_at timestamp with time zone NULL
+provider_updated_at timestamp with time zone NULL
+reconciliation_required boolean NOT NULL DEFAULT false
+reconciliation_reason text NULL
 ```
 
-Created at order confirmation (`status = ready`). Dispatch and deliver commands advance status. Extended courier COD fee fields from earlier plans are deferred.
+Constraints:
+
+- `deliveries_order_id_key`: UNIQUE (order_id)
+- `deliveries_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `deliveries_actual_courier_fee_check`: CHECK ((actual_courier_fee >= 0))
+- `deliveries_booking_state_check`: CHECK ((booking_state = ANY (ARRAY['unbooked'::text, 'requesting'::text, 'booked'::text, 'unknown'::text, 'failed'::text])))
+- `deliveries_cod_amount_check`: CHECK ((cod_amount >= 0))
+- `deliveries_delivery_type_check`: CHECK ((delivery_type = ANY (ARRAY[48, 12])))
+- `deliveries_quoted_courier_fee_check`: CHECK ((quoted_courier_fee >= 0))
+- `deliveries_shipment_weight_grams_check`: CHECK ((shipment_weight_grams > 0))
+- `deliveries_status_check`: CHECK ((status = ANY (ARRAY['ready'::text, 'dispatched'::text, 'failed'::text, 'delivered'::text, 'returned'::text])))
+
+Indexes:
+
+- `deliveries_booking_key_unique`: CREATE UNIQUE INDEX deliveries_booking_key_unique ON public.deliveries USING btree (booking_idempotency_key) WHERE (booking_idempotency_key IS NOT NULL)
+- `deliveries_provider_consignment_unique`: CREATE UNIQUE INDEX deliveries_provider_consignment_unique ON public.deliveries USING btree (provider, consignment_id) WHERE ((provider IS NOT NULL) AND (consignment_id IS NOT NULL))
 
 ---
 
-### `returns` / `return_items`
+### `delivery_attempts`
 
-Post-dispatch goods handling. Exchanges link a return to a replacement order.
-
-```sql
--- returns
-id uuid pk
-order_id uuid not null references orders(id) on delete restrict
-status text not null  -- requested, received, inspected, rejected
-actor_type text not null
-actor_id uuid null
-reason text null
-replacement_order_id uuid null unique references orders(id) on delete restrict
-idempotency_key text not null unique
-request_hash text not null default ''
-created_at timestamptz
-updated_at timestamptz
-
--- return_items
-id uuid pk
-return_id uuid not null references returns(id) on delete restrict
-order_item_id uuid not null references order_items(id) on delete restrict
-quantity int not null check (quantity > 0)
-disposition text null  -- sellable, damaged, rejected (set on inspect)
-refund_amount int not null default 0 check (refund_amount >= 0)
-unique(return_id, order_item_id)
+```text
+id uuid [PK] NOT NULL
+delivery_id uuid [FK → deliveries.id] NOT NULL
+order_id uuid [FK → orders.id] NOT NULL
+attempt_number integer NOT NULL
+status text NOT NULL
+failure_reason text NULL
+idempotency_key text [UK] NOT NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+attempted_at timestamp with time zone NOT NULL DEFAULT now()
+failed_at timestamp with time zone NULL
+succeeded_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
 ```
 
-Only `sellable` accepted units create `return_to_stock` inventory movements.
+Constraints:
+
+- `delivery_attempts_delivery_id_attempt_number_key`: UNIQUE (delivery_id, attempt_number)
+- `delivery_attempts_idempotency_key_key`: UNIQUE (idempotency_key)
+- `delivery_attempts_delivery_id_fkey`: FOREIGN KEY (delivery_id) REFERENCES deliveries(id) ON DELETE RESTRICT
+- `delivery_attempts_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `delivery_attempts_attempt_number_check`: CHECK ((attempt_number > 0))
+- `delivery_attempts_status_check`: CHECK ((status = ANY (ARRAY['in_transit'::text, 'failed'::text, 'succeeded'::text])))
+
+Indexes:
+
+- `idx_delivery_attempts_order`: CREATE INDEX idx_delivery_attempts_order ON public.delivery_attempts USING btree (order_id, created_at DESC)
+- `idx_delivery_attempts_pending`: CREATE INDEX idx_delivery_attempts_pending ON public.delivery_attempts USING btree (status) WHERE (status = 'in_transit'::text)
 
 ---
 
-Courier booking, COD fee, and multi-hop tracking fields remain product backlog. Provider-neutral statuses above are the ready-stock source of truth.
+### `drop_products`
+
+```text
+id uuid [PK] NOT NULL
+drop_id uuid [FK → drops.id] NOT NULL
+product_id uuid [FK → products.id] NOT NULL
+sort_order integer NOT NULL DEFAULT 0
+featured boolean NOT NULL DEFAULT false
+drop_price integer NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+production_minimum integer NULL
+```
+
+Constraints:
+
+- `drop_products_drop_id_fkey`: FOREIGN KEY (drop_id) REFERENCES drops(id) ON DELETE CASCADE
+- `drop_products_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT
+- `drop_products_drop_price_check`: CHECK (((drop_price IS NULL) OR (drop_price >= 0)))
+- `drop_products_production_minimum_check`: CHECK (((production_minimum IS NULL) OR (production_minimum > 0)))
+
+Indexes:
+
+- `idx_drop_products_drop_product`: CREATE UNIQUE INDEX idx_drop_products_drop_product ON public.drop_products USING btree (drop_id, product_id)
+- `idx_drop_products_product_id`: CREATE INDEX idx_drop_products_product_id ON public.drop_products USING btree (product_id)
 
 ---
 
-## 6b. Lifecycle operations tables
+### `drop_term_products`
+
+```text
+id uuid [PK] NOT NULL
+term_version_id uuid [FK → drop_term_versions.id] NOT NULL
+product_id uuid [FK → products.id] NOT NULL
+production_minimum integer NOT NULL
+sort_order integer NOT NULL DEFAULT 0
+featured boolean NOT NULL DEFAULT false
+product_name_snapshot text NOT NULL
+```
+
+Constraints:
+
+- `drop_term_products_term_version_id_product_id_key`: UNIQUE (term_version_id, product_id)
+- `drop_term_products_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT
+- `drop_term_products_term_version_id_fkey`: FOREIGN KEY (term_version_id) REFERENCES drop_term_versions(id) ON DELETE RESTRICT
+- `drop_term_products_production_minimum_check`: CHECK ((production_minimum > 0))
+
+Indexes:
+
+- `idx_drop_term_products_product`: CREATE INDEX idx_drop_term_products_product ON public.drop_term_products USING btree (product_id)
+
+---
+
+### `drop_term_variants`
+
+```text
+id uuid [PK] NOT NULL
+term_product_id uuid [FK → drop_term_products.id] NOT NULL
+variant_id uuid [FK → product_variants.id] NOT NULL
+sku_snapshot text NOT NULL
+preorder_price integer NOT NULL
+required_advance integer NOT NULL
+```
+
+Constraints:
+
+- `drop_term_variants_term_product_id_variant_id_key`: UNIQUE (term_product_id, variant_id)
+- `drop_term_variants_term_product_id_fkey`: FOREIGN KEY (term_product_id) REFERENCES drop_term_products(id) ON DELETE RESTRICT
+- `drop_term_variants_variant_id_fkey`: FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+- `drop_term_variants_check`: CHECK (((required_advance >= 0) AND (required_advance <= preorder_price)))
+- `drop_term_variants_preorder_price_check`: CHECK ((preorder_price >= 0))
+
+Indexes:
+
+- `idx_drop_term_variants_variant`: CREATE INDEX idx_drop_term_variants_variant ON public.drop_term_variants USING btree (variant_id)
+
+---
+
+### `drop_term_versions`
+
+```text
+id uuid [PK] NOT NULL
+drop_id uuid [FK → drops.id] NOT NULL
+version integer NOT NULL
+state text NOT NULL
+starts_at timestamp with time zone NOT NULL
+closes_at timestamp with time zone NOT NULL
+estimated_delivery_start date NOT NULL
+estimated_delivery_end date NOT NULL
+payment_rule text NOT NULL
+correction_window_minutes integer NOT NULL
+reason text NULL
+actor_id uuid [FK → users.id] NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `drop_term_versions_drop_id_version_key`: UNIQUE (drop_id, version)
+- `drop_term_versions_actor_id_fkey`: FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
+- `drop_term_versions_drop_id_fkey`: FOREIGN KEY (drop_id) REFERENCES drops(id) ON DELETE RESTRICT
+- `drop_term_versions_correction_window_minutes_check`: CHECK ((correction_window_minutes > 0))
+- `drop_term_versions_state_check`: CHECK ((state = ANY (ARRAY['scheduled'::text, 'active'::text, 'superseded'::text])))
+- `drop_term_versions_version_check`: CHECK ((version > 0))
+
+Indexes:
+
+- `idx_drop_term_versions_current`: CREATE UNIQUE INDEX idx_drop_term_versions_current ON public.drop_term_versions USING btree (drop_id) WHERE (state = ANY (ARRAY['scheduled'::text, 'active'::text]))
+
+---
+
+### `drop_variants`
+
+```text
+id uuid [PK] NOT NULL
+drop_product_id uuid [FK → drop_products.id] NOT NULL
+variant_id uuid [FK → product_variants.id] NOT NULL
+preorder_price integer NOT NULL
+required_advance integer NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `drop_variants_drop_product_id_variant_id_key`: UNIQUE (drop_product_id, variant_id)
+- `drop_variants_drop_product_id_fkey`: FOREIGN KEY (drop_product_id) REFERENCES drop_products(id) ON DELETE CASCADE
+- `drop_variants_variant_id_fkey`: FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+- `drop_variants_check`: CHECK (((required_advance >= 0) AND (required_advance <= preorder_price)))
+- `drop_variants_preorder_price_check`: CHECK ((preorder_price >= 0))
+
+Indexes:
+
+- `idx_drop_variants_variant_id`: CREATE INDEX idx_drop_variants_variant_id ON public.drop_variants USING btree (variant_id)
+
+---
+
+### `drops`
+
+```text
+id uuid [PK] NOT NULL
+code text [UK] NOT NULL
+name text NOT NULL
+slug text [UK] NOT NULL
+theme text NULL
+description text NULL
+status text NOT NULL DEFAULT 'draft'::text
+starts_at timestamp with time zone NULL
+closes_at timestamp with time zone NULL
+estimated_production_start date NULL
+estimated_delivery_start date NULL
+estimated_delivery_end date NULL
+payment_rule text NOT NULL DEFAULT 'advance_required'::text
+advance_amount integer NULL
+minimum_order_threshold integer NULL
+social_post_url text NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+correction_window_minutes integer NOT NULL DEFAULT 1440
+active_terms_version integer NOT NULL DEFAULT 0
+scheduled_at timestamp with time zone NULL
+activated_at timestamp with time zone NULL
+closed_at timestamp with time zone NULL
+finalized_at timestamp with time zone NULL
+production_completed_at timestamp with time zone NULL
+cancelled_at timestamp with time zone NULL
+archived_at timestamp with time zone NULL
+legacy_lifecycle boolean NOT NULL DEFAULT false
+```
+
+Constraints:
+
+- `drops_code_key`: UNIQUE (code)
+- `drops_slug_key`: UNIQUE (slug)
+- `drops_active_terms_version_check`: CHECK ((active_terms_version >= 0))
+- `drops_advance_amount_check`: CHECK (((advance_amount IS NULL) OR (advance_amount >= 0)))
+- `drops_check`: CHECK (((closes_at IS NULL) OR (starts_at IS NULL) OR (closes_at > starts_at)))
+- `drops_check1`: CHECK (((estimated_delivery_end IS NULL) OR (estimated_delivery_start IS NULL) OR (estimated_delivery_end >= estimated_delivery_start)))
+- `drops_correction_window_minutes_check`: CHECK ((correction_window_minutes > 0))
+- `drops_minimum_order_threshold_check`: CHECK (((minimum_order_threshold IS NULL) OR (minimum_order_threshold > 0)))
+
+Indexes:
+
+- `idx_drops_closes_at`: CREATE INDEX idx_drops_closes_at ON public.drops USING btree (closes_at)
+- `idx_drops_starts_at`: CREATE INDEX idx_drops_starts_at ON public.drops USING btree (starts_at)
+- `idx_drops_status`: CREATE INDEX idx_drops_status ON public.drops USING btree (status)
+- `idx_drops_window_worker`: CREATE INDEX idx_drops_window_worker ON public.drops USING btree (status, starts_at, closes_at)
+
+---
+
+### `financial_document_counters`
+
+```text
+document_type text [PK] NOT NULL
+document_year integer [PK] NOT NULL
+last_value bigint NOT NULL
+```
+
+Constraints:
+
+- `financial_document_counters_last_value_check`: CHECK ((last_value > 0))
+
+---
+
+### `financial_document_events`
+
+```text
+id uuid [PK] NOT NULL
+document_id uuid [FK → financial_documents.id] NOT NULL
+event_type text NOT NULL
+from_status text NULL
+to_status text NOT NULL
+reason text NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+occurred_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `financial_document_events_document_id_fkey`: FOREIGN KEY (document_id) REFERENCES financial_documents(id) ON DELETE RESTRICT
+- `financial_document_events_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text, 'courier'::text])))
+
+Indexes:
+
+- `financial_document_events_document`: CREATE INDEX financial_document_events_document ON public.financial_document_events USING btree (document_id, occurred_at, id)
+
+---
+
+### `financial_documents`
+
+```text
+id uuid [PK] NOT NULL
+order_id uuid [FK → orders.id] NOT NULL
+payment_id uuid [FK → payments.id] NULL
+parent_document_id uuid [FK → financial_documents.id] NULL
+document_number text [UK] NOT NULL
+document_type text NOT NULL
+status text NOT NULL
+currency text NOT NULL DEFAULT 'BDT'::text
+amount integer NOT NULL
+reason text NULL
+snapshot jsonb NOT NULL
+content_hash text NOT NULL
+template_version text NOT NULL
+idempotency_key text [UK] NOT NULL
+issued_at timestamp with time zone NOT NULL
+voided_at timestamp with time zone NULL
+reversed_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `financial_documents_document_number_key`: UNIQUE (document_number)
+- `financial_documents_idempotency_key_key`: UNIQUE (idempotency_key)
+- `financial_documents_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `financial_documents_parent_document_id_fkey`: FOREIGN KEY (parent_document_id) REFERENCES financial_documents(id) ON DELETE RESTRICT
+- `financial_documents_payment_id_fkey`: FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT
+- `financial_documents_amount_check`: CHECK ((amount >= 0))
+- `financial_documents_currency_check`: CHECK ((currency = 'BDT'::text))
+- `financial_documents_document_type_check`: CHECK ((document_type = ANY (ARRAY['invoice'::text, 'receipt'::text, 'credit_note'::text, 'refund_receipt'::text])))
+- `financial_documents_status_check`: CHECK ((status = ANY (ARRAY['due'::text, 'partially_paid'::text, 'paid'::text, 'partially_credited'::text, 'credited'::text, 'issued'::text, 'void'::text, 'reversed'::text])))
+
+Indexes:
+
+- `financial_documents_one_invoice_per_order`: CREATE UNIQUE INDEX financial_documents_one_invoice_per_order ON public.financial_documents USING btree (order_id) WHERE (document_type = 'invoice'::text)
+- `financial_documents_one_receipt_per_payment`: CREATE UNIQUE INDEX financial_documents_one_receipt_per_payment ON public.financial_documents USING btree (payment_id) WHERE ((payment_id IS NOT NULL) AND (document_type = ANY (ARRAY['receipt'::text, 'refund_receipt'::text])))
+- `financial_documents_order_issued`: CREATE INDEX financial_documents_order_issued ON public.financial_documents USING btree (order_id, issued_at, id)
+- `financial_documents_parent`: CREATE INDEX financial_documents_parent ON public.financial_documents USING btree (parent_document_id) WHERE (parent_document_id IS NOT NULL)
+
+---
+
+### `hero_slides`
+
+```text
+id uuid [PK] NOT NULL
+desktop_object_key text NULL
+desktop_image_url text NULL
+mobile_object_key text NULL
+mobile_image_url text NULL
+alt_text text NOT NULL DEFAULT ''::text
+destination_url text NOT NULL
+sort_order integer NOT NULL DEFAULT 0
+status text NOT NULL DEFAULT 'inactive'::text
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+deleted_at timestamp with time zone NULL
+```
+
+Constraints:
+
+- `hero_slides_sort_order_check`: CHECK ((sort_order >= 0))
+- `hero_slides_status_check`: CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))
+
+Indexes:
+
+- `idx_hero_slides_desktop_object_key`: CREATE UNIQUE INDEX idx_hero_slides_desktop_object_key ON public.hero_slides USING btree (desktop_object_key) WHERE ((desktop_object_key IS NOT NULL) AND (desktop_object_key <> ''::text))
+- `idx_hero_slides_mobile_object_key`: CREATE UNIQUE INDEX idx_hero_slides_mobile_object_key ON public.hero_slides USING btree (mobile_object_key) WHERE ((mobile_object_key IS NOT NULL) AND (mobile_object_key <> ''::text))
+- `idx_hero_slides_public_order`: CREATE INDEX idx_hero_slides_public_order ON public.hero_slides USING btree (status, sort_order, created_at) WHERE (deleted_at IS NULL)
+
+---
 
 ### `idempotency_records`
 
-```sql
-key text primary key
-operation text not null
-request_hash text not null
-resource_type text null
-resource_id uuid null
-response_status int null
-response_body jsonb null
-created_at timestamptz
+```text
+key text [PK] NOT NULL
+operation text NOT NULL
+request_hash text NOT NULL
+resource_type text NULL
+resource_id uuid NULL
+response_status integer NULL
+response_body jsonb NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
 ```
+
+---
+
+### `inventory_balances`
+
+```text
+variant_id uuid [PK, FK → product_variants.id] NOT NULL
+location_id uuid [PK, FK → inventory_locations.id] NOT NULL
+on_hand_quantity integer NOT NULL DEFAULT 0
+reserved_quantity integer NOT NULL DEFAULT 0
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `inventory_balances_location_id_fkey`: FOREIGN KEY (location_id) REFERENCES inventory_locations(id) ON DELETE RESTRICT
+- `inventory_balances_variant_id_fkey`: FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+- `inventory_balances_on_hand_quantity_check`: CHECK ((on_hand_quantity >= 0))
+- `inventory_balances_reserved_quantity_check`: CHECK ((reserved_quantity >= 0))
+
+---
+
+### `inventory_locations`
+
+```text
+id uuid [PK] NOT NULL
+code text [UK] NOT NULL
+name text NOT NULL
+active boolean NOT NULL DEFAULT true
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `inventory_locations_code_key`: UNIQUE (code)
+
+---
+
+### `inventory_movements`
+
+```text
+id uuid [PK] NOT NULL
+variant_id uuid [FK → product_variants.id] NOT NULL
+location_id uuid [FK → inventory_locations.id] NOT NULL
+quantity_delta integer NOT NULL
+reason text NOT NULL
+note text NULL
+source_type text NULL
+source_id uuid NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+idempotency_key text [UK] NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+resulting_on_hand_quantity integer NOT NULL
+```
+
+Constraints:
+
+- `inventory_movements_idempotency_key_key`: UNIQUE (idempotency_key)
+- `inventory_movements_location_id_fkey`: FOREIGN KEY (location_id) REFERENCES inventory_locations(id) ON DELETE RESTRICT
+- `inventory_movements_variant_id_fkey`: FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+- `inventory_movements_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text, 'courier'::text])))
+- `inventory_movements_quantity_delta_check`: CHECK ((quantity_delta <> 0))
+- `inventory_movements_reason_check`: CHECK ((reason = ANY (ARRAY['initial_stock'::text, 'restock'::text, 'correction_increase'::text, 'correction_decrease'::text, 'dispatch'::text, 'return_to_stock'::text, 'damage'::text, 'loss'::text])))
+- `inventory_movements_resulting_on_hand_nonnegative`: CHECK ((resulting_on_hand_quantity >= 0))
+
+---
 
 ### `lifecycle_transitions`
 
-Audit trail of explicit lifecycle commands.
-
-```sql
-id uuid pk
-aggregate_type text not null
-aggregate_id uuid not null
-from_state text null
-to_state text not null
-reason text null
-actor_type text not null
-actor_id uuid null
-idempotency_key text null
-request_hash text not null default ''
-created_at timestamptz
+```text
+id uuid [PK] NOT NULL
+aggregate_type text NOT NULL
+aggregate_id uuid NOT NULL
+from_state text NULL
+to_state text NOT NULL
+reason text NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+idempotency_key text NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+request_hash text NOT NULL DEFAULT ''::text
 ```
 
-Unique partial index on `idempotency_key` where not null.
+Constraints:
+
+- `lifecycle_transitions_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text, 'courier'::text])))
+
+Indexes:
+
+- `idx_lifecycle_transitions_idempotency`: CREATE UNIQUE INDEX idx_lifecycle_transitions_idempotency ON public.lifecycle_transitions USING btree (idempotency_key) WHERE (idempotency_key IS NOT NULL)
+
+---
+
+### `order_items`
+
+```text
+id uuid [PK] NOT NULL
+order_id uuid [FK → orders.id] NOT NULL
+product_id uuid [FK → products.id] NULL
+variant_id uuid [FK → product_variants.id] NULL
+drop_id uuid [FK → drops.id] NULL
+product_name_snapshot text NOT NULL
+variant_label_snapshot text NULL
+tshirt_type_snapshot text NULL
+size_snapshot text NULL
+color_snapshot text NULL
+unit_price integer NOT NULL
+quantity integer NOT NULL
+line_total integer NOT NULL
+fulfillment_type text NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+unit_shipping_weight_grams integer NULL
+drop_term_variant_id uuid [FK → drop_term_variants.id] NULL
+required_advance_snapshot integer NOT NULL DEFAULT 0
+cancelled_quantity integer NOT NULL DEFAULT 0
+allocated_quantity integer NOT NULL DEFAULT 0
+```
+
+Constraints:
+
+- `order_items_drop_id_fkey`: FOREIGN KEY (drop_id) REFERENCES drops(id) ON DELETE SET NULL
+- `order_items_drop_term_variant_id_fkey`: FOREIGN KEY (drop_term_variant_id) REFERENCES drop_term_variants(id) ON DELETE RESTRICT
+- `order_items_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+- `order_items_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL
+- `order_items_variant_id_fkey`: FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE SET NULL
+- `order_items_check`: CHECK (((cancelled_quantity >= 0) AND (cancelled_quantity <= quantity)))
+- `order_items_check1`: CHECK (((allocated_quantity >= 0) AND (allocated_quantity <= quantity)))
+- `order_items_line_total_check`: CHECK ((line_total >= 0))
+- `order_items_quantity_check`: CHECK ((quantity > 0))
+- `order_items_required_advance_snapshot_check`: CHECK ((required_advance_snapshot >= 0))
+- `order_items_unit_price_check`: CHECK ((unit_price >= 0))
+- `order_items_unit_shipping_weight_grams_check`: CHECK ((unit_shipping_weight_grams > 0))
+
+Indexes:
+
+- `idx_order_items_drop_id`: CREATE INDEX idx_order_items_drop_id ON public.order_items USING btree (drop_id)
+- `idx_order_items_fulfillment_type`: CREATE INDEX idx_order_items_fulfillment_type ON public.order_items USING btree (fulfillment_type)
+- `idx_order_items_order_id`: CREATE INDEX idx_order_items_order_id ON public.order_items USING btree (order_id)
+- `idx_order_items_product_id`: CREATE INDEX idx_order_items_product_id ON public.order_items USING btree (product_id)
+- `idx_order_items_variant_id`: CREATE INDEX idx_order_items_variant_id ON public.order_items USING btree (variant_id)
+
+---
+
+### `order_number_counters`
+
+```text
+order_date date [PK] NOT NULL
+last_value bigint NOT NULL
+```
+
+Constraints:
+
+- `order_number_counters_last_value_check`: CHECK ((last_value > 0))
+
+---
+
+### `orders`
+
+```text
+id uuid [PK] NOT NULL
+order_number text [UK] NOT NULL
+customer_id uuid [FK → customers.id] NULL
+customer_name text NOT NULL
+customer_phone_raw text NOT NULL
+customer_phone_normalized text NOT NULL
+customer_email text NULL
+delivery_address text NOT NULL
+district text NULL
+area text NULL
+source_platform text NULL
+source_ref text NULL
+utm_source text NULL
+utm_medium text NULL
+utm_campaign text NULL
+order_type text NOT NULL
+subtotal integer NOT NULL
+delivery_charge integer NOT NULL DEFAULT 0
+discount integer NOT NULL DEFAULT 0
+total integer NOT NULL
+advance_required integer NOT NULL DEFAULT 0
+amount_due integer NOT NULL DEFAULT 0
+payment_plan text NOT NULL
+primary_payment_method text NULL
+remaining_payment_method text NULL
+payment_status text NOT NULL DEFAULT 'unpaid'::text
+order_status text NOT NULL DEFAULT 'pending_confirmation'::text
+delivery_status text NOT NULL DEFAULT 'not_ready'::text
+notes_customer text NULL
+notes_admin text NULL
+confirmed_at timestamp with time zone NULL
+cancelled_at timestamp with time zone NULL
+completed_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+delivery_zone text NOT NULL DEFAULT 'inside_dhaka'::text
+rounding_adjustment integer NOT NULL DEFAULT 0
+coupon_id uuid [FK → coupons.id] NULL
+coupon_code text NULL
+coupon_type text NULL
+coupon_discount integer NOT NULL DEFAULT 0
+coupon_shipping_discount integer NOT NULL DEFAULT 0
+billing_name text NULL
+billing_address text NULL
+substitution_adjustment integer NOT NULL DEFAULT 0
+```
+
+Constraints:
+
+- `orders_order_number_key`: UNIQUE (order_number)
+- `orders_coupon_id_fkey`: FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE SET NULL
+- `orders_customer_id_fkey`: FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL
+- `orders_advance_required_check`: CHECK ((advance_required >= 0))
+- `orders_amount_due_check`: CHECK ((amount_due >= 0))
+- `orders_coupon_discount_check`: CHECK ((coupon_discount >= 0))
+- `orders_coupon_shipping_discount_check`: CHECK ((coupon_shipping_discount >= 0))
+- `orders_delivery_charge_check`: CHECK ((delivery_charge >= 0))
+- `orders_discount_check`: CHECK ((discount >= 0))
+- `orders_substitution_adjustment_check`: CHECK ((substitution_adjustment <= 0))
+- `orders_subtotal_check`: CHECK ((subtotal >= 0))
+- `orders_total_check`: CHECK ((total >= 0))
+
+Indexes:
+
+- `idx_orders_coupon_id`: CREATE INDEX idx_orders_coupon_id ON public.orders USING btree (coupon_id)
+- `idx_orders_created_at`: CREATE INDEX idx_orders_created_at ON public.orders USING btree (created_at)
+- `idx_orders_customer_id`: CREATE INDEX idx_orders_customer_id ON public.orders USING btree (customer_id)
+- `idx_orders_customer_phone_normalized`: CREATE INDEX idx_orders_customer_phone_normalized ON public.orders USING btree (customer_phone_normalized)
+- `idx_orders_delivery_status`: CREATE INDEX idx_orders_delivery_status ON public.orders USING btree (delivery_status)
+- `idx_orders_delivery_zone`: CREATE INDEX idx_orders_delivery_zone ON public.orders USING btree (delivery_zone)
+- `idx_orders_order_number`: CREATE INDEX idx_orders_order_number ON public.orders USING btree (order_number)
+- `idx_orders_order_status`: CREATE INDEX idx_orders_order_status ON public.orders USING btree (order_status)
+- `idx_orders_payment_status`: CREATE INDEX idx_orders_payment_status ON public.orders USING btree (payment_status)
+
+---
 
 ### `outbox_events`
 
-Transactional outbox for lifecycle facts. See [ADR 0008](adr/0008-use-a-transactional-outbox-for-lifecycle-events.md).
-
-```sql
-id uuid pk
-event_type text not null
-aggregate_type text not null
-aggregate_id uuid not null
-payload jsonb not null
-occurred_at timestamptz not null default now()
-processed_at timestamptz null
+```text
+id uuid [PK] NOT NULL
+event_type text NOT NULL
+aggregate_type text NOT NULL
+aggregate_id uuid NOT NULL
+payload jsonb NOT NULL
+occurred_at timestamp with time zone NOT NULL DEFAULT now()
+processed_at timestamp with time zone NULL
 ```
 
-### `admin_permissions`
+Indexes:
 
-Named capabilities on staff users.
-
-```sql
-user_id uuid not null references users(id) on delete cascade
-permission text not null
-  -- catalog.manage, inventory.adjust, orders.manage, payments.manage
-created_at timestamptz
-primary key (user_id, permission)
-```
-
-Role seed defaults: `admin` gets all four; `manager` gets `catalog.manage` and `orders.manage`.
+- `idx_outbox_unprocessed`: CREATE INDEX idx_outbox_unprocessed ON public.outbox_events USING btree (occurred_at) WHERE (processed_at IS NULL)
 
 ---
 
-## 7. Request / Quote Workflows
-
-### `custom_requests`
-
-Custom single-order requests before conversion to order.
-
-```sql
-id uuid pk
-request_number text not null unique
-customer_id uuid null references customers(id) on delete set null
-customer_name text not null
-phone_raw text not null
-phone_normalized text not null
-email text null
-tshirt_type text null
-size text null
-color text null
-quantity int not null default 1 check (quantity > 0)
-design_text text null
-reference_file_url text null
-description text null
-deadline date null
-delivery_location text null
-budget int null check (budget is null or budget >= 0)
-status text not null default 'submitted'
-quote_amount int null check (quote_amount is null or quote_amount >= 0)
-advance_required int null check (advance_required is null or advance_required >= 0)
-proof_url text null
-converted_order_id uuid null references orders(id) on delete set null
-assigned_user_id uuid null references users(id) on delete set null
-notes_admin text null
-created_at timestamptz
-updated_at timestamptz
-```
-
----
-
-### `bulk_requests`
-
-Bulk/group/event quote requests.
-
-```sql
-id uuid pk
-request_number text not null unique
-contact_name text not null
-organization_name text null
-phone_raw text not null
-phone_normalized text not null
-email text null
-quantity int not null check (quantity > 0)
-tshirt_type text null
-size_breakdown jsonb null
-design_reference_url text null
-description text null
-deadline date null
-delivery_location text null
-budget int null check (budget is null or budget >= 0)
-status text not null default 'inquiry_submitted'
-quote_amount int null check (quote_amount is null or quote_amount >= 0)
-advance_required int null check (advance_required is null or advance_required >= 0)
-converted_order_id uuid null references orders(id) on delete set null
-assigned_user_id uuid null references users(id) on delete set null
-notes_admin text null
-created_at timestamptz
-updated_at timestamptz
-```
-
----
-
-## 8. Production
-
-Production tables are needed before fulfilling the first serious preorder drop.
-
-### `vendors`
-
-```sql
-id uuid pk
-name text not null
-contact_person text null
-phone text null
-address text null
-capabilities jsonb null
-rating int null check (rating is null or rating between 1 and 5)
-status text not null default 'active' -- active, backup, paused, rejected
-notes text null
-created_at timestamptz
-updated_at timestamptz
-```
-
----
-
-### `production_batches`
-
-```sql
-id uuid pk
-batch_number text not null unique
-drop_id uuid null references drops(id) on delete set null
-vendor_id uuid null references vendors(id) on delete set null
-source_type text not null -- drop, custom, bulk, restock
-status text not null default 'draft'
-expected_completion_date date null
-actual_completion_date date null
-total_quantity int not null default 0 check (total_quantity >= 0)
-total_cost int null check (total_cost is null or total_cost >= 0)
-notes text null
-created_by_user_id uuid null references users(id) on delete set null
-created_at timestamptz
-updated_at timestamptz
-```
-
-Production batch statuses:
+### `payment_attempt_commands`
 
 ```text
-draft, artwork_ready, quantity_locked, vendor_quote_pending, vendor_confirmed, sent_to_vendor, in_production, received_from_vendor, qc_in_progress, qc_passed, qc_failed, ready_for_dispatch, completed, cancelled
+id uuid [PK] NOT NULL
+payment_attempt_id uuid [FK → payment_attempts.id] NOT NULL
+idempotency_key text [UK] NOT NULL
+operation text NOT NULL
+request_hash text NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
 ```
+
+Constraints:
+
+- `payment_attempt_commands_idempotency_key_key`: UNIQUE (idempotency_key)
+- `payment_attempt_commands_payment_attempt_id_fkey`: FOREIGN KEY (payment_attempt_id) REFERENCES payment_attempts(id) ON DELETE RESTRICT
+- `payment_attempt_commands_operation_check`: CHECK ((operation = ANY (ARRAY['verify'::text, 'reject'::text])))
+
+Indexes:
+
+- `idx_payment_attempt_commands_attempt`: CREATE INDEX idx_payment_attempt_commands_attempt ON public.payment_attempt_commands USING btree (payment_attempt_id, created_at DESC)
+
+---
+
+### `payment_attempts`
+
+```text
+id uuid [PK] NOT NULL
+order_id uuid [FK → orders.id] NOT NULL
+customer_id uuid [FK → customers.id] NOT NULL
+method text NOT NULL
+amount integer NOT NULL
+currency text NOT NULL DEFAULT 'BDT'::text
+sender_phone text NULL
+external_reference text NULL
+status text NOT NULL
+rejection_reason text NULL
+verified_payment_id uuid [UK, FK → payments.id] NULL
+idempotency_key text [UK] NOT NULL
+request_hash text NOT NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+rejection_note text NULL
+replaces_attempt_id uuid [FK → payment_attempts.id] NULL
+correction_deadline timestamp with time zone NULL
+```
+
+Constraints:
+
+- `payment_attempts_idempotency_key_key`: UNIQUE (idempotency_key)
+- `payment_attempts_verified_payment_id_key`: UNIQUE (verified_payment_id)
+- `payment_attempts_customer_id_fkey`: FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT
+- `payment_attempts_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `payment_attempts_replaces_attempt_id_fkey`: FOREIGN KEY (replaces_attempt_id) REFERENCES payment_attempts(id) ON DELETE RESTRICT
+- `payment_attempts_verified_payment_id_fkey`: FOREIGN KEY (verified_payment_id) REFERENCES payments(id) ON DELETE RESTRICT
+- `payment_attempts_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text])))
+- `payment_attempts_amount_check`: CHECK ((amount > 0))
+- `payment_attempts_currency_check`: CHECK ((currency = 'BDT'::text))
+- `payment_attempts_rejection_reason_check`: CHECK (((rejection_reason IS NULL) OR (rejection_reason = ANY (ARRAY['wrong_amount'::text, 'transaction_not_found'::text, 'sender_phone_mismatch'::text, 'duplicate_payment'::text, 'suspected_fraud'::text, 'expired_window'::text, 'other'::text]))))
+- `payment_attempts_status_check`: CHECK ((status = ANY (ARRAY['submitted'::text, 'verified'::text, 'rejected'::text, 'amount_mismatch'::text, 'expired'::text, 'cancelled'::text])))
+
+Indexes:
+
+- `idx_payment_attempt_replacement`: CREATE UNIQUE INDEX idx_payment_attempt_replacement ON public.payment_attempts USING btree (replaces_attempt_id) WHERE (replaces_attempt_id IS NOT NULL)
+- `idx_payment_attempts_external_reference`: CREATE UNIQUE INDEX idx_payment_attempts_external_reference ON public.payment_attempts USING btree (method, external_reference) WHERE ((external_reference IS NOT NULL) AND (external_reference <> ''::text))
+- `idx_payment_attempts_order`: CREATE INDEX idx_payment_attempts_order ON public.payment_attempts USING btree (order_id, created_at DESC)
+- `idx_payment_attempts_status`: CREATE INDEX idx_payment_attempts_status ON public.payment_attempts USING btree (status, created_at DESC)
+
+---
+
+### `payments`
+
+```text
+id uuid [PK] NOT NULL
+order_id uuid [FK → orders.id] NOT NULL
+parent_payment_id uuid [FK → payments.id] NULL
+kind text NOT NULL
+amount integer NOT NULL
+currency text NOT NULL DEFAULT 'BDT'::text
+method text NOT NULL
+status text NOT NULL
+external_reference text NULL
+reason text NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+idempotency_key text [UK] NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+request_hash text NOT NULL DEFAULT ''::text
+settlement_stage text NULL
+```
+
+Constraints:
+
+- `payments_idempotency_key_key`: UNIQUE (idempotency_key)
+- `payments_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `payments_parent_payment_id_fkey`: FOREIGN KEY (parent_payment_id) REFERENCES payments(id) ON DELETE RESTRICT
+- `payments_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text, 'courier'::text])))
+- `payments_amount_check`: CHECK ((amount > 0))
+- `payments_currency_check`: CHECK ((currency = 'BDT'::text))
+- `payments_kind_check`: CHECK ((kind = ANY (ARRAY['payment'::text, 'refund'::text, 'courier_payout'::text])))
+- `payments_settlement_stage_check`: CHECK (((settlement_stage IS NULL) OR (settlement_stage = ANY (ARRAY['customer_collected'::text, 'courier_paid_out'::text]))))
+- `payments_status_check`: CHECK ((status = ANY (ARRAY['submitted'::text, 'verified'::text, 'rejected'::text, 'completed'::text, 'failed'::text])))
+
+---
+
+### `preorder_cancellation_requests`
+
+```text
+id uuid [PK] NOT NULL
+order_id uuid [FK → orders.id] NOT NULL
+status text NOT NULL
+reason text NOT NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+resolved_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `preorder_cancellation_requests_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `preorder_cancellation_requests_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text])))
+- `preorder_cancellation_requests_status_check`: CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'superseded'::text])))
+
+Indexes:
+
+- `idx_preorder_cancellation_request_pending`: CREATE UNIQUE INDEX idx_preorder_cancellation_request_pending ON public.preorder_cancellation_requests USING btree (order_id) WHERE (status = 'pending'::text)
+
+---
+
+### `preorder_line_cancellations`
+
+```text
+id uuid [PK] NOT NULL
+order_item_id uuid [FK → order_items.id] NOT NULL
+quantity integer NOT NULL
+reason text NOT NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+idempotency_key text [UK] NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `preorder_line_cancellations_idempotency_key_key`: UNIQUE (idempotency_key)
+- `preorder_line_cancellations_order_item_id_fkey`: FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
+- `preorder_line_cancellations_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text])))
+- `preorder_line_cancellations_quantity_check`: CHECK ((quantity > 0))
+
+---
+
+### `product_content_sections`
+
+```text
+id uuid [PK] NOT NULL
+product_id uuid [FK → products.id] NOT NULL
+section_type text NOT NULL
+title text NOT NULL
+body text NOT NULL
+sort_order integer NOT NULL DEFAULT 0
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `product_content_sections_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+- `product_content_sections_sort_order_check`: CHECK ((sort_order >= 0))
+
+Indexes:
+
+- `idx_product_content_sections_product_sort`: CREATE INDEX idx_product_content_sections_product_sort ON public.product_content_sections USING btree (product_id, sort_order, created_at)
+
+---
+
+### `product_images`
+
+```text
+id uuid [PK] NOT NULL
+product_id uuid [FK → products.id] NOT NULL
+object_key text NOT NULL
+url text NOT NULL
+alt_text text NULL
+image_type text NOT NULL
+sort_order integer NOT NULL DEFAULT 0
+is_primary boolean NOT NULL DEFAULT false
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+deleted_at timestamp with time zone NULL
+```
+
+Constraints:
+
+- `product_images_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+
+Indexes:
+
+- `idx_product_images_active_object_key`: CREATE UNIQUE INDEX idx_product_images_active_object_key ON public.product_images USING btree (object_key) WHERE (deleted_at IS NULL)
+- `idx_product_images_deleted_at`: CREATE INDEX idx_product_images_deleted_at ON public.product_images USING btree (deleted_at)
+- `idx_product_images_one_primary`: CREATE UNIQUE INDEX idx_product_images_one_primary ON public.product_images USING btree (product_id) WHERE ((is_primary = true) AND (deleted_at IS NULL))
+- `idx_product_images_product_id`: CREATE INDEX idx_product_images_product_id ON public.product_images USING btree (product_id)
+- `idx_product_images_product_sort`: CREATE INDEX idx_product_images_product_sort ON public.product_images USING btree (product_id, sort_order)
+
+---
+
+### `product_option_values`
+
+```text
+id uuid [PK] NOT NULL
+product_option_id uuid [FK → product_options.id] NOT NULL
+label text NOT NULL
+swatch_hex text NULL
+image_url text NULL
+sort_order integer NOT NULL DEFAULT 0
+active boolean NOT NULL DEFAULT true
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `product_option_values_product_option_id_label_key`: UNIQUE (product_option_id, label)
+- `product_option_values_product_option_id_fkey`: FOREIGN KEY (product_option_id) REFERENCES product_options(id) ON DELETE RESTRICT
+
+---
+
+### `product_options`
+
+```text
+id uuid [PK] NOT NULL
+product_id uuid [FK → products.id] NOT NULL
+name text NOT NULL
+presentation_type text NOT NULL DEFAULT 'text'::text
+sort_order integer NOT NULL DEFAULT 0
+active boolean NOT NULL DEFAULT true
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `product_options_product_id_name_key`: UNIQUE (product_id, name)
+- `product_options_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT
+- `product_options_presentation_type_check`: CHECK ((presentation_type = ANY (ARRAY['text'::text, 'color'::text, 'image'::text])))
+
+---
+
+### `product_reviews`
+
+```text
+id uuid [PK] NOT NULL
+product_id uuid [FK → products.id] NOT NULL
+customer_id uuid [FK → customers.id] NOT NULL
+customer_name text NOT NULL
+location text NULL
+rating integer NOT NULL
+comment text NOT NULL
+status text NOT NULL DEFAULT 'pending'::text
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `uq_product_reviews_product_customer`: UNIQUE (product_id, customer_id)
+- `product_reviews_customer_id_fkey`: FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+- `product_reviews_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+- `product_reviews_rating_check`: CHECK (((rating >= 1) AND (rating <= 5)))
+
+Indexes:
+
+- `idx_product_reviews_created_at`: CREATE INDEX idx_product_reviews_created_at ON public.product_reviews USING btree (created_at)
+- `idx_product_reviews_customer_id`: CREATE INDEX idx_product_reviews_customer_id ON public.product_reviews USING btree (customer_id)
+- `idx_product_reviews_product_id`: CREATE INDEX idx_product_reviews_product_id ON public.product_reviews USING btree (product_id)
+- `idx_product_reviews_status`: CREATE INDEX idx_product_reviews_status ON public.product_reviews USING btree (status)
+
+---
+
+### `product_sales`
+
+```text
+id uuid [PK] NOT NULL
+product_id uuid [FK → product_variants.product_id, FK → products.id] NOT NULL
+variant_id uuid [FK → product_variants.id] NULL
+sale_price integer NOT NULL
+label text NOT NULL DEFAULT ''::text
+starts_at timestamp with time zone NOT NULL
+ends_at timestamp with time zone NOT NULL
+active boolean NOT NULL DEFAULT true
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `product_sales_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+- `product_sales_variant_belongs_to_product`: FOREIGN KEY (product_id, variant_id) REFERENCES product_variants(product_id, id) ON DELETE CASCADE
+- `product_sales_check`: CHECK ((ends_at > starts_at))
+- `product_sales_sale_price_check`: CHECK ((sale_price >= 0))
+- `product_sales_no_overlapping_product_windows`: EXCLUDE USING gist (product_id WITH =, tstzrange(starts_at, ends_at, '[)'::text) WITH &&) WHERE ((active AND (variant_id IS NULL)))
+- `product_sales_no_overlapping_variant_windows`: EXCLUDE USING gist (variant_id WITH =, tstzrange(starts_at, ends_at, '[)'::text) WITH &&) WHERE ((active AND (variant_id IS NOT NULL)))
+
+Indexes:
+
+- `idx_product_sales_product_window`: CREATE INDEX idx_product_sales_product_window ON public.product_sales USING btree (product_id, active, starts_at, ends_at)
+- `idx_product_sales_variant_window`: CREATE INDEX idx_product_sales_variant_window ON public.product_sales USING btree (variant_id, active, starts_at, ends_at) WHERE (variant_id IS NOT NULL)
+
+---
+
+### `product_variants`
+
+```text
+id uuid [PK] NOT NULL
+product_id uuid [FK → products.id] NOT NULL
+size text NOT NULL
+color_name text NOT NULL
+color_hex text NULL
+tshirt_type text NOT NULL DEFAULT ''::text
+price_override integer NULL
+stock_quantity integer NOT NULL DEFAULT 0
+reserved_quantity integer NOT NULL DEFAULT 0
+active boolean NOT NULL DEFAULT true
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+sku text NULL
+combination_key text NULL
+shipping_weight_grams integer NULL
+```
+
+Constraints:
+
+- `product_variants_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT
+- `product_variants_price_override_check`: CHECK (((price_override IS NULL) OR (price_override >= 0)))
+- `product_variants_shipping_weight_grams_check`: CHECK ((shipping_weight_grams > 0))
+- `product_variants_stock_quantity_check`: CHECK ((stock_quantity >= 0))
+
+Indexes:
+
+- `idx_product_variants_active`: CREATE INDEX idx_product_variants_active ON public.product_variants USING btree (active)
+- `idx_product_variants_combination`: CREATE UNIQUE INDEX idx_product_variants_combination ON public.product_variants USING btree (product_id, combination_key) WHERE (combination_key IS NOT NULL)
+- `idx_product_variants_product_id`: CREATE INDEX idx_product_variants_product_id ON public.product_variants USING btree (product_id)
+- `idx_product_variants_sku`: CREATE UNIQUE INDEX idx_product_variants_sku ON public.product_variants USING btree (sku) WHERE (sku IS NOT NULL)
+
+---
+
+### `production_allocations`
+
+```text
+id uuid [PK] NOT NULL
+production_plan_item_id uuid [FK → production_plan_items.id] NOT NULL
+order_item_id uuid [FK → order_items.id] NOT NULL
+committed_quantity integer NOT NULL
+accepted_quantity integer NOT NULL DEFAULT 0
+cancelled_quantity integer NOT NULL DEFAULT 0
+priority_at timestamp with time zone NOT NULL
+```
+
+Constraints:
+
+- `production_allocations_production_plan_item_id_order_item_i_key`: UNIQUE (production_plan_item_id, order_item_id)
+- `production_allocations_order_item_id_fkey`: FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
+- `production_allocations_production_plan_item_id_fkey`: FOREIGN KEY (production_plan_item_id) REFERENCES production_plan_items(id) ON DELETE RESTRICT
+- `production_allocations_check`: CHECK (((accepted_quantity >= 0) AND (accepted_quantity <= committed_quantity)))
+- `production_allocations_check1`: CHECK (((cancelled_quantity >= 0) AND (cancelled_quantity <= committed_quantity)))
+- `production_allocations_committed_quantity_check`: CHECK ((committed_quantity > 0))
+
+---
+
+### `production_batch_commands`
+
+```text
+id uuid [PK] NOT NULL
+production_batch_id uuid [FK → production_batches.id] NOT NULL
+operation text NOT NULL
+idempotency_key text [UK] NOT NULL
+request_hash text NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `production_batch_commands_idempotency_key_key`: UNIQUE (idempotency_key)
+- `production_batch_commands_production_batch_id_fkey`: FOREIGN KEY (production_batch_id) REFERENCES production_batches(id) ON DELETE RESTRICT
 
 ---
 
 ### `production_batch_items`
 
-```sql
-id uuid pk
-production_batch_id uuid not null references production_batches(id) on delete cascade
-product_id uuid null references products(id) on delete set null
-variant_id uuid null references product_variants(id) on delete set null
-product_name_snapshot text not null
-tshirt_type_snapshot text null
-size_snapshot text null
-color_snapshot text null
-quantity int not null check (quantity > 0)
-unit_cost int null check (unit_cost is null or unit_cost >= 0)
-total_cost int null check (total_cost is null or total_cost >= 0)
-qc_passed_quantity int null check (qc_passed_quantity is null or qc_passed_quantity >= 0)
-qc_failed_quantity int null check (qc_failed_quantity is null or qc_failed_quantity >= 0)
-notes text null
-created_at timestamptz
+```text
+id uuid [PK] NOT NULL
+production_batch_id uuid [FK → production_batches.id] NOT NULL
+production_plan_item_id uuid [FK → production_plan_items.id] NOT NULL
+committed_quantity integer NOT NULL
+accepted_quantity integer NOT NULL DEFAULT 0
+rejected_quantity integer NOT NULL DEFAULT 0
+surplus_quantity integer NOT NULL DEFAULT 0
 ```
 
-After this table exists, add FK:
+Constraints:
 
-```sql
-alter table order_items
-  add constraint order_items_production_batch_id_fkey
-  foreign key (production_batch_id) references production_batches(id) on delete set null;
-```
+- `production_batch_items_production_batch_id_production_plan__key`: UNIQUE (production_batch_id, production_plan_item_id)
+- `production_batch_items_production_batch_id_fkey`: FOREIGN KEY (production_batch_id) REFERENCES production_batches(id) ON DELETE RESTRICT
+- `production_batch_items_production_plan_item_id_fkey`: FOREIGN KEY (production_plan_item_id) REFERENCES production_plan_items(id) ON DELETE RESTRICT
+- `production_batch_items_accepted_quantity_check`: CHECK ((accepted_quantity >= 0))
+- `production_batch_items_committed_quantity_check`: CHECK ((committed_quantity > 0))
+- `production_batch_items_rejected_quantity_check`: CHECK ((rejected_quantity >= 0))
+- `production_batch_items_surplus_quantity_check`: CHECK ((surplus_quantity >= 0))
 
 ---
 
-## 9. Audit and Status History
+### `production_batches`
 
-### `status_history`
-
-Generic status timeline.
-
-```sql
-id uuid pk
-entity_type text not null -- order, payment, delivery, drop, custom_request, bulk_request, production_batch
-entity_id uuid not null
-from_status text null
-to_status text not null
-reason text null
-changed_by_user_id uuid null references users(id) on delete set null
-created_at timestamptz
+```text
+id uuid [PK] NOT NULL
+batch_number text [UK] NOT NULL
+drop_id uuid [FK → drops.id] NOT NULL
+production_plan_id uuid [FK → production_plans.id] NOT NULL
+vendor_id uuid [FK → vendors.id] NOT NULL
+replaces_batch_id uuid [FK → production_batches.id] NULL
+status text NOT NULL
+reason text NULL
+started_at timestamp with time zone NULL
+completed_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
 ```
+
+Constraints:
+
+- `production_batches_batch_number_key`: UNIQUE (batch_number)
+- `production_batches_drop_id_fkey`: FOREIGN KEY (drop_id) REFERENCES drops(id) ON DELETE RESTRICT
+- `production_batches_production_plan_id_fkey`: FOREIGN KEY (production_plan_id) REFERENCES production_plans(id) ON DELETE RESTRICT
+- `production_batches_replaces_batch_id_fkey`: FOREIGN KEY (replaces_batch_id) REFERENCES production_batches(id) ON DELETE RESTRICT
+- `production_batches_vendor_id_fkey`: FOREIGN KEY (vendor_id) REFERENCES vendors(id) ON DELETE RESTRICT
+- `production_batches_status_check`: CHECK ((status = ANY (ARRAY['draft'::text, 'started'::text, 'completed'::text, 'failed'::text, 'cancelled'::text])))
 
 ---
 
-### `audit_logs`
+### `production_plan_items`
 
-Sensitive admin action log.
-
-```sql
-id uuid pk
-user_id uuid null references users(id) on delete set null
-action text not null
-entity_type text not null
-entity_id uuid null
-metadata jsonb null
-created_at timestamptz
+```text
+id uuid [PK] NOT NULL
+production_plan_id uuid [FK → production_plans.id] NOT NULL
+drop_term_variant_id uuid [FK → drop_term_variants.id] NOT NULL
+quantity integer NOT NULL
+minimum_decision text NOT NULL
+source_price integer NOT NULL
+source_required_advance integer NOT NULL
 ```
+
+Constraints:
+
+- `production_plan_items_production_plan_id_drop_term_variant__key`: UNIQUE (production_plan_id, drop_term_variant_id)
+- `production_plan_items_drop_term_variant_id_fkey`: FOREIGN KEY (drop_term_variant_id) REFERENCES drop_term_variants(id) ON DELETE RESTRICT
+- `production_plan_items_production_plan_id_fkey`: FOREIGN KEY (production_plan_id) REFERENCES production_plans(id) ON DELETE RESTRICT
+- `production_plan_items_minimum_decision_check`: CHECK ((minimum_decision = ANY (ARRAY['met'::text, 'approved_below_minimum'::text])))
+- `production_plan_items_quantity_check`: CHECK ((quantity >= 0))
+- `production_plan_items_source_price_check`: CHECK ((source_price >= 0))
+- `production_plan_items_source_required_advance_check`: CHECK ((source_required_advance >= 0))
 
 ---
 
-## 10. P1 / Later Tables
+### `production_plans`
 
-### `social_leads`
-
-Manual social lead capture.
-
-```sql
-id uuid pk
-platform text not null -- facebook, instagram, tiktok, whatsapp, messenger
-post_url text null
-customer_profile_url text null
-customer_name text null
-phone_raw text null
-phone_normalized text null
-message_text text not null
-intent text not null
-product_id uuid null references products(id) on delete set null
-drop_id uuid null references drops(id) on delete set null
-status text not null default 'new'
-converted_order_id uuid null references orders(id) on delete set null
-converted_custom_request_id uuid null references custom_requests(id) on delete set null
-converted_bulk_request_id uuid null references bulk_requests(id) on delete set null
-assigned_user_id uuid null references users(id) on delete set null
-notes text null
-created_at timestamptz
-updated_at timestamptz
+```text
+id uuid [PK] NOT NULL
+drop_id uuid [FK → drops.id] NOT NULL
+term_version_id uuid [FK → drop_term_versions.id] NOT NULL
+version integer NOT NULL
+status text NOT NULL
+reason text NULL
+actor_id uuid [FK → users.id] NULL
+idempotency_key text [UK] NOT NULL
+request_hash text NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
 ```
+
+Constraints:
+
+- `production_plans_drop_id_version_key`: UNIQUE (drop_id, version)
+- `production_plans_idempotency_key_key`: UNIQUE (idempotency_key)
+- `production_plans_actor_id_fkey`: FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
+- `production_plans_drop_id_fkey`: FOREIGN KEY (drop_id) REFERENCES drops(id) ON DELETE RESTRICT
+- `production_plans_term_version_id_fkey`: FOREIGN KEY (term_version_id) REFERENCES drop_term_versions(id) ON DELETE RESTRICT
+- `production_plans_status_check`: CHECK ((status = ANY (ARRAY['active'::text, 'superseded'::text])))
+- `production_plans_version_check`: CHECK ((version > 0))
+
+Indexes:
+
+- `idx_production_plans_active`: CREATE UNIQUE INDEX idx_production_plans_active ON public.production_plans USING btree (drop_id) WHERE (status = 'active'::text)
 
 ---
 
-### `reply_templates`
+### `production_shortages`
 
-Reusable support/social replies.
-
-```sql
-id uuid pk
-title text not null
-category text not null -- price, delivery, cod, preorder, custom, bulk, exchange
-body text not null
-language_style text not null -- bangla, english, banglish
-active boolean not null default true
-created_by_user_id uuid null references users(id) on delete set null
-created_at timestamptz
-updated_at timestamptz
+```text
+id uuid [PK] NOT NULL
+production_batch_item_id uuid [UK, FK → production_batch_items.id] NOT NULL
+production_plan_item_id uuid [FK → production_plan_items.id] NOT NULL
+quantity integer NOT NULL
+resolved_quantity integer NOT NULL DEFAULT 0
+status text NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+resolved_at timestamp with time zone NULL
 ```
+
+Constraints:
+
+- `production_shortages_production_batch_item_id_key`: UNIQUE (production_batch_item_id)
+- `production_shortages_production_batch_item_id_fkey`: FOREIGN KEY (production_batch_item_id) REFERENCES production_batch_items(id) ON DELETE RESTRICT
+- `production_shortages_production_plan_item_id_fkey`: FOREIGN KEY (production_plan_item_id) REFERENCES production_plan_items(id) ON DELETE RESTRICT
+- `production_shortages_check`: CHECK (((resolved_quantity >= 0) AND (resolved_quantity <= quantity)))
+- `production_shortages_quantity_check`: CHECK ((quantity > 0))
+- `production_shortages_status_check`: CHECK ((status = ANY (ARRAY['open'::text, 'resolved'::text, 'cancelled'::text])))
+
+Indexes:
+
+- `idx_production_shortages_open`: CREATE INDEX idx_production_shortages_open ON public.production_shortages USING btree (production_plan_item_id, created_at) WHERE (status = 'open'::text)
 
 ---
 
-## 11. MVP Build Cut
+### `production_substitution_decisions`
 
-**Implemented foundation (migrations through ready-stock lifecycle):**
+```text
+id uuid [PK] NOT NULL
+substitution_id uuid [FK → production_substitutions.id] NOT NULL
+idempotency_key text [UK] NOT NULL
+request_hash text NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+decision text NOT NULL
+contact_evidence text NOT NULL
+reason text NOT NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+```
 
-- users + `admin_permissions`
-- hierarchical categories, products (`product_code`), product images (unique primary)
-- product options / option values / variant option values
-- product variants with SKU + `combination_key` (legacy size/color/type columns retained)
-- inventory locations, balances, movements, stock reservations
-- drops + drop products
-- customers (OTP auth, `customer_otps`)
-- orders / order items (+ `rounding_adjustment`, `delivery_zone`, `order_number_counters`)
-- product and service reviews (`product_reviews`, `service_reviews`)
-- payments ledger, deliveries (provider-neutral), returns / return_items
-- idempotency_records, lifecycle_transitions, outbox_events
+Constraints:
 
-**Still later:**
+- `production_substitution_decisions_idempotency_key_key`: UNIQUE (idempotency_key)
+- `production_substitution_decisions_substitution_id_fkey`: FOREIGN KEY (substitution_id) REFERENCES production_substitutions(id) ON DELETE RESTRICT
+- `production_substitution_decisions_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text])))
+- `production_substitution_decisions_decision_check`: CHECK ((decision = ANY (ARRAY['accepted'::text, 'wait_replacement'::text, 'cancelled'::text])))
 
-- vendors, production batches / items
-- custom/bulk request tables as first-class DB (if not already migrated)
-- rich courier COD fee tracking on deliveries
-- social leads, reply templates
-- outbox worker that sets `processed_at`
-- drop legacy `product_variants.stock_quantity` / `reserved_quantity` once no readers remain
+---
+
+### `production_substitutions`
+
+```text
+id uuid [PK] NOT NULL
+production_allocation_id uuid [FK → production_allocations.id] NOT NULL
+replacement_variant_id uuid [FK → product_variants.id] NULL
+quantity integer NOT NULL
+decision text NOT NULL
+price_adjustment integer NOT NULL DEFAULT 0
+contact_evidence text NOT NULL
+reason text NOT NULL
+deadline timestamp with time zone NOT NULL
+idempotency_key text [UK] NOT NULL
+request_hash text NOT NULL
+decided_by uuid [FK → users.id] NULL
+decided_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `production_substitutions_idempotency_key_key`: UNIQUE (idempotency_key)
+- `production_substitutions_decided_by_fkey`: FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL
+- `production_substitutions_production_allocation_id_fkey`: FOREIGN KEY (production_allocation_id) REFERENCES production_allocations(id) ON DELETE RESTRICT
+- `production_substitutions_replacement_variant_id_fkey`: FOREIGN KEY (replacement_variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+- `production_substitutions_decision_check`: CHECK ((decision = ANY (ARRAY['pending'::text, 'accepted'::text, 'wait_replacement'::text, 'cancelled'::text, 'expired'::text])))
+- `production_substitutions_quantity_check`: CHECK ((quantity > 0))
+
+---
+
+### `products`
+
+```text
+id uuid [PK] NOT NULL
+category_id uuid [FK → categories.id] NOT NULL
+name text NOT NULL
+slug text [UK] NOT NULL
+description text NULL
+base_price integer NOT NULL
+status text NOT NULL DEFAULT 'draft'::text
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+is_featured boolean NOT NULL DEFAULT false
+product_code text NULL
+short_description text NULL
+long_description text NULL
+fabric text NULL
+gsm integer NULL
+fit text NULL
+print_method text NULL
+care_instructions text NULL
+country_of_origin text NULL
+selling_mode text NOT NULL DEFAULT 'unavailable'::text
+```
+
+Constraints:
+
+- `products_slug_key`: UNIQUE (slug)
+- `products_category_id_fkey`: FOREIGN KEY (category_id) REFERENCES categories(id)
+- `products_base_price_check`: CHECK ((base_price >= 0))
+- `products_gsm_check`: CHECK (((gsm IS NULL) OR (gsm > 0)))
+- `products_selling_mode_check`: CHECK ((selling_mode = ANY (ARRAY['ready_stock'::text, 'preorder'::text, 'unavailable'::text])))
+
+Indexes:
+
+- `idx_products_active_featured_created_at`: CREATE INDEX idx_products_active_featured_created_at ON public.products USING btree (is_featured, created_at DESC) WHERE (status = 'active'::text)
+- `idx_products_category_id`: CREATE INDEX idx_products_category_id ON public.products USING btree (category_id)
+- `idx_products_product_code`: CREATE UNIQUE INDEX idx_products_product_code ON public.products USING btree (product_code) WHERE (product_code IS NOT NULL)
+- `idx_products_slug`: CREATE INDEX idx_products_slug ON public.products USING btree (slug)
+- `idx_products_status`: CREATE INDEX idx_products_status ON public.products USING btree (status)
+
+---
+
+### `refund_obligations`
+
+```text
+id uuid [PK] NOT NULL
+order_id uuid [FK → orders.id] NOT NULL
+source_type text NOT NULL
+source_id uuid NOT NULL
+amount integer NOT NULL
+settled_amount integer NOT NULL DEFAULT 0
+status text NOT NULL
+reason text NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `refund_obligations_source_type_source_id_key`: UNIQUE (source_type, source_id)
+- `refund_obligations_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `refund_obligations_amount_check`: CHECK ((amount > 0))
+- `refund_obligations_check`: CHECK (((settled_amount >= 0) AND (settled_amount <= amount)))
+- `refund_obligations_status_check`: CHECK ((status = ANY (ARRAY['due'::text, 'partially_settled'::text, 'settled'::text, 'waived'::text])))
+
+Indexes:
+
+- `idx_refund_obligations_status`: CREATE INDEX idx_refund_obligations_status ON public.refund_obligations USING btree (status, created_at)
+
+---
+
+### `return_items`
+
+```text
+id uuid [PK] NOT NULL
+return_id uuid [FK → returns.id] NOT NULL
+order_item_id uuid [FK → order_items.id] NOT NULL
+quantity integer NOT NULL
+disposition text NULL
+refund_amount integer NOT NULL DEFAULT 0
+```
+
+Constraints:
+
+- `return_items_return_id_order_item_id_key`: UNIQUE (return_id, order_item_id)
+- `return_items_order_item_id_fkey`: FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
+- `return_items_return_id_fkey`: FOREIGN KEY (return_id) REFERENCES returns(id) ON DELETE RESTRICT
+- `return_items_disposition_check`: CHECK ((disposition = ANY (ARRAY['sellable'::text, 'damaged'::text, 'rejected'::text])))
+- `return_items_quantity_check`: CHECK ((quantity > 0))
+- `return_items_refund_amount_check`: CHECK ((refund_amount >= 0))
+
+---
+
+### `returns`
+
+```text
+id uuid [PK] NOT NULL
+order_id uuid [FK → orders.id] NOT NULL
+status text NOT NULL
+actor_type text NOT NULL
+actor_id uuid NULL
+reason text NULL
+idempotency_key text [UK] NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+request_hash text NOT NULL DEFAULT ''::text
+replacement_order_id uuid [UK, FK → orders.id] NULL
+```
+
+Constraints:
+
+- `returns_idempotency_key_key`: UNIQUE (idempotency_key)
+- `returns_replacement_order_id_key`: UNIQUE (replacement_order_id)
+- `returns_order_id_fkey`: FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `returns_replacement_order_id_fkey`: FOREIGN KEY (replacement_order_id) REFERENCES orders(id) ON DELETE RESTRICT
+- `returns_actor_type_check`: CHECK ((actor_type = ANY (ARRAY['customer'::text, 'admin'::text, 'system'::text, 'courier'::text])))
+- `returns_status_check`: CHECK ((status = ANY (ARRAY['requested'::text, 'received'::text, 'inspected'::text, 'rejected'::text])))
+
+---
+
+### `service_reviews`
+
+```text
+id uuid [PK] NOT NULL
+customer_id uuid [UK, FK → customers.id] NOT NULL
+customer_name text NOT NULL
+location text NULL
+rating integer NOT NULL
+comment text NOT NULL
+status text NOT NULL DEFAULT 'pending'::text
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `service_reviews_customer_id_key`: UNIQUE (customer_id)
+- `service_reviews_customer_id_fkey`: FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+- `service_reviews_rating_check`: CHECK (((rating >= 1) AND (rating <= 5)))
+
+Indexes:
+
+- `idx_service_reviews_created_at`: CREATE INDEX idx_service_reviews_created_at ON public.service_reviews USING btree (created_at)
+- `idx_service_reviews_customer_id`: CREATE INDEX idx_service_reviews_customer_id ON public.service_reviews USING btree (customer_id)
+- `idx_service_reviews_status`: CREATE INDEX idx_service_reviews_status ON public.service_reviews USING btree (status)
+
+---
+
+### `stock_reservations`
+
+```text
+id uuid [PK] NOT NULL
+order_item_id uuid [UK, FK → order_items.id] NOT NULL
+variant_id uuid [FK → product_variants.id] NOT NULL
+location_id uuid [FK → inventory_locations.id] NOT NULL
+quantity integer NOT NULL
+state text NOT NULL
+idempotency_key text [UK] NOT NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+released_at timestamp with time zone NULL
+consumed_at timestamp with time zone NULL
+```
+
+Constraints:
+
+- `stock_reservations_idempotency_key_key`: UNIQUE (idempotency_key)
+- `stock_reservations_order_item_id_key`: UNIQUE (order_item_id)
+- `stock_reservations_location_id_fkey`: FOREIGN KEY (location_id) REFERENCES inventory_locations(id) ON DELETE RESTRICT
+- `stock_reservations_order_item_id_fkey`: FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
+- `stock_reservations_variant_id_fkey`: FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+- `stock_reservations_quantity_check`: CHECK ((quantity > 0))
+- `stock_reservations_state_check`: CHECK ((state = ANY (ARRAY['active'::text, 'released'::text, 'consumed'::text])))
+
+---
+
+### `users`
+
+```text
+id uuid [PK] NOT NULL
+name text NOT NULL
+email text [UK] NOT NULL
+password_hash text NOT NULL
+role text NOT NULL
+status text NOT NULL DEFAULT 'active'::text
+last_login_at timestamp with time zone NULL
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+auth_version bigint NOT NULL DEFAULT 1
+```
+
+Constraints:
+
+- `users_email_key`: UNIQUE (email)
+- `users_auth_version_check`: CHECK ((auth_version > 0))
+
+Indexes:
+
+- `idx_users_role`: CREATE INDEX idx_users_role ON public.users USING btree (role)
+- `idx_users_status`: CREATE INDEX idx_users_status ON public.users USING btree (status)
+
+---
+
+### `variant_option_values`
+
+```text
+variant_id uuid [PK, FK → product_variants.id] NOT NULL
+option_value_id uuid [PK, FK → product_option_values.id] NOT NULL
+```
+
+Constraints:
+
+- `variant_option_values_option_value_id_fkey`: FOREIGN KEY (option_value_id) REFERENCES product_option_values(id) ON DELETE RESTRICT
+- `variant_option_values_variant_id_fkey`: FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+
+---
+
+### `vendors`
+
+```text
+id uuid [PK] NOT NULL
+code text [UK] NOT NULL
+name text NOT NULL
+contact_name text NULL
+phone text NULL
+email text NULL
+notes text NULL
+active boolean NOT NULL DEFAULT true
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `vendors_code_key`: UNIQUE (code)

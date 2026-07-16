@@ -35,6 +35,10 @@ func (s *service) Me(ctx context.Context, userID string) (*UserResponse, error) 
 		return nil, ErrUserInactive
 	}
 	resp := ToUserResponse(user)
+	resp.Permissions, err = s.repo.ListPermissions(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
 	return &resp, nil
 }
 

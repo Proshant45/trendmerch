@@ -123,6 +123,19 @@ func (h *Handler) lifecycleCommand(c *gin.Context, command string) {
 
 func (h *Handler) RecordPayment(c *gin.Context) { h.financialCommand(c, false) }
 func (h *Handler) RecordRefund(c *gin.Context)  { h.financialCommand(c, true) }
+
+func (h *Handler) ListRefundObligations(c *gin.Context) {
+	if h.financial == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "financial lifecycle unavailable"})
+		return
+	}
+	result, err := h.financial.ListRefundObligations(c.Request.Context(), c.Query("status"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": result})
+}
 func (h *Handler) RecordCODCollection(c *gin.Context) {
 	if h.financial == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "financial lifecycle unavailable"})
@@ -386,6 +399,24 @@ func (h *Handler) GetMyOrder(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, ToCustomerOrderDetailResponse(order))
+}
+
+func (h *Handler) ListMyPaymentAttempts(c *gin.Context) {
+	if h.attempts == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment attempts unavailable"})
+		return
+	}
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	result, err := h.attempts.ListForOrder(c.Request.Context(), customerID, c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": result})
 }
 
 func (h *Handler) CancelMyOrder(c *gin.Context) {

@@ -58,7 +58,8 @@ func (r *fakeRepository) ListDrops(ctx context.Context, filter DropFilter) ([]Dr
 		if filter.Search != "" {
 			search := strings.ToLower(filter.Search)
 			if !strings.Contains(strings.ToLower(d.Name), search) &&
-				!strings.Contains(strings.ToLower(d.Code), search) {
+				!strings.Contains(strings.ToLower(d.Code), search) &&
+				!strings.Contains(strings.ToLower(d.Slug), search) {
 				continue
 			}
 		}
@@ -379,6 +380,33 @@ func TestGetCurrentPublicDropReturnsNotFoundWithoutPublicCampaign(t *testing.T) 
 	_, err = svc.GetCurrentPublicDrop(t.Context())
 	if err != ErrDropNotFound {
 		t.Fatalf("expected ErrDropNotFound, got %v", err)
+	}
+}
+
+func TestGetPublicDropBySlugOnlyReturnsPublicLifecycleStates(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		want   error
+	}{
+		{DropStatusDraft, ErrDropNotFound},
+		{DropStatusScheduled, ErrDropNotFound},
+		{DropStatusCancelled, ErrDropNotFound},
+		{DropStatusLive, nil},
+		{DropStatusArchived, nil},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			repo := newFakeRepository()
+			svc := NewService(repo, newFakeProductReader())
+			created, err := svc.CreateDrop(t.Context(), CreateDropRequest{Name: "Public History"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			repo.drops[created.ID].Status = tc.status
+			_, err = svc.GetPublicDropBySlug(t.Context(), created.Slug)
+			if err != tc.want {
+				t.Fatalf("expected %v, got %v", tc.want, err)
+			}
+		})
 	}
 }
 

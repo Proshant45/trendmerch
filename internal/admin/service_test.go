@@ -12,12 +12,13 @@ import (
 )
 
 type fakeRepository struct {
-	users  map[string]*User
-	nextID int
+	users       map[string]*User
+	permissions map[string][]string
+	nextID      int
 }
 
 func newFakeRepository() *fakeRepository {
-	return &fakeRepository{users: map[string]*User{}, nextID: 1}
+	return &fakeRepository{users: map[string]*User{}, permissions: map[string][]string{}, nextID: 1}
 }
 
 func (r *fakeRepository) DB() *gorm.DB {
@@ -43,6 +44,10 @@ func (r *fakeRepository) FindByID(ctx context.Context, id string) (*User, error)
 		}
 	}
 	return nil, ErrUserNotFound
+}
+
+func (r *fakeRepository) ListPermissions(_ context.Context, userID string) ([]string, error) {
+	return append([]string(nil), r.permissions[userID]...), nil
 }
 
 func (r *fakeRepository) Create(ctx context.Context, user *User) error {
@@ -119,12 +124,16 @@ func TestMeReturnsActiveUser(t *testing.T) {
 	}
 
 	svc := NewService(repo)
+	repo.permissions["user-1"] = []string{PermissionDropsManage, PermissionDropsActivate}
 	resp, err := svc.Me(context.Background(), "user-1")
 	if err != nil {
 		t.Fatalf("Me() error = %v", err)
 	}
 	if resp.Email != "admin@trendmerch.local" {
 		t.Fatalf("expected user email, got %s", resp.Email)
+	}
+	if len(resp.Permissions) != 2 || resp.Permissions[0] != PermissionDropsManage || resp.Permissions[1] != PermissionDropsActivate {
+		t.Fatalf("expected effective permissions, got %#v", resp.Permissions)
 	}
 }
 

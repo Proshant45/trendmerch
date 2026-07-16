@@ -16,6 +16,7 @@ import (
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/drops"
+	"trendmerch-api/internal/notices"
 	"trendmerch-api/internal/orders"
 	"trendmerch-api/internal/reviews"
 )
@@ -34,6 +35,7 @@ type Server struct {
 	reviewsHandler   *reviews.Handler
 	documentsHandler *documents.Handler
 	courierHandler   *courier.Handler
+	noticesHandler   *notices.AdminHandler
 	jwtManager       *auth.JWTManager
 	authService      auth.Service
 }
@@ -54,7 +56,7 @@ func (s *Server) requirePermission(permission string) gin.HandlerFunc {
 	}
 }
 
-func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, customerHandler *customer.Handler, reviewsHandler *reviews.Handler, documentsHandler *documents.Handler, courierHandler *courier.Handler, jwtManager *auth.JWTManager, authService auth.Service) (*http.Server, error) {
+func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, customerHandler *customer.Handler, reviewsHandler *reviews.Handler, documentsHandler *documents.Handler, courierHandler *courier.Handler, noticesHandler *notices.AdminHandler, jwtManager *auth.JWTManager, authService auth.Service) (*http.Server, error) {
 	if cfg.Port <= 0 {
 		return nil, fmt.Errorf("server port must be positive: %d", cfg.Port)
 	}
@@ -105,6 +107,7 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 		reviewsHandler:   reviewsHandler,
 		documentsHandler: documentsHandler,
 		courierHandler:   courierHandler,
+		noticesHandler:   noticesHandler,
 		jwtManager:       jwtManager,
 		authService:      authService,
 	}

@@ -12,6 +12,7 @@ type Service interface {
 	CreateDrop(ctx context.Context, req CreateDropRequest) (*DropResponse, error)
 	GetDrop(ctx context.Context, id string) (*DropDetailResponse, error)
 	GetCurrentPublicDrop(ctx context.Context) (*PublicDropResponse, error)
+	GetPublicDropBySlug(ctx context.Context, slug string) (*PublicDropResponse, error)
 	ListDrops(ctx context.Context, filter DropFilter) ([]DropResponse, error)
 	UpdateDrop(ctx context.Context, id string, req UpdateDropRequest) (*DropResponse, error)
 	UpdateDropStatus(ctx context.Context, id string, req UpdateDropStatusRequest) (*DropResponse, error)
@@ -156,6 +157,31 @@ func (s *service) GetCurrentPublicDrop(ctx context.Context) (*PublicDropResponse
 		}
 	}
 
+	return nil, ErrDropNotFound
+}
+
+func (s *service) GetPublicDropBySlug(ctx context.Context, slug string) (*PublicDropResponse, error) {
+	drops, err := s.repo.ListDrops(ctx, DropFilter{Search: strings.TrimSpace(slug)})
+	if err != nil {
+		return nil, err
+	}
+	for i := range drops {
+		if drops[i].Slug != strings.TrimSpace(slug) {
+			continue
+		}
+		switch drops[i].Status {
+		case DropStatusLive, DropStatusClosed, DropStatusProductionPending,
+			DropStatusInProduction, DropStatusProductionComplete, DropStatusArchived:
+		default:
+			return nil, ErrDropNotFound
+		}
+		detail, err := s.GetDrop(ctx, drops[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		response := ToPublicDropResponse(detail)
+		return &response, nil
+	}
 	return nil, ErrDropNotFound
 }
 

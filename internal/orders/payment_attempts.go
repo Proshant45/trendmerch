@@ -34,6 +34,7 @@ type ReadyStockPaymentAttempts interface {
 	Verify(context.Context, string, string, LifecycleActor) (*PaymentAttemptResponse, error)
 	Reject(context.Context, string, string, string, string, LifecycleActor) (*PaymentAttemptResponse, error)
 	ListPending(context.Context, int) ([]PaymentAttemptResponse, error)
+	ListForOrder(context.Context, string, string) ([]PaymentAttemptResponse, error)
 }
 
 type readyStockPaymentAttempts struct {
@@ -291,7 +292,9 @@ func (s *readyStockPaymentAttempts) Reject(ctx context.Context, attemptID, key, 
 				deadline := time.Now().UTC().Add(time.Duration(drop.CorrectionWindowMinutes) * time.Minute)
 				result.CorrectionDeadline = &deadline
 				payload := []byte(`{"order_id":"` + result.OrderID + `","correction_deadline":"` + deadline.Format(time.RFC3339) + `"}`)
-				if err := tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: "PaymentCorrectionDeadlineSet", AggregateType: "order", AggregateID: result.OrderID, Payload: payload}).Error; err != nil { return err }
+				if err := tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: "PaymentCorrectionDeadlineSet", AggregateType: "order", AggregateID: result.OrderID, Payload: payload}).Error; err != nil {
+					return err
+				}
 			}
 		}
 		if err := tx.Save(&result).Error; err != nil {
@@ -360,7 +363,9 @@ func resolvePendingPreorderCancellation(ctx context.Context, tx *gorm.DB, order 
 		if err := tx.Table("refund_obligations").Create(obligation).Error; err != nil {
 			return err
 		}
-		if err := tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: "RefundObligationCreated", AggregateType: "order", AggregateID: order.ID, Payload: []byte(`{"order_id":"` + order.ID + `"}`)}).Error; err != nil { return err }
+		if err := tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: "RefundObligationCreated", AggregateType: "order", AggregateID: order.ID, Payload: []byte(`{"order_id":"` + order.ID + `"}`)}).Error; err != nil {
+			return err
+		}
 		order.PaymentStatus = PaymentStatusPartiallyRefunded
 	} else {
 		order.PaymentStatus = PaymentStatusRejected
@@ -397,8 +402,27 @@ func (s *readyStockPaymentAttempts) ListPending(ctx context.Context, limit int) 
 	return result, nil
 }
 
+func (s *readyStockPaymentAttempts) ListForOrder(ctx context.Context, customerID, orderID string) ([]PaymentAttemptResponse, error) {
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&Order{}).Where("id = ? AND customer_id = ?", orderID, customerID).Count(&count).Error; err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return nil, ErrOrderNotFound
+	}
+	var attempts []PaymentAttempt
+	if err := s.db.WithContext(ctx).Where("order_id = ? AND customer_id = ?", orderID, customerID).Order("created_at,id").Find(&attempts).Error; err != nil {
+		return nil, err
+	}
+	result := make([]PaymentAttemptResponse, 0, len(attempts))
+	for i := range attempts {
+		result = append(result, toPaymentAttemptResponse(&attempts[i]))
+	}
+	return result, nil
+}
+
 func toPaymentAttemptResponse(attempt *PaymentAttempt) PaymentAttemptResponse {
-	return PaymentAttemptResponse{ID: attempt.ID, OrderID: attempt.OrderID, Method: attempt.Method, Amount: attempt.Amount, SenderPhone: attempt.SenderPhone, Status: attempt.Status, ExternalReference: attempt.ExternalReference, RejectionReason: paymentAttemptText(attempt.RejectionReason), RejectionNote: paymentAttemptText(attempt.RejectionNote)}
+	return PaymentAttemptResponse{ID: attempt.ID, OrderID: attempt.OrderID, Method: attempt.Method, Amount: attempt.Amount, SenderPhone: attempt.SenderPhone, Status: attempt.Status, ExternalReference: attempt.ExternalReference, RejectionReason: paymentAttemptText(attempt.RejectionReason), RejectionNote: paymentAttemptText(attempt.RejectionNote), ReplacesAttemptID: attempt.ReplacesAttemptID, CorrectionDeadline: attempt.CorrectionDeadline, CreatedAt: attempt.CreatedAt}
 }
 
 func optionalPaymentAttemptText(value string) *string {

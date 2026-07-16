@@ -38,6 +38,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	v1.GET("/products", s.catalogHandler.ListPublicProducts)
 	v1.GET("/products/:slug", s.catalogHandler.GetPublicProductBySlug)
 	v1.GET("/drops/current", s.dropsHandler.GetCurrentPublicDrop)
+	v1.GET("/drops/:slug", s.dropsHandler.GetPublicDropBySlug)
 	v1.GET("/hero-slides", s.catalogHandler.ListPublicHeroSlides)
 
 	// Public Reviews
@@ -62,6 +63,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 	customerRoutes.PUT("/me", s.customerHandler.UpdateMe)
 	customerRoutes.GET("/me/orders", s.ordersHandler.ListMyOrders)
 	customerRoutes.GET("/me/orders/:id", s.ordersHandler.GetMyOrder)
+	customerRoutes.GET("/me/orders/:id/payment-attempts", s.ordersHandler.ListMyPaymentAttempts)
+	customerRoutes.GET("/me/orders/:id/production-substitutions", s.dropsHandler.ListMyProductionSubstitutions)
+	customerRoutes.POST("/me/production-substitutions/:substitutionId/decision", s.dropsHandler.DecideMyProductionSubstitution)
 	customerRoutes.POST("/me/orders/:id/cancel", s.ordersHandler.CancelMyOrder)
 	customerRoutes.GET("/me/orders/:id/documents", s.documentsHandler.ListCustomerOrderDocuments)
 	customerRoutes.GET("/me/documents/:documentID", s.documentsHandler.GetCustomerDocument)
@@ -163,10 +167,13 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.POST("/drops/:id/finalize", s.requirePermission(admin.PermissionDropsFinalize), s.dropsHandler.Finalize)
 	adminRoutes.POST("/drops/:id/finalize-with-minimum-override", s.requirePermission(admin.PermissionDropsFinalize), s.requirePermission(admin.PermissionDropsMinimumOverride), s.dropsHandler.FinalizeWithMinimumOverride)
 	adminRoutes.GET("/production-plans/:id", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.GetProductionPlan)
+	adminRoutes.GET("/drops/:id/production-plan", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.GetActiveProductionPlan)
 	adminRoutes.POST("/production-plans/:id/revise", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.ReviseProductionPlan)
 	adminRoutes.GET("/production-plans/:id/export.csv", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.ExportProductionPlan)
 	adminRoutes.POST("/vendors", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.CreateVendor)
 	adminRoutes.GET("/vendors", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.ListVendors)
+	adminRoutes.PUT("/vendors/:id", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.UpdateVendor)
+	adminRoutes.GET("/production-plans/:id/batches", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.ListProductionBatches)
 	adminRoutes.POST("/production-plans/:id/batches", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.CreateProductionBatch)
 	adminRoutes.POST("/production-batches/:id/start", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.StartProductionBatch)
 	adminRoutes.POST("/production-batches/:id/complete", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.CompleteProductionBatch)
@@ -178,6 +185,10 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.POST("/production-plan-items/:id/cancel-shortage", s.requirePermission(admin.PermissionDropsProductionManage), s.requirePermission(admin.PermissionRefundsManage), s.dropsHandler.CancelProductionShortage)
 	adminRoutes.POST("/production-allocations/:id/substitutions", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.CreateProductionSubstitution)
 	adminRoutes.POST("/production-substitutions/:id/decision", s.requirePermission(admin.PermissionDropsProductionManage), s.dropsHandler.DecideProductionSubstitution)
+	if s.noticesHandler != nil {
+		adminRoutes.GET("/customer-notices", s.requirePermission(admin.PermissionOrdersManage), s.noticesHandler.List)
+		adminRoutes.POST("/customer-notices/:id/retry", s.requirePermission(admin.PermissionOrdersManage), s.noticesHandler.Retry)
+	}
 
 	// Orders
 	orderAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionOrdersManage))
@@ -215,6 +226,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	paymentAdmin := adminRoutes.Group("", s.requirePermission(admin.PermissionPaymentsManage))
 	paymentAdmin.POST("/orders/:id/payments", s.ordersHandler.RecordPayment)
 	adminRoutes.POST("/orders/:id/refunds", s.requirePermission(admin.PermissionRefundsManage), s.ordersHandler.RecordRefund)
+	adminRoutes.GET("/refund-obligations", s.requirePermission(admin.PermissionRefundsManage), s.ordersHandler.ListRefundObligations)
 	paymentAdmin.POST("/orders/:id/cod-collections", s.ordersHandler.RecordCODCollection)
 	paymentAdmin.POST("/orders/:id/courier-payouts", s.ordersHandler.RecordCourierPayout)
 	paymentAdmin.POST("/payment-attempts/:id/verify", s.ordersHandler.VerifyPaymentAttempt)

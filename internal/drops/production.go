@@ -78,12 +78,13 @@ type ProductionPlanItemResponse struct {
 	Allocations         []ProductionAllocationResponse `json:"allocations"`
 }
 type ProductionAllocationResponse struct {
-	ID                string    `json:"id"`
-	OrderItemID       string    `json:"order_item_id"`
-	CommittedQuantity int       `json:"committed_quantity"`
-	AcceptedQuantity  int       `json:"accepted_quantity"`
-	CancelledQuantity int       `json:"cancelled_quantity"`
-	PriorityAt        time.Time `json:"priority_at"`
+	ID                string                 `json:"id"`
+	OrderItemID       string                 `json:"order_item_id"`
+	CommittedQuantity int                    `json:"committed_quantity"`
+	AcceptedQuantity  int                    `json:"accepted_quantity"`
+	CancelledQuantity int                    `json:"cancelled_quantity"`
+	PriorityAt        time.Time              `json:"priority_at"`
+	Substitutions     []SubstitutionResponse `json:"substitutions"`
 }
 
 type ProductionShortageResponse struct {
@@ -98,9 +99,11 @@ type ProductionService interface {
 	Reconciliation(context.Context, string) (*ReconciliationResponse, error)
 	Finalize(context.Context, string, string, FinalizeCommand, LifecycleActor) (*ProductionPlanResponse, error)
 	GetPlan(context.Context, string) (*ProductionPlanResponse, error)
+	GetActivePlan(context.Context, string) (*ProductionPlanResponse, error)
 	WritePlanCSV(context.Context, string, io.Writer) error
 	CreateVendor(context.Context, VendorCommand) (*VendorResponse, error)
 	ListVendors(context.Context) ([]VendorResponse, error)
+	UpdateVendor(context.Context, string, VendorCommand) (*VendorResponse, error)
 	CreateBatch(context.Context, string, string, CreateBatchCommand, LifecycleActor) (*ProductionBatchResponse, error)
 	StartBatch(context.Context, string, string, LifecycleActor) (*ProductionBatchResponse, error)
 	CompleteBatch(context.Context, string, string, CompleteBatchCommand, LifecycleActor) (*ProductionBatchResponse, error)
@@ -111,8 +114,10 @@ type ProductionService interface {
 	AdjustBatch(context.Context, string, string, AdjustBatchCommand, LifecycleActor) (*ProductionBatchResponse, error)
 	CreateSubstitution(context.Context, string, string, SubstitutionCommand, LifecycleActor) (*SubstitutionResponse, error)
 	DecideSubstitution(context.Context, string, string, SubstitutionDecisionCommand, LifecycleActor) (*SubstitutionResponse, error)
+	ListOrderSubstitutions(context.Context, string, string) ([]SubstitutionResponse, error)
 	ExpireSubstitutions(context.Context, time.Time) (int, error)
 	GetBatch(context.Context, string) (*ProductionBatchResponse, error)
+	ListBatches(context.Context, string) ([]ProductionBatchResponse, error)
 	WriteBatchCSV(context.Context, string, io.Writer) error
 }
 
@@ -180,11 +185,16 @@ type SubstitutionDecisionCommand struct {
 	Reason          string `json:"reason"`
 }
 type SubstitutionResponse struct {
-	ID, ProductionAllocationID, ReplacementVariantID, Decision, ContactEvidence, Reason string
-	Quantity                                                                            int
-	PriceAdjustment                                                                     int
-	Deadline                                                                            time.Time
-	DecidedAt                                                                           *time.Time
+	ID                     string     `json:"id"`
+	ProductionAllocationID string     `json:"production_allocation_id"`
+	ReplacementVariantID   string     `json:"replacement_variant_id,omitempty"`
+	Decision               string     `json:"decision"`
+	ContactEvidence        string     `json:"contact_evidence,omitempty"`
+	Reason                 string     `json:"reason,omitempty"`
+	Quantity               int        `json:"quantity"`
+	PriceAdjustment        int        `json:"price_adjustment"`
+	Deadline               time.Time  `json:"deadline"`
+	DecidedAt              *time.Time `json:"decided_at,omitempty"`
 }
 type ProductionBatchItemResponse struct {
 	ID                   string `json:"id"`
@@ -229,6 +239,9 @@ func (s *productionService) Finalize(ctx context.Context, id, key string, cmd Fi
 func (s *productionService) GetPlan(ctx context.Context, id string) (*ProductionPlanResponse, error) {
 	return s.operations.GetPlan(ctx, id)
 }
+func (s *productionService) GetActivePlan(ctx context.Context, dropID string) (*ProductionPlanResponse, error) {
+	return s.operations.GetActivePlan(ctx, dropID)
+}
 func (s *productionService) WritePlanCSV(ctx context.Context, id string, out io.Writer) error {
 	return s.operations.WritePlanCSV(ctx, id, out)
 }
@@ -237,6 +250,9 @@ func (s *productionService) CreateVendor(ctx context.Context, cmd VendorCommand)
 }
 func (s *productionService) ListVendors(ctx context.Context) ([]VendorResponse, error) {
 	return s.operations.ListVendors(ctx)
+}
+func (s *productionService) UpdateVendor(ctx context.Context, id string, cmd VendorCommand) (*VendorResponse, error) {
+	return s.operations.UpdateVendor(ctx, id, cmd)
 }
 func (s *productionService) CreateBatch(ctx context.Context, id, key string, cmd CreateBatchCommand, actor LifecycleActor) (*ProductionBatchResponse, error) {
 	return s.operations.CreateBatch(ctx, id, key, cmd, actor)
@@ -268,11 +284,17 @@ func (s *productionService) CreateSubstitution(ctx context.Context, id, key stri
 func (s *productionService) DecideSubstitution(ctx context.Context, id, key string, cmd SubstitutionDecisionCommand, actor LifecycleActor) (*SubstitutionResponse, error) {
 	return s.operations.DecideSubstitution(ctx, id, key, cmd, actor)
 }
+func (s *productionService) ListOrderSubstitutions(ctx context.Context, customerID, orderID string) ([]SubstitutionResponse, error) {
+	return s.operations.ListOrderSubstitutions(ctx, customerID, orderID)
+}
 func (s *productionService) ExpireSubstitutions(ctx context.Context, now time.Time) (int, error) {
 	return s.operations.ExpireSubstitutions(ctx, now)
 }
 func (s *productionService) GetBatch(ctx context.Context, id string) (*ProductionBatchResponse, error) {
 	return s.operations.GetBatch(ctx, id)
+}
+func (s *productionService) ListBatches(ctx context.Context, planID string) ([]ProductionBatchResponse, error) {
+	return s.operations.ListBatches(ctx, planID)
 }
 func (s *productionService) WriteBatchCSV(ctx context.Context, id string, out io.Writer) error {
 	return s.operations.WriteBatchCSV(ctx, id, out)
@@ -282,6 +304,21 @@ type SQLProductionOperations struct{ db *gorm.DB }
 
 func (s *SQLProductionOperations) GetBatch(ctx context.Context, id string) (*ProductionBatchResponse, error) {
 	return s.getBatch(ctx, id)
+}
+func (s *SQLProductionOperations) ListBatches(ctx context.Context, planID string) ([]ProductionBatchResponse, error) {
+	var ids []string
+	if err := s.db.WithContext(ctx).Model(&productionBatch{}).Where("production_plan_id = ?", planID).Order("created_at,id").Pluck("id", &ids).Error; err != nil {
+		return nil, err
+	}
+	result := make([]ProductionBatchResponse, 0, len(ids))
+	for _, id := range ids {
+		batch, err := s.getBatch(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, *batch)
+	}
+	return result, nil
 }
 func (s *SQLProductionOperations) WriteBatchCSV(ctx context.Context, id string, out io.Writer) error {
 	batch, err := s.getBatch(ctx, id)
@@ -363,6 +400,16 @@ func (s *SQLProductionOperations) CreateSubstitution(ctx context.Context, alloca
 	return s.getSubstitution(ctx, id)
 }
 
+func (s *SQLProductionOperations) ListOrderSubstitutions(ctx context.Context, customerID, orderID string) ([]SubstitutionResponse, error) {
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&struct{ ID string }{}).Table("orders").Where("id = ? AND customer_id = ?", orderID, customerID).Count(&count).Error; err != nil || count == 0 {
+		return nil, ErrProductionPlanNotFound
+	}
+	var result []SubstitutionResponse
+	err := s.db.WithContext(ctx).Table("production_substitutions ps").Select("ps.id,ps.production_allocation_id,COALESCE(ps.replacement_variant_id::text,'') replacement_variant_id,ps.decision,ps.contact_evidence,ps.reason,ps.quantity,ps.price_adjustment,ps.deadline,ps.decided_at").Joins("JOIN production_allocations pa ON pa.id=ps.production_allocation_id").Joins("JOIN order_items oi ON oi.id=pa.order_item_id").Where("oi.order_id = ?", orderID).Order("ps.created_at,ps.id").Scan(&result).Error
+	return result, err
+}
+
 func (s *SQLProductionOperations) DecideSubstitution(ctx context.Context, id, key string, cmd SubstitutionDecisionCommand, actor LifecycleActor) (*SubstitutionResponse, error) {
 	if strings.TrimSpace(key) == "" {
 		return nil, ErrIdempotencyKeyRequired
@@ -388,6 +435,12 @@ func (s *SQLProductionOperations) DecideSubstitution(ctx context.Context, id, ke
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, "id=?", id).Error; err != nil {
 			return ErrProductionPlanNotFound
 		}
+		if actor.Type == "customer" {
+			var owned int64
+			if err := tx.Table("production_substitutions ps").Joins("JOIN production_allocations pa ON pa.id=ps.production_allocation_id").Joins("JOIN order_items oi ON oi.id=pa.order_item_id").Joins("JOIN orders o ON o.id=oi.order_id").Where("ps.id = ? AND o.customer_id = ?", id, actor.ID).Count(&owned).Error; err != nil || owned == 0 {
+				return ErrProductionPlanNotFound
+			}
+		}
 		if row.Decision != "pending" && row.Decision != "wait_replacement" {
 			return ErrInvalidStatusTransition
 		}
@@ -395,7 +448,7 @@ func (s *SQLProductionOperations) DecideSubstitution(ctx context.Context, id, ke
 			return ErrInvalidStatusTransition
 		}
 		now := time.Now().UTC()
-		row.Decision, row.ContactEvidence, row.Reason, row.DecidedBy, row.DecidedAt = cmd.Decision, strings.TrimSpace(cmd.ContactEvidence), strings.TrimSpace(cmd.Reason), optionalString(actor.ID), &now
+		row.Decision, row.DecidedBy, row.DecidedAt = cmd.Decision, optionalString(actor.ID), &now
 		if err := tx.Save(&row).Error; err != nil {
 			return err
 		}
@@ -449,7 +502,7 @@ func (s *SQLProductionOperations) DecideSubstitution(ctx context.Context, id, ke
 				return err
 			}
 		}
-		if err := tx.Create(&productionSubstitutionDecision{ID: uuid.NewString(), SubstitutionID: id, IdempotencyKey: key, RequestHash: hash, CreatedAt: now}).Error; err != nil {
+		if err := tx.Create(&productionSubstitutionDecision{ID: uuid.NewString(), SubstitutionID: id, Decision: cmd.Decision, ContactEvidence: strings.TrimSpace(cmd.ContactEvidence), Reason: strings.TrimSpace(cmd.Reason), ActorType: actor.Type, ActorID: optionalString(actor.ID), IdempotencyKey: key, RequestHash: hash, CreatedAt: now}).Error; err != nil {
 			return err
 		}
 		var orderID string
@@ -1058,8 +1111,21 @@ func (s *SQLProductionOperations) GetPlan(ctx context.Context, id string) (*Prod
 		if err := s.db.WithContext(ctx).Table("production_allocations").Where("production_plan_item_id=?", result.Items[i].ID).Order("priority_at,id").Find(&result.Items[i].Allocations).Error; err != nil {
 			return nil, err
 		}
+		for allocationIndex := range result.Items[i].Allocations {
+			if err := s.db.WithContext(ctx).Table("production_substitutions").Where("production_allocation_id=?", result.Items[i].Allocations[allocationIndex].ID).Order("created_at,id").Find(&result.Items[i].Allocations[allocationIndex].Substitutions).Error; err != nil {
+				return nil, err
+			}
+		}
 	}
 	return result, nil
+}
+
+func (s *SQLProductionOperations) GetActivePlan(ctx context.Context, dropID string) (*ProductionPlanResponse, error) {
+	var id string
+	if err := s.db.WithContext(ctx).Model(&productionPlan{}).Where("drop_id = ? AND status = 'active'", dropID).Pluck("id", &id).Error; err != nil || id == "" {
+		return nil, ErrProductionPlanNotFound
+	}
+	return s.GetPlan(ctx, id)
 }
 
 func (s *SQLProductionOperations) WritePlanCSV(ctx context.Context, id string, out io.Writer) error {
@@ -1103,6 +1169,25 @@ func (s *SQLProductionOperations) ListVendors(ctx context.Context) ([]VendorResp
 		result[i] = toVendorResponse(rows[i])
 	}
 	return result, nil
+}
+
+func (s *SQLProductionOperations) UpdateVendor(ctx context.Context, id string, cmd VendorCommand) (*VendorResponse, error) {
+	cmd.Code = strings.ToUpper(strings.TrimSpace(cmd.Code))
+	cmd.Name = strings.TrimSpace(cmd.Name)
+	if cmd.Code == "" || cmd.Name == "" {
+		return nil, ErrInvalidBatchQuantity
+	}
+	var row vendor
+	if err := s.db.WithContext(ctx).First(&row, "id = ?", id).Error; err != nil {
+		return nil, ErrVendorNotFound
+	}
+	row.Code, row.Name, row.ContactName, row.Phone = cmd.Code, cmd.Name, strings.TrimSpace(cmd.ContactName), strings.TrimSpace(cmd.Phone)
+	row.Email, row.Notes, row.Active = strings.TrimSpace(cmd.Email), strings.TrimSpace(cmd.Notes), cmd.Active
+	if err := s.db.WithContext(ctx).Save(&row).Error; err != nil {
+		return nil, err
+	}
+	result := toVendorResponse(row)
+	return &result, nil
 }
 
 func (s *SQLProductionOperations) CreateBatch(ctx context.Context, planID, key string, cmd CreateBatchCommand, actor LifecycleActor) (*ProductionBatchResponse, error) {
@@ -1628,8 +1713,9 @@ type productionSubstitution struct {
 func (productionSubstitution) TableName() string { return "production_substitutions" }
 
 type productionSubstitutionDecision struct {
-	ID, SubstitutionID, IdempotencyKey, RequestHash string
-	CreatedAt                                       time.Time
+	ID, SubstitutionID, Decision, ContactEvidence, Reason, ActorType, IdempotencyKey, RequestHash string
+	ActorID                                                                                       *string
+	CreatedAt                                                                                     time.Time
 }
 
 func (productionSubstitutionDecision) TableName() string { return "production_substitution_decisions" }

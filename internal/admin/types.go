@@ -72,6 +72,7 @@ type UserResponse struct {
 	Role        string     `json:"role"`
 	Status      string     `json:"status"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+	Permissions []string   `json:"permissions,omitempty"`
 }
 
 type Actor struct {

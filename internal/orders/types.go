@@ -588,6 +588,7 @@ type OrderItemResponse struct {
 	ProductID               *string `json:"product_id,omitempty"`
 	VariantID               *string `json:"variant_id,omitempty"`
 	DropID                  *string `json:"drop_id,omitempty"`
+	DropTermVariantID       *string `json:"drop_term_variant_id,omitempty"`
 	ProductNameSnapshot     string  `json:"product_name_snapshot"`
 	VariantLabelSnapshot    string  `json:"variant_label_snapshot,omitempty"`
 	TshirtTypeSnapshot      string  `json:"tshirt_type_snapshot,omitempty"`
@@ -596,6 +597,9 @@ type OrderItemResponse struct {
 	UnitPrice               int     `json:"unit_price"`
 	Quantity                int     `json:"quantity"`
 	LineTotal               int     `json:"line_total"`
+	RequiredAdvanceSnapshot int     `json:"required_advance_snapshot"`
+	CancelledQuantity       int     `json:"cancelled_quantity"`
+	AllocatedQuantity       int     `json:"allocated_quantity"`
 	FulfillmentType         string  `json:"fulfillment_type"`
 	UnitShippingWeightGrams *int    `json:"unit_shipping_weight_grams,omitempty"`
 }
@@ -628,6 +632,7 @@ type OrderResponse struct {
 	CouponType              string              `json:"coupon_type,omitempty"`
 	CouponDiscount          int                 `json:"coupon_discount"`
 	CouponShippingDiscount  int                 `json:"coupon_shipping_discount"`
+	SubstitutionAdjustment  int                 `json:"substitution_adjustment"`
 	RoundingAdjustment      int                 `json:"rounding_adjustment"`
 	Total                   int                 `json:"total"`
 	AdvanceRequired         int                 `json:"advance_required"`
@@ -742,15 +747,18 @@ type ReadyStockCheckoutConfirmationResponse struct {
 }
 
 type PaymentAttemptResponse struct {
-	ID                string `json:"id"`
-	Method            string `json:"method"`
-	Amount            int    `json:"amount"`
-	OrderID           string `json:"order_id"`
-	SenderPhone       string `json:"sender_phone,omitempty"`
-	Status            string `json:"status"`
-	ExternalReference string `json:"external_reference,omitempty"`
-	RejectionReason   string `json:"rejection_reason,omitempty"`
-	RejectionNote     string `json:"rejection_note,omitempty"`
+	ID                 string     `json:"id"`
+	Method             string     `json:"method"`
+	Amount             int        `json:"amount"`
+	OrderID            string     `json:"order_id"`
+	SenderPhone        string     `json:"sender_phone,omitempty"`
+	Status             string     `json:"status"`
+	ExternalReference  string     `json:"external_reference,omitempty"`
+	RejectionReason    string     `json:"rejection_reason,omitempty"`
+	RejectionNote      string     `json:"rejection_note,omitempty"`
+	ReplacesAttemptID  *string    `json:"replaces_attempt_id,omitempty"`
+	CorrectionDeadline *time.Time `json:"correction_deadline,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
 }
 
 // --- Conversion Helpers ---
@@ -761,6 +769,7 @@ func ToOrderItemResponse(oi OrderItem) OrderItemResponse {
 		ProductID:               oi.ProductID,
 		VariantID:               oi.VariantID,
 		DropID:                  oi.DropID,
+		DropTermVariantID:       oi.DropTermVariantID,
 		ProductNameSnapshot:     oi.ProductNameSnapshot,
 		VariantLabelSnapshot:    oi.VariantLabelSnapshot,
 		TshirtTypeSnapshot:      oi.TshirtTypeSnapshot,
@@ -769,6 +778,9 @@ func ToOrderItemResponse(oi OrderItem) OrderItemResponse {
 		UnitPrice:               oi.UnitPrice,
 		Quantity:                oi.Quantity,
 		LineTotal:               oi.LineTotal,
+		RequiredAdvanceSnapshot: oi.RequiredAdvanceSnapshot,
+		CancelledQuantity:       oi.CancelledQuantity,
+		AllocatedQuantity:       oi.AllocatedQuantity,
 		FulfillmentType:         oi.FulfillmentType,
 		UnitShippingWeightGrams: oi.UnitShippingWeightGrams,
 	}
@@ -884,6 +896,7 @@ func ToOrderResponse(o *Order) OrderResponse {
 		CouponType:              o.CouponType,
 		CouponDiscount:          o.CouponDiscount,
 		CouponShippingDiscount:  o.CouponShippingDiscount,
+		SubstitutionAdjustment:  o.SubstitutionAdjustment,
 		RoundingAdjustment:      o.RoundingAdjustment,
 		Total:                   o.Total,
 		AdvanceRequired:         o.AdvanceRequired,

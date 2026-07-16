@@ -65,6 +65,15 @@ func (h *Handler) GetCurrentPublicDrop(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+func (h *Handler) GetPublicDropBySlug(c *gin.Context) {
+	resp, err := h.svc.GetPublicDropBySlug(c.Request.Context(), c.Param("slug"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 func (h *Handler) ListDrops(c *gin.Context) {
 	filter := DropFilter{
 		Status: c.Query("status"),
@@ -323,6 +332,19 @@ func (h *Handler) GetProductionPlan(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+func (h *Handler) GetActiveProductionPlan(c *gin.Context) {
+	if h.production == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "production lifecycle unavailable"})
+		return
+	}
+	result, err := h.production.GetActivePlan(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
 func (h *Handler) ReviseProductionPlan(c *gin.Context) {
 	if h.production == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "production lifecycle unavailable"})
@@ -371,6 +393,19 @@ func (h *Handler) GetProductionBatch(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, result)
 }
+
+func (h *Handler) ListProductionBatches(c *gin.Context) {
+	if h.production == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "production lifecycle unavailable"})
+		return
+	}
+	result, err := h.production.ListBatches(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
 func (h *Handler) ExportProductionBatch(c *gin.Context) {
 	if h.production == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "production lifecycle unavailable"})
@@ -406,6 +441,24 @@ func (h *Handler) ListVendors(c *gin.Context) {
 		return
 	}
 	result, err := h.production.ListVendors(c.Request.Context())
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) UpdateVendor(c *gin.Context) {
+	if h.production == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "production lifecycle unavailable"})
+		return
+	}
+	var req VendorCommand
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	result, err := h.production.UpdateVendor(c.Request.Context(), c.Param("id"), req)
 	if err != nil {
 		h.writeError(c, err)
 		return
@@ -564,6 +617,48 @@ func (h *Handler) DecideProductionSubstitution(c *gin.Context) {
 		return
 	}
 	result, err := h.production.DecideSubstitution(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), req, LifecycleActor{Type: "admin", ID: actorID})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) ListMyProductionSubstitutions(c *gin.Context) {
+	if h.production == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "production lifecycle unavailable"})
+		return
+	}
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	result, err := h.production.ListOrderSubstitutions(c.Request.Context(), customerID, c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": result})
+}
+
+func (h *Handler) DecideMyProductionSubstitution(c *gin.Context) {
+	if h.production == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "production lifecycle unavailable"})
+		return
+	}
+	customerID, ok := auth.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var req SubstitutionDecisionCommand
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	req.ContactEvidence = "customer_self_service"
+	result, err := h.production.DecideSubstitution(c.Request.Context(), c.Param("substitutionId"), c.GetHeader("Idempotency-Key"), req, LifecycleActor{Type: "customer", ID: customerID})
 	if err != nil {
 		h.writeError(c, err)
 		return

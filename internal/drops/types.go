@@ -333,9 +333,19 @@ type DropResponse struct {
 	EstimatedDeliveryStart   *time.Time `json:"estimated_delivery_start,omitempty"`
 	EstimatedDeliveryEnd     *time.Time `json:"estimated_delivery_end,omitempty"`
 	PaymentRule              string     `json:"payment_rule"`
+	CorrectionWindowMinutes  int        `json:"correction_window_minutes"`
+	ActiveTermsVersion       int        `json:"active_terms_version"`
 	AdvanceAmount            *int       `json:"advance_amount,omitempty"`
 	MinimumOrderThreshold    *int       `json:"minimum_order_threshold,omitempty"`
 	SocialPostURL            string     `json:"social_post_url,omitempty"`
+	ScheduledAt              *time.Time `json:"scheduled_at,omitempty"`
+	ActivatedAt              *time.Time `json:"activated_at,omitempty"`
+	ClosedAt                 *time.Time `json:"closed_at,omitempty"`
+	FinalizedAt              *time.Time `json:"finalized_at,omitempty"`
+	ProductionCompletedAt    *time.Time `json:"production_completed_at,omitempty"`
+	CancelledAt              *time.Time `json:"cancelled_at,omitempty"`
+	ArchivedAt               *time.Time `json:"archived_at,omitempty"`
+	LegacyLifecycle          bool       `json:"legacy_lifecycle"`
 	CreatedAt                time.Time  `json:"created_at"`
 	UpdatedAt                time.Time  `json:"updated_at"`
 }
@@ -422,9 +432,19 @@ func ToDropResponse(d *Drop) DropResponse {
 		EstimatedDeliveryStart:   d.EstimatedDeliveryStart,
 		EstimatedDeliveryEnd:     d.EstimatedDeliveryEnd,
 		PaymentRule:              d.PaymentRule,
+		CorrectionWindowMinutes:  d.CorrectionWindowMinutes,
+		ActiveTermsVersion:       d.ActiveTermsVersion,
 		AdvanceAmount:            d.AdvanceAmount,
 		MinimumOrderThreshold:    d.MinimumOrderThreshold,
 		SocialPostURL:            d.SocialPostURL,
+		ScheduledAt:              d.ScheduledAt,
+		ActivatedAt:              d.ActivatedAt,
+		ClosedAt:                 d.ClosedAt,
+		FinalizedAt:              d.FinalizedAt,
+		ProductionCompletedAt:    d.ProductionCompletedAt,
+		CancelledAt:              d.CancelledAt,
+		ArchivedAt:               d.ArchivedAt,
+		LegacyLifecycle:          d.LegacyLifecycle,
 		CreatedAt:                d.CreatedAt,
 		UpdatedAt:                d.UpdatedAt,
 	}

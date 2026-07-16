@@ -151,7 +151,8 @@ func main() {
 	reviewsSvc := reviews.NewService(reviewsRepo, reviewsVerifier, reviewsProfileReader)
 	reviewsHandler := reviews.NewHandler(reviewsSvc)
 
-	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, reviewsHandler, documentsHandler, courierHandler, jwtManager, authSvc)
+	noticesHandler := notices.NewAdminHandler(notices.NewAdminRepository(db.DB()))
+	apiServer, err := server.New(cfg.Server, db, authHandler, adminHandler, catalogHandler, dropsHandler, ordersHandler, customerHandler, reviewsHandler, documentsHandler, courierHandler, noticesHandler, jwtManager, authSvc)
 	if err != nil {
 		slog.Error("configure server", "error", err)
 		os.Exit(1)

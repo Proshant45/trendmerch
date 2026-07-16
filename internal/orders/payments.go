@@ -56,6 +56,18 @@ type RefundCommand struct {
 	DeliveryChargeOverrideReason string `json:"delivery_charge_override_reason,omitempty"`
 }
 
+type RefundObligationResponse struct {
+	ID            string    `json:"id"`
+	OrderID       string    `json:"order_id"`
+	OrderNumber   string    `json:"order_number"`
+	SourceType    string    `json:"source_type"`
+	Amount        int       `json:"amount"`
+	SettledAmount int       `json:"settled_amount"`
+	Status        string    `json:"status"`
+	Reason        string    `json:"reason"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
 type CODCollectionCommand struct {
 	Amount            int    `json:"amount"`
 	ExternalReference string `json:"external_reference"`
@@ -71,11 +83,24 @@ type ReadyStockFinancial interface {
 	RecordRefund(context.Context, string, string, RefundCommand, LifecycleActor) (*OrderResponse, error)
 	RecordCODCollection(context.Context, string, string, CODCollectionCommand, LifecycleActor) (*OrderResponse, error)
 	RecordCourierPayout(context.Context, string, string, CourierPayoutCommand, LifecycleActor) (*OrderResponse, error)
+	ListRefundObligations(context.Context, string) ([]RefundObligationResponse, error)
 }
 
 type readyStockFinancial struct{ db *gorm.DB }
 
 func NewReadyStockFinancial(db *gorm.DB) ReadyStockFinancial { return &readyStockFinancial{db: db} }
+
+func (s *readyStockFinancial) ListRefundObligations(ctx context.Context, status string) ([]RefundObligationResponse, error) {
+	query := s.db.WithContext(ctx).Table("refund_obligations ro").Select("ro.id,ro.order_id,o.order_number,ro.source_type,ro.amount,ro.settled_amount,ro.status,ro.reason,ro.created_at").Joins("JOIN orders o ON o.id=ro.order_id")
+	if strings.TrimSpace(status) != "" {
+		query = query.Where("ro.status = ?", strings.TrimSpace(status))
+	}
+	var result []RefundObligationResponse
+	if err := query.Order("ro.created_at DESC,ro.id").Find(&result).Error; err != nil {
+		return nil, err
+	}
+	return result, nil
+}
 
 func (s *readyStockFinancial) RecordPayment(ctx context.Context, orderID, key string, cmd PaymentCommand, actor LifecycleActor) (*OrderResponse, error) {
 	if key == "" {

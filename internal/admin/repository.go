@@ -15,10 +15,19 @@ type Repository interface {
 	WithTx(tx *gorm.DB) Repository
 	FindByEmail(ctx context.Context, email string) (*User, error)
 	FindByID(ctx context.Context, id string) (*User, error)
+	ListPermissions(ctx context.Context, userID string) ([]string, error)
 	List(ctx context.Context, filter UserFilter) ([]User, error)
 	Create(ctx context.Context, user *User) error
 	Update(ctx context.Context, user *User) error
 	MarkLogin(ctx context.Context, id string, at time.Time) error
+}
+
+func (r *SQLRepository) ListPermissions(ctx context.Context, userID string) ([]string, error) {
+	var permissions []string
+	if err := r.db.WithContext(ctx).Table("admin_permissions").Where("user_id = ?", userID).Order("permission").Pluck("permission", &permissions).Error; err != nil {
+		return nil, err
+	}
+	return permissions, nil
 }
 
 type SQLRepository struct {

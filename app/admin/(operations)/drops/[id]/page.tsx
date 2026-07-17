@@ -47,15 +47,15 @@ export default async function DropDetailPage({
     : null
   const productionPlan = hasPermission("drops.production.manage") && ["production_pending", "in_production", "production_complete", "archived"].includes(dropDetail.status)
     ? await getActiveProductionPlan(token, id).catch((error) => {
-        if (error instanceof ApiError && error.status === 404) return null
-        throw error
-      })
+      if (error instanceof ApiError && error.status === 404) return null
+      throw error
+    })
     : null
   const [batches, vendors] = productionPlan
     ? await Promise.all([
-        listProductionBatches(token, productionPlan.id),
-        listVendors(token),
-      ])
+      listProductionBatches(token, productionPlan.id),
+      listVendors(token),
+    ])
     : [[], []]
 
   const updateAction = updateDropAction.bind(null, id)

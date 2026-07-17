@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Banknote,
   ChevronDown,
-  Clock3,
   Layers,
   PackageCheck,
   Truck,
@@ -35,11 +34,7 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
   const purchasable = acceptsOrders && windowOpen
   const heroProduct = drop.products[0]
   const heroImage = heroProduct?.image ?? "/images/neon_rickshaw_tee.jpg"
-  const startingPrice = drop.products.reduce<number | null>(
-    (minimum, product) =>
-      minimum === null ? product.price : Math.min(minimum, product.price),
-    null,
-  )
+
   const deliveryWindow = formatDateRange(
     drop.estimated_delivery_start,
     drop.estimated_delivery_end,
@@ -52,7 +47,7 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
       <div className="min-h-screen bg-background text-foreground">
         <Navbar />
         <main>
-          <section className="overflow-hidden bg-primary text-primary-foreground">
+          <section className="overflow-hidden bg-background text-foreground border-b border-border">
             <div className="mx-auto grid min-h-[calc(100svh-96px)] max-w-[1440px] lg:grid-cols-12">
               <div className="relative min-h-[58svh] overflow-hidden lg:order-2 lg:col-span-7 lg:min-h-full">
                 <Image
@@ -77,15 +72,15 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
 
               <div className="flex flex-col justify-between px-4 py-10 sm:px-8 sm:py-14 lg:col-span-5 lg:px-12 lg:py-14 xl:px-16">
                 <div className="flex items-center justify-between gap-4 text-sm font-semibold">
-                  <p className="text-primary-foreground/70">{drop.code}</p>
+                  <p className="text-muted-foreground">{drop.code}</p>
                   <p className="inline-flex items-center gap-2"><span className="size-2 rounded-full bg-brand-accent" aria-hidden />{dropStatusLabels[drop.status]}</p>
                 </div>
                 <div className="py-12 lg:py-16">
-                <h1 className="max-w-2xl text-balance text-5xl font-bold leading-[0.98] tracking-[-0.035em] sm:text-6xl lg:text-7xl">
+                <h1 className="max-w-2xl text-balance text-5xl font-bold leading-[0.98] tracking-[-0.035em] sm:text-6xl lg:text-7xl text-foreground">
                   {drop.name}
                 </h1>
                 {drop.description && (
-                  <p className="mt-5 max-w-xl text-pretty text-base leading-7 text-primary-foreground/80">
+                  <p className="mt-5 max-w-xl text-pretty text-base leading-7 text-muted-foreground">
                     {drop.description}
                   </p>
                 )}
@@ -93,11 +88,10 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
                 <div className="mt-9">
                   {acceptsOrders && drop.closes_at ? (
                     <>
-                      <p className="mb-3 text-sm font-semibold text-primary-foreground/70">
+                      <p className="mb-3 text-sm font-semibold text-muted-foreground">
                         Preorder closes in
                       </p>
                       <CountdownTimer
-                        inverse
                         target={drop.closes_at}
                         onOpenChange={setWindowOpen}
                       />
@@ -117,21 +111,21 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
                   </Link>
                   <Link
                     href="#how-it-works"
-                    className="inline-flex min-h-12 items-center justify-center rounded-lg border border-primary-foreground/25 px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/10"
+                    className="inline-flex min-h-12 items-center justify-center rounded-lg border border-border px-6 text-sm font-semibold text-foreground transition-colors hover:bg-secondary"
                   >
                     How preorder works
                   </Link>
                 </div>
 
                 </div>
-                <dl className="grid grid-cols-2 gap-5 border-t border-primary-foreground/15 pt-5 text-sm">
+                <dl className="grid grid-cols-2 gap-5 border-t border-border pt-5 text-sm">
                   <div>
-                    <dt className="text-primary-foreground/65">Payment</dt>
-                    <dd className="mt-1 font-semibold">{paymentLabel(drop.payment_rule)}</dd>
+                    <dt className="text-muted-foreground">Payment</dt>
+                    <dd className="mt-1 font-semibold text-foreground">{paymentLabel(drop.payment_rule)}</dd>
                   </div>
                   <div>
-                    <dt className="text-primary-foreground/65">Estimated delivery</dt>
-                    <dd className="mt-1 font-semibold">{deliveryWindow}</dd>
+                    <dt className="text-muted-foreground">Estimated delivery</dt>
+                    <dd className="mt-1 font-semibold text-foreground">{deliveryWindow}</dd>
                   </div>
                 </dl>
               </div>
@@ -175,18 +169,7 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
 
           <HowItWorks status={drop.status} />
 
-          <section className="bg-brand-accent text-white">
-            <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-9 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-              <div className="flex items-start gap-4">
-                <Clock3 className="mt-0.5 size-5 shrink-0" aria-hidden />
-                <div>
-                  <h2 className="font-semibold">One window. One production run.</h2>
-                  <p className="mt-1 max-w-2xl text-sm leading-6 text-white/80">Orders are collected before production begins, so the close date and delivery estimate stay visible from selection through checkout.</p>
-                </div>
-              </div>
-              {startingPrice !== null ? <p className="shrink-0 text-lg font-bold tabular-nums">From {startingPrice.toLocaleString("en-BD")} BDT</p> : null}
-            </div>
-          </section>
+
 
           <section className="border-b border-border">
             <div className="mx-auto grid max-w-7xl divide-y divide-border md:grid-cols-3 md:divide-x md:divide-y-0">

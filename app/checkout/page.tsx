@@ -15,7 +15,7 @@ import CartDrawer from "@/components/storefront/cart-drawer";
 import { ManualPaymentInstructions } from "@/components/storefront/manual-payment-instructions";
 import { PreorderPromisePanel } from "@/components/storefront/preorder-promise-panel";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
-import { checkoutPreorder, checkoutReadyStock, quotePreorder, quoteReadyStock, submitPaymentAttempt, updateCustomerProfile } from "@/lib/api/customer";
+import { checkoutPreorderAction, checkoutReadyStockAction, quotePreorderAction, quoteReadyStockAction, submitPaymentAttemptAction, updateCustomerProfileAction } from "@/features/customer/actions/customer-api";
 import { clearCheckoutIdempotencyKey, getCheckoutIdempotencyKey } from "@/lib/idempotency";
 import { poishaToTaka } from "@/lib/format/money";
 import { listPublicManualPaymentMethods, type ManualPaymentMethodCode, type PublicManualPaymentMethod } from "@/lib/api/payment-methods";
@@ -32,7 +32,7 @@ function CheckoutForm() {
   const router = useRouter();
   const { cart, cartTotal, clearCart } = useCart();
 
-  const [token, setToken] = useState<string | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
   const [couponInput, setCouponInput] = useState("");
@@ -60,8 +60,8 @@ function CheckoutForm() {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [quote, setQuote] = useState<Awaited<ReturnType<typeof quoteReadyStock>> | null>(null);
-  const [preorderQuote, setPreorderQuote] = useState<Awaited<ReturnType<typeof quotePreorder>> | null>(null);
+  const [quote, setQuote] = useState<Awaited<ReturnType<typeof quoteReadyStockAction>> | null>(null);
+  const [preorderQuote, setPreorderQuote] = useState<Awaited<ReturnType<typeof quotePreorderAction>> | null>(null);
   const [preorderQuoteError, setPreorderQuoteError] = useState("");
   const [quoteRefresh, setQuoteRefresh] = useState(0);
 
@@ -70,8 +70,8 @@ function CheckoutForm() {
     async function initAuth() {
       try {
         const auth = await checkCustomerAuth();
-        if (auth.authenticated && auth.token && auth.user) {
-          setToken(auth.token);
+        if (auth.authenticated && auth.user) {
+          setIsAuthenticated(true);
           setShippingInfo({
             name: auth.user.name || "",
             email: auth.user.email || "",
@@ -122,9 +122,9 @@ function CheckoutForm() {
   }, [hasPreorders, paymentMethod]);
 
   useEffect(() => {
-    if (!token || cart.length === 0 || hasPreorders) return;
+    if (!isAuthenticated || cart.length === 0 || hasPreorders) return;
     const timer = window.setTimeout(() => {
-      quoteReadyStock(token, {
+      quoteReadyStockAction({
         delivery_zone: shippingInfo.zone,
         coupon_code: appliedCoupon?.code,
         items: cart.map((item) => ({ variant_id: item.variantId ?? item.id, quantity: item.quantity })),
@@ -139,10 +139,10 @@ function CheckoutForm() {
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [token, cart, shippingInfo.zone, appliedCoupon?.code, hasPreorders]);
+  }, [isAuthenticated, cart, shippingInfo.zone, appliedCoupon?.code, hasPreorders]);
 
   useEffect(() => {
-    if (!token || cart.length === 0 || !hasPreorders) return;
+    if (!isAuthenticated || cart.length === 0 || !hasPreorders) return;
     const invalid = cart.some((item) => !item.productId || !item.variantId || !item.dropId);
     const timer = window.setTimeout(() => {
       if (invalid || new Set(cart.map((item) => item.dropId)).size !== 1) {
@@ -152,7 +152,7 @@ function CheckoutForm() {
       }
       setPreorderQuote(null);
       setPreorderQuoteError("");
-      quotePreorder(token, {
+      quotePreorderAction({
         customer_name: "",
         delivery_address: "Quote only",
         district: "",
@@ -169,7 +169,7 @@ function CheckoutForm() {
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [token, cart, hasPreorders, shippingInfo.zone, manualPaymentMethod, appliedCoupon?.code, quoteRefresh]);
+  }, [isAuthenticated, cart, hasPreorders, shippingInfo.zone, manualPaymentMethod, appliedCoupon?.code, quoteRefresh]);
 
   useEffect(() => {
     if (!preorderQuote) return;
@@ -354,7 +354,7 @@ function CheckoutForm() {
     };
 
     // Sync typed details back to customer profile so it auto-loads next time.
-    updateCustomerProfile(token!, {
+    updateCustomerProfileAction({
       name: shippingInfo.name,
       email: shippingInfo.email,
       default_address: shippingInfo.address,
@@ -404,7 +404,7 @@ function CheckoutForm() {
         request: preorderInput,
       });
 
-      checkoutPreorder(token!, preorderInput, idempotencyKey)
+      checkoutPreorderAction(preorderInput, idempotencyKey)
         .then(async (order) => {
           const payment = {
             method: manualPaymentMethod,
@@ -416,8 +416,7 @@ function CheckoutForm() {
             order_id: order.id,
             request: payment,
           });
-          await submitPaymentAttempt(
-            token!,
+          await submitPaymentAttemptAction(
             order.id,
             payment,
             paymentIdempotencyKey,
@@ -441,7 +440,7 @@ function CheckoutForm() {
       request: checkoutInput,
     });
 
-    checkoutReadyStock(token!, checkoutInput, idempotencyKey)
+    checkoutReadyStockAction(checkoutInput, idempotencyKey)
       .then((res) => {
         clearCheckoutIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
 

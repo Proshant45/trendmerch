@@ -25,6 +25,8 @@ export interface CartItem {
   color?: string;
   image: string;
   type: "preorder" | "ready_stock";
+  /** Latest storefront availability; advisory only, checkout remains authoritative. */
+  availableStock?: number;
   quantity: number;
 }
 
@@ -98,6 +100,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const key = cartKey(item);
     const label = cartItemVariantLabel(item);
     const alreadyInCart = cart.some((i) => cartKey(i) === key);
+    const existingQuantity = cart.find((i) => cartKey(i) === key)?.quantity ?? 0;
+    const requestedQuantity = existingQuantity + quantity;
+    const cappedQuantity = item.type === "ready_stock" && item.availableStock !== undefined
+      ? Math.min(requestedQuantity, Math.max(0, item.availableStock))
+      : requestedQuantity;
+    if (cappedQuantity <= existingQuantity) {
+      toast.error("No more stock is currently available for this option.");
+      return;
+    }
     toast.success(
       alreadyInCart
         ? `Increased ${item.name}${label ? ` (${label})` : ""} quantity in cart`
@@ -108,10 +119,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       if (existingItemIndex > -1) {
         const newCart = [...prevCart];
-        newCart[existingItemIndex].quantity += quantity;
+        newCart[existingItemIndex] = {
+          ...newCart[existingItemIndex],
+          availableStock: item.availableStock,
+          quantity: cappedQuantity,
+        };
         return newCart;
       }
-      return [...prevCart, { ...item, quantity }];
+      return [...prevCart, { ...item, quantity: cappedQuantity }];
     });
     setIsCartOpen(true);
   };
@@ -126,9 +141,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       removeFromCart(key);
       return;
     }
-    setCart((prevCart) =>
-      prevCart.map((i) => (cartKey(i) === key ? { ...i, quantity } : i))
-    );
+    setCart((prevCart) => prevCart.map((item) => {
+      if (cartKey(item) !== key) return item;
+      if (item.type === "ready_stock" && item.availableStock !== undefined && quantity > item.availableStock) {
+        toast.error("No more stock is currently available for this option.");
+        return item;
+      }
+      return { ...item, quantity };
+    }));
   };
 
   const clearCart = () => {

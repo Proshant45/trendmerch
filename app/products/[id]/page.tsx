@@ -174,6 +174,8 @@ function ProductDetails({ id, dropSlug }: { id: string; dropSlug?: string }) {
   const canPurchase = variants.length > 0 && hasExplicitOffer && (isPreorder || inStock)
   const specifications = Object.entries(product.specifications ?? {})
 
+  const maxQuantity = !isPreorder ? selectedVariant?.availableStock : undefined
+
   function selectOption(value: StorefrontOptionValue) {
     const currentSelections = new Map(
       selectedVariant?.options.map((option) => [option.optionId, option.id]) ?? [],
@@ -182,7 +184,12 @@ function ProductDetails({ id, dropSlug }: { id: string; dropSlug?: string }) {
     const compatible = variants.find(
       (variant) => variant.availableStock > 0 && variantMatchesSelections(variant, currentSelections),
     )
-    if (compatible) setSelectedVariantId(compatible.id)
+    if (compatible) {
+      setSelectedVariantId(compatible.id)
+      if (product?.type === "ready_stock") {
+        setQuantity((current) => Math.max(1, Math.min(current, compatible.availableStock)))
+      }
+    }
   }
 
   function optionValueAvailable(value: StorefrontOptionValue) {
@@ -215,8 +222,9 @@ function ProductDetails({ id, dropSlug }: { id: string; dropSlug?: string }) {
         productId: dropProduct?.productId,
         paymentRule: dropProduct?.paymentRule,
         requiredAdvance: selectedVariant.requiredAdvance,
+        availableStock: isPreorder ? undefined : selectedVariant.availableStock,
       },
-      quantity,
+      maxQuantity === undefined ? quantity : Math.min(quantity, maxQuantity),
     )
   }
 
@@ -363,8 +371,8 @@ function ProductDetails({ id, dropSlug }: { id: string; dropSlug?: string }) {
                 <span className="min-w-8 text-center font-mono text-sm font-bold">{quantity}</span>
                 <button
                   type="button"
-                  onClick={() => setQuantity((current) => current + 1)}
-                  disabled={!canPurchase}
+                  onClick={() => setQuantity((current) => maxQuantity === undefined ? current + 1 : Math.min(current + 1, maxQuantity))}
+                  disabled={!canPurchase || (maxQuantity !== undefined && quantity >= maxQuantity)}
                   className="grid size-11 place-items-center text-muted-foreground hover:text-foreground"
                   aria-label="Increase quantity"
                 >

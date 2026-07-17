@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ["192.168.0.106"],
   images: {
     // Product images are served from the backend's R2 public bucket
     // (R2_PUBLIC_BASE_URL). Tighten this to that specific CDN hostname once it

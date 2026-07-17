@@ -11,7 +11,15 @@ import {
   submitCustomerPaymentAction,
 } from "../actions/customer-order-actions"
 
-export function CustomerOrderActions({ order, paymentAttempts, substitutions }: { order: CustomerOrderDetail; paymentAttempts: CustomerPaymentAttempt[]; substitutions: CustomerSubstitution[] }) {
+export function CustomerOrderActions({
+  order,
+  paymentAttempts = [],
+  substitutions = [],
+}: {
+  order: CustomerOrderDetail
+  paymentAttempts?: CustomerPaymentAttempt[] | null
+  substitutions?: CustomerSubstitution[] | null
+}) {
   const [method, setMethod] = useState<"bkash_manual" | "nagad_manual">(
     order.primary_payment_method === "nagad_manual"
       ? "nagad_manual"
@@ -21,7 +29,18 @@ export function CustomerOrderActions({ order, paymentAttempts, substitutions }: 
   const [externalReference, setExternalReference] = useState("")
   const [pending, startTransition] = useTransition()
   const [mountedAt] = useState(() => Date.now())
-  const correctionAttempt = [...paymentAttempts].reverse().find((attempt) => attempt.status === "rejected" && attempt.correction_deadline && new Date(attempt.correction_deadline).getTime() > mountedAt)
+
+  const safePaymentAttempts = paymentAttempts ?? []
+  const safeSubstitutions = substitutions ?? []
+
+  const correctionAttempt = [...safePaymentAttempts]
+    .reverse()
+    .find(
+      (attempt) =>
+        attempt.status === "rejected" &&
+        attempt.correction_deadline &&
+        new Date(attempt.correction_deadline).getTime() > mountedAt,
+    )
 
   const canSubmitPayment =
     order.order_status === "pending_confirmation" &&
@@ -33,7 +52,9 @@ export function CustomerOrderActions({ order, paymentAttempts, substitutions }: 
       order.payment_status,
     )
 
-  const pendingSubstitutions = substitutions.filter((substitution) => substitution.decision === "pending")
+  const pendingSubstitutions = safeSubstitutions.filter(
+    (substitution) => substitution.decision === "pending",
+  )
   if (!canSubmitPayment && !canCancel && pendingSubstitutions.length === 0) return null
 
   function submitPayment() {

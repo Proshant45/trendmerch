@@ -65,6 +65,15 @@ describe("checkout cart contracts", () => {
       requiredAdvance: preorderLine.requiredAdvance,
     })
   })
+
+  it("does not increase a ready-stock line beyond known availability", () => {
+    const { result } = renderHook(() => useCart(), { wrapper })
+    act(() => result.current.addToCart(readyStockLine, 2))
+    act(() => result.current.addToCart(readyStockLine, 2))
+    expect(result.current.cart[0].quantity).toBe(3)
+    act(() => result.current.updateQuantity(cartKey(readyStockLine), 4))
+    expect(result.current.cart[0].quantity).toBe(3)
+  })
 })
 
 describe("checkout money and retry contracts", () => {

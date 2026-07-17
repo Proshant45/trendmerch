@@ -13,6 +13,7 @@ export const readyStockLine: CartItem = {
   ],
   image: "/ready.png",
   type: "ready_stock",
+  availableStock: 3,
   quantity: 1,
 }
 

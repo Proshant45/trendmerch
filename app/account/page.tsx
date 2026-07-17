@@ -13,7 +13,7 @@ import CartDrawer from "@/components/storefront/cart-drawer"
 import { CartProvider } from "@/components/storefront/cart-context"
 import { Button } from "@/components/ui/button"
 import { checkCustomerAuth, logoutCustomerAction } from "@/features/auth/actions/customer-session"
-import { updateCustomerProfile, getMyOrders, submitPaymentAttempt, cancelMyOrder } from "@/lib/api/customer"
+import { cancelMyOrderAction, getMyOrdersAction, submitPaymentAttemptAction, updateCustomerProfileAction } from "@/features/customer/actions/customer-api"
 import type { CustomerUser } from "@/lib/auth/customer-session"
 import type { Order } from "@/lib/domain/orders"
 import { orderStatusLabels, paymentStatusLabels, deliveryStatusLabels } from "@/lib/domain/orders"
@@ -24,7 +24,7 @@ const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
 })
 
-function CustomerOrderActions({ order, token }: { order: Order; token: string }) {
+function CustomerOrderActions({ order }: { order: Order }) {
   const router = useRouter()
   const [method, setMethod] = useState<"bkash_manual" | "nagad_manual">("bkash_manual")
   const [senderPhone, setSenderPhone] = useState("")
@@ -43,7 +43,7 @@ function CustomerOrderActions({ order, token }: { order: Order; token: string })
     }
     setBusy(true)
     try {
-      await submitPaymentAttempt(token, order.id, { method, amount: order.amount_due, sender_phone: senderPhone, external_reference: reference }, crypto.randomUUID())
+      await submitPaymentAttemptAction(order.id, { method, amount: order.amount_due, sender_phone: senderPhone, external_reference: reference }, crypto.randomUUID())
       toast.success("Payment submitted for verification.")
       setSenderPhone("")
       setReference("")
@@ -58,7 +58,7 @@ function CustomerOrderActions({ order, token }: { order: Order; token: string })
   async function cancelOrder() {
     setBusy(true)
     try {
-      await cancelMyOrder(token, order.id, "customer_request", crypto.randomUUID())
+      await cancelMyOrderAction(order.id, "customer_request", crypto.randomUUID())
       toast.success("Order cancelled.")
       router.refresh()
     } catch (error) {
@@ -88,7 +88,6 @@ function CustomerOrderActions({ order, token }: { order: Order; token: string })
 
 function AccountDashboard() {
   const router = useRouter()
-  const [token, setToken] = useState<string | null>(null)
   const [customer, setCustomer] = useState<CustomerUser | null>(null)
   const [orders, setOrders] = useState<Order[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -107,8 +106,7 @@ function AccountDashboard() {
     async function initDashboard() {
       try {
         const auth = await checkCustomerAuth()
-        if (auth.authenticated && auth.token && auth.user) {
-          setToken(auth.token)
+        if (auth.authenticated && auth.user) {
           setCustomer(auth.user)
           setProfileForm({
             name: auth.user.name || "",
@@ -119,7 +117,7 @@ function AccountDashboard() {
           })
 
           // Fetch past orders
-          const ordersRes = await getMyOrders(auth.token, 1, 50)
+          const ordersRes = await getMyOrdersAction(1, 50)
           setOrders(ordersRes.data || [])
         } else {
           router.push("/login")
@@ -142,11 +140,9 @@ function AccountDashboard() {
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!token) return
-
     setIsUpdating(true)
     try {
-      const updated = await updateCustomerProfile(token, profileForm)
+      const updated = await updateCustomerProfileAction(profileForm)
       setCustomer(updated)
       toast.success("Profile updated successfully!")
     } catch (err) {
@@ -390,7 +386,7 @@ function AccountDashboard() {
                     >
                       View order and documents
                     </Link>
-                    {token && <CustomerOrderActions order={order} token={token} />}
+                    <CustomerOrderActions order={order} />
                   </div>
                 ))}
               </div>

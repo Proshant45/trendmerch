@@ -4,8 +4,8 @@ import React, { useState, useEffect } from "react";
 import { Star, CheckCircle, MessageSquare, X } from "lucide-react";
 import { toast } from "sonner";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
-import { getMyOrders } from "@/lib/api/customer";
-import { listServiceReviews, submitServiceReview, submitProductReview } from "@/lib/api/reviews";
+import { getMyOrdersAction, submitProductReviewAction, submitServiceReviewAction } from "@/features/customer/actions/customer-api";
+import { listServiceReviews } from "@/lib/api/reviews";
 
 interface Review {
   id: string;
@@ -138,7 +138,6 @@ function ReviewCard({ review }: { review: Review }) {
 export default function CustomerReviews() {
   const [filter, setFilter] = useState<"all" | "5star" | "verified">("all");
   const [reviews, setReviews] = useState<Review[]>(mockReviews);
-  const [token, setToken] = useState<string | null>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [newReview, setNewReview] = useState({
     rating: 5,
@@ -200,11 +199,10 @@ export default function CustomerReviews() {
   const handleOpenModal = async () => {
     try {
       const authInfo = await checkCustomerAuth();
-      if (authInfo.authenticated && authInfo.token && authInfo.user) {
-        setToken(authInfo.token);
+      if (authInfo.authenticated && authInfo.user) {
 
         // Fetch their orders to verify purchase requirement and extract products
-        const ordersRes = await getMyOrders(authInfo.token, 1, 100);
+        const ordersRes = await getMyOrdersAction(1, 100);
         const completedOrders = (ordersRes.data || []).filter(
           (o) => o.order_status === "delivered" || o.order_status === "completed"
         );
@@ -260,13 +258,6 @@ export default function CustomerReviews() {
       return;
     }
 
-    if (!token) {
-      toast.error("Session Expired", {
-        description: "Please log in again.",
-      });
-      return;
-    }
-
     try {
       if (reviewType === "product") {
         if (!selectedProductId) {
@@ -275,14 +266,14 @@ export default function CustomerReviews() {
           });
           return;
         }
-        await submitProductReview(token, selectedProductId, {
+        await submitProductReviewAction(selectedProductId, {
           rating: newReview.rating,
           comment: comment,
           customer_name: newReview.name,
           location: newReview.location,
         });
       } else {
-        await submitServiceReview(token, {
+        await submitServiceReviewAction({
           rating: newReview.rating,
           comment: comment,
           customer_name: newReview.name,

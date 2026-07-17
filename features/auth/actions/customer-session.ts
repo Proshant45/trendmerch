@@ -101,7 +101,7 @@ export async function checkCustomerAuth() {
   if (!user) {
     return { authenticated: false }
   }
-  return { authenticated: true, token, user }
+  return { authenticated: true, user }
 }
 
 export async function logoutCustomerAction() {

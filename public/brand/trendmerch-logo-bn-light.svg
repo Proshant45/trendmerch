@@ -1,0 +1,32 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 950 320"
+  role="img"
+  aria-labelledby="title description"
+>
+  <title id="title">ট্রেন্ডমার্চ</title>
+  <desc id="description">
+    The light TrendMerch geometric folded garment mark and Bangla wordmark.
+  </desc>
+
+  <g transform="translate(8 50) scale(.55)">
+    <path
+      fill="#F4F0E8"
+      d="M48 86 328 20l224 68-414 116 78 29v76L48 252Z"
+    />
+    <path
+      fill="#F4F0E8"
+      d="m302 220 218-62v164l-218 70Z"
+    />
+  </g>
+
+  <text
+    x="326"
+    y="222"
+    font-family="Noto Sans Bengali, Hind Siliguri, sans-serif"
+    font-size="176"
+    font-weight="800"
+    font-kerning="normal"
+    letter-spacing="-5"
+  ><tspan fill="#F4F0E8">ট্রেন্ড</tspan><tspan fill="#2563C7">মার্চ</tspan></text>
+</svg>

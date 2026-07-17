@@ -41,7 +41,7 @@ export function ManualPaymentInstructions({
         aria-label="Manual payment method"
         value={selectedMethod}
         onChange={(event) => onMethodChange(event.target.value as ManualPaymentMethodCode)}
-        className="w-full rounded border border-border bg-muted px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground"
+        className="min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground"
       >
         {methods.map((method) => (
           <option key={method.method} value={method.method}>
@@ -49,19 +49,19 @@ export function ManualPaymentInstructions({
           </option>
         ))}
       </select>
-      <div className="space-y-2 rounded-xl border border-border bg-muted p-4">
-        <span className="block text-xs font-mono font-black uppercase tracking-wider text-brand-accent-ink">
-          ● {selected.display_label} payment instructions
+      <div className="space-y-2 rounded-lg border border-border bg-muted p-4">
+        <span className="block text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground">
+          {selected.display_label} payment instructions
         </span>
-        <p className="text-xs font-medium leading-normal text-muted-foreground">
-          Send <strong className="font-mono font-black text-foreground">{amountDue.toLocaleString()} BDT</strong>{" "}
-          to <strong className="font-mono font-black text-brand-accent-ink">{selected.destination}</strong>.
+        <p className="text-sm leading-6 text-muted-foreground">
+          Send <strong className="font-mono font-semibold text-foreground">{amountDue.toLocaleString()} BDT</strong>{" "}
+          to <strong className="font-mono font-semibold text-foreground">{selected.destination}</strong>.
         </p>
         {selected.instructions ? (
-          <p className="text-xs font-medium leading-normal text-muted-foreground">{selected.instructions}</p>
+          <p className="text-sm leading-6 text-muted-foreground">{selected.instructions}</p>
         ) : null}
         {remainingAmount > 0 ? (
-          <p className="text-xs font-medium leading-normal text-muted-foreground">
+          <p className="text-sm leading-6 text-muted-foreground">
             The remaining {remainingAmount.toLocaleString()} BDT is due according to this drop&apos;s payment terms.
           </p>
         ) : null}

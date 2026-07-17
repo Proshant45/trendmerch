@@ -29,8 +29,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
         classNames: {
           toast:
             "group toast group-[.toaster]:bg-card group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-[0_2px_8px_rgba(0,0,0,0.06)] group-[.toaster]:rounded-xl font-sans border p-4 flex items-start gap-3",
-          title: "text-xs font-black uppercase tracking-wider text-foreground",
-          description: "group-[.toast]:text-muted-foreground text-[10px] font-bold mt-1 block uppercase tracking-wider",
+          title: "text-sm font-semibold text-foreground",
+          description: "group-[.toast]:text-muted-foreground text-xs mt-1 block",
           actionButton:
             "group-[.toast]:bg-brand-accent group-[.toast]:text-white group-[.toast]:hover:bg-brand-accent-hover",
           cancelButton:

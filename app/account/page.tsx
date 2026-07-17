@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Space_Grotesk } from "next/font/google"
 import { Loader2 as Loader2Icon, LogOut, Package, User } from "lucide-react"
 import { toast } from "sonner"
 
@@ -19,10 +18,10 @@ import type { Order } from "@/lib/domain/orders"
 import { orderStatusLabels, paymentStatusLabels, deliveryStatusLabels } from "@/lib/domain/orders"
 import { poishaToTaka } from "@/lib/format/money"
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space-grotesk",
-})
+const labelClass =
+  "text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground"
+const inputClass =
+  "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-accent-ink focus:outline-none focus:ring-1 focus:ring-brand-accent-ink transition-colors"
 
 function CustomerOrderActions({ order }: { order: Order }) {
   const router = useRouter()
@@ -72,12 +71,12 @@ function CustomerOrderActions({ order }: { order: Order }) {
     <div className="border-t border-border pt-3 space-y-2">
       {canResubmit && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <select value={method} onChange={(event) => setMethod(event.target.value as typeof method)} className="rounded border border-border bg-background px-2 py-2 text-[10px] font-bold uppercase">
+          <select value={method} onChange={(event) => setMethod(event.target.value as typeof method)} className="rounded-md border border-border bg-background px-2 py-2 text-xs">
             <option value="bkash_manual">bKash</option>
             <option value="nagad_manual">Nagad</option>
           </select>
-          <input value={senderPhone} onChange={(event) => setSenderPhone(event.target.value)} placeholder="Sender number" className="rounded border border-border bg-background px-2 py-2 text-[10px]" />
-          <input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Transaction ID" className="rounded border border-border bg-background px-2 py-2 text-[10px]" />
+          <input value={senderPhone} onChange={(event) => setSenderPhone(event.target.value)} placeholder="Sender number" className="rounded-md border border-border bg-background px-2 py-2 text-xs" />
+          <input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Transaction ID" className="rounded-md border border-border bg-background px-2 py-2 text-xs" />
           <Button type="button" size="sm" disabled={busy} onClick={resubmitPayment} className="sm:col-span-3">Resubmit payment</Button>
         </div>
       )}
@@ -163,9 +162,9 @@ function AccountDashboard() {
   if (isLoading) {
     return (
       <div className="mx-auto max-w-xl text-center py-32 px-4 flex-1">
-        <Loader2Icon className="animate-spin text-brand-accent-ink h-10 w-10 mx-auto" />
-        <p className="text-muted-foreground text-xs font-bold uppercase tracking-widest mt-4">
-          Loading Account Hub...
+        <Loader2Icon className="animate-spin text-muted-foreground h-10 w-10 mx-auto" />
+        <p className="text-muted-foreground text-sm mt-4">
+          Loading your account…
         </p>
       </div>
     )
@@ -176,54 +175,51 @@ function AccountDashboard() {
       {/* Header Panel */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-6 gap-4">
         <div>
-          <span className="text-[10px] font-mono font-black text-brand-accent-ink uppercase tracking-widest block mb-1">
-            ● Authorized Customer Account
-          </span>
-          <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-black uppercase text-foreground tracking-tight">
-            Account Dashboard
+          <h1 className="text-3xl font-bold tracking-[-0.025em] text-foreground">
+            Your account
           </h1>
-          <p className="text-muted-foreground text-xs font-medium mt-1">
-            Manage your default shipping addresses, phone verification, and lookup history.
+          <p className="text-muted-foreground text-sm mt-2">
+            Manage your default shipping address, phone verification, and order history.
           </p>
         </div>
 
         <button
           onClick={handleLogout}
-          className="inline-flex items-center space-x-2 self-start py-2.5 px-4 rounded border border-red-500/20 bg-red-500/5 hover:bg-red-500/10 text-red-400 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+          className="inline-flex items-center space-x-2 self-start rounded-md border border-destructive/20 bg-destructive/5 px-4 py-2.5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 cursor-pointer"
         >
           <LogOut className="h-4 w-4" />
-          <span>Log Out</span>
+          <span>Log out</span>
         </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Side: Profile Editing */}
         <form onSubmit={handleProfileSubmit} className="lg:col-span-5 space-y-6">
-          <div className="p-6 rounded-2xl border border-border bg-card shadow-md space-y-4">
+          <div className="p-6 rounded-xl border border-border bg-card space-y-4">
             <div className="flex items-center space-x-2 border-b border-border pb-3">
-              <User className="h-5 w-5 text-brand-accent-ink" />
-              <h2 className="font-[family-name:var(--font-space-grotesk)] text-base font-black uppercase text-foreground">
-                Buyer Profile
+              <User className="h-5 w-5 text-muted-foreground" aria-hidden />
+              <h2 className="text-base font-semibold text-foreground">
+                Buyer profile
               </h2>
             </div>
 
             {/* Phone (Immutable) */}
             <div className="flex flex-col space-y-1.5">
-              <label className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
-                Verified Phone Number
+              <label className={labelClass}>
+                Verified phone number
               </label>
               <input
                 type="text"
                 disabled
                 value={customer?.phone_normalized || ""}
-                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-mono font-bold text-muted-foreground cursor-not-allowed"
+                className="min-h-11 w-full rounded-md border border-border bg-muted px-3 font-mono text-sm text-muted-foreground cursor-not-allowed"
               />
             </div>
 
             {/* Name */}
             <div className="flex flex-col space-y-1.5">
-              <label htmlFor="name" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
-                Full Name
+              <label htmlFor="name" className={labelClass}>
+                Full name
               </label>
               <input
                 type="text"
@@ -231,15 +227,15 @@ function AccountDashboard() {
                 name="name"
                 value={profileForm.name}
                 onChange={handleInputChange}
-                placeholder="YOUR NAME"
-                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
+                placeholder="Your name"
+                className={inputClass}
               />
             </div>
 
             {/* Email */}
             <div className="flex flex-col space-y-1.5">
-              <label htmlFor="email" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
-                Email Address
+              <label htmlFor="email" className={labelClass}>
+                Email address
               </label>
               <input
                 type="email"
@@ -247,15 +243,15 @@ function AccountDashboard() {
                 name="email"
                 value={profileForm.email}
                 onChange={handleInputChange}
-                placeholder="YOUR EMAIL"
-                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
+                placeholder="you@example.com"
+                className={inputClass}
               />
             </div>
 
             {/* District & Area */}
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col space-y-1.5">
-                <label htmlFor="default_district" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
+                <label htmlFor="default_district" className={labelClass}>
                   District
                 </label>
                 <input
@@ -264,13 +260,13 @@ function AccountDashboard() {
                   name="default_district"
                   value={profileForm.default_district}
                   onChange={handleInputChange}
-                  placeholder="DHAKA"
-                  className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
+                  placeholder="Dhaka"
+                  className={inputClass}
                 />
               </div>
 
               <div className="flex flex-col space-y-1.5">
-                <label htmlFor="default_area" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
+                <label htmlFor="default_area" className={labelClass}>
                   Area / Thana
                 </label>
                 <input
@@ -279,16 +275,16 @@ function AccountDashboard() {
                   name="default_area"
                   value={profileForm.default_area}
                   onChange={handleInputChange}
-                  placeholder="MIRPUR"
-                  className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all"
+                  placeholder="Mirpur"
+                  className={inputClass}
                 />
               </div>
             </div>
 
             {/* Address */}
             <div className="flex flex-col space-y-1.5">
-              <label htmlFor="default_address" className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
-                Default Shipping Address
+              <label htmlFor="default_address" className={labelClass}>
+                Default shipping address
               </label>
               <textarea
                 id="default_address"
@@ -296,42 +292,42 @@ function AccountDashboard() {
                 rows={3}
                 value={profileForm.default_address}
                 onChange={handleInputChange}
-                placeholder="DETAILED SHIPPING ADDRESS"
-                className="rounded bg-muted border border-border px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground focus:outline-none focus:border-brand-accent-ink transition-all resize-none"
+                placeholder="Detailed shipping address"
+                className={`${inputClass} resize-none py-2.5`}
               />
             </div>
 
             <Button
               type="submit"
               disabled={isUpdating}
-              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm cursor-pointer mt-2"
             >
-              {isUpdating && <Loader2Icon className="animate-spin text-black" />}
-              SAVE PROFILE DETAILS
+              {isUpdating && <Loader2Icon className="animate-spin" />}
+              Save profile details
             </Button>
           </div>
         </form>
 
         {/* Right Side: Order History */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="p-6 rounded-2xl border border-border bg-card shadow-md space-y-4">
+          <div className="p-6 rounded-xl border border-border bg-card space-y-4">
             <div className="flex items-center space-x-2 border-b border-border pb-3">
-              <Package className="h-5 w-5 text-brand-accent-ink" />
-              <h2 className="font-[family-name:var(--font-space-grotesk)] text-base font-black uppercase text-foreground">
-                Purchase History
+              <Package className="h-5 w-5 text-muted-foreground" aria-hidden />
+              <h2 className="text-base font-semibold text-foreground">
+                Purchase history
               </h2>
             </div>
 
             {orders.length === 0 ? (
-              <div className="py-12 text-center space-y-3">
-                <p className="text-muted-foreground text-xs font-bold uppercase tracking-wider font-mono">
-                  NO PURCHASE HISTORY RECORDED YET.
+              <div className="py-12 text-center space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  No purchase history recorded yet.
                 </p>
                 <Link
                   href="/shop"
-                  className="inline-block py-2.5 px-5 bg-brand-accent hover:bg-brand-accent-hover text-white font-black text-[10px] uppercase tracking-widest rounded transition-all cursor-pointer"
+                  className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
-                  START SHOPPING Ready Stock
+                  Start shopping ready stock
                 </Link>
               </div>
             ) : (
@@ -339,50 +335,50 @@ function AccountDashboard() {
                 {orders.map((order) => (
                   <div
                     key={order.id}
-                    className="p-4 rounded-xl border border-border bg-muted/10 hover:border-brand-accent-ink/20 transition-all text-xs space-y-3"
+                    className="p-4 rounded-xl border border-border hover:border-foreground/20 transition-colors text-xs space-y-3"
                   >
                     <div className="flex justify-between items-center">
                       <div>
-                        <span className="font-mono text-muted-foreground block text-[9px] uppercase">
-                          ORDER NUMBER
+                        <span className="block text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground">
+                          Order number
                         </span>
-                        <span className="font-bold text-foreground font-mono">{order.order_number}</span>
+                        <span className="font-semibold text-foreground font-mono">{order.order_number}</span>
                       </div>
-                      <span className="font-mono text-brand-accent-ink font-black text-sm">
+                      <span className="font-mono text-foreground font-bold text-sm">
                         {poishaToTaka(order.total).toLocaleString()} BDT
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 border-t border-b border-border py-2 text-[10px]">
+                    <div className="grid grid-cols-3 gap-2 border-t border-b border-border py-2 text-[11px]">
                       <div>
-                        <span className="text-muted-foreground uppercase block mb-0.5">Order</span>
-                        <span className="font-bold text-foreground uppercase">
+                        <span className="text-muted-foreground block mb-0.5">Order</span>
+                        <span className="font-semibold text-foreground">
                           {orderStatusLabels[order.order_status] || order.order_status}
                         </span>
                       </div>
                       <div>
-                        <span className="text-muted-foreground uppercase block mb-0.5">Payment</span>
-                        <span className="font-bold text-foreground uppercase">
+                        <span className="text-muted-foreground block mb-0.5">Payment</span>
+                        <span className="font-semibold text-foreground">
                           {paymentStatusLabels[order.payment_status] || order.payment_status}
                         </span>
                       </div>
                       <div>
-                        <span className="text-muted-foreground uppercase block mb-0.5">Delivery</span>
-                        <span className="font-bold text-foreground uppercase">
+                        <span className="text-muted-foreground block mb-0.5">Delivery</span>
+                        <span className="font-semibold text-foreground">
                           {deliveryStatusLabels[order.delivery_status] || order.delivery_status}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex justify-between items-center text-[10px] text-muted-foreground">
+                    <div className="flex justify-between items-center text-[11px] text-muted-foreground">
                       <span>Placed on: {new Date(order.created_at).toLocaleDateString()}</span>
-                      <span className="uppercase">
+                      <span>
                         Type: {order.order_type === "ready_stock" ? "Ready Stock" : "Preorder"}
                       </span>
                     </div>
                     <Link
                       href={`/account/orders/${order.id}`}
-                      className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[10px] font-bold uppercase tracking-wide text-primary-foreground hover:bg-primary/90"
+                      className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
                     >
                       View order and documents
                     </Link>
@@ -401,9 +397,7 @@ function AccountDashboard() {
 export default function AccountPage() {
   return (
     <CartProvider>
-      <div
-        className={`${spaceGrotesk.variable} bg-background text-foreground min-h-screen flex flex-col font-sans antialiased`}
-      >
+      <div className="bg-background text-foreground min-h-screen flex flex-col font-sans antialiased">
         <Navbar />
         <AccountDashboard />
         <Footer />

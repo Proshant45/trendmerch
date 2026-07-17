@@ -58,7 +58,7 @@ export default function Footer() {
 
           {/* Quick links */}
           <div className="md:col-span-3 flex flex-col space-y-3">
-            <span className="font-mono text-xs font-black uppercase text-muted-foreground tracking-wider">
+            <span className="font-mono text-xs font-bold uppercase text-muted-foreground tracking-wider">
               Navigation
             </span>
             <Link href="/shop" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
@@ -80,7 +80,7 @@ export default function Footer() {
 
           {/* Newsletter */}
           <div className="md:col-span-4 flex flex-col space-y-3">
-            <span className="font-mono text-xs font-black uppercase text-muted-foreground tracking-wider">
+            <span className="font-mono text-xs font-bold uppercase text-muted-foreground tracking-wider">
               Stay Notified
             </span>
             <p className="text-xs text-muted-foreground leading-normal font-medium">

@@ -95,7 +95,7 @@ export default function CartDrawer() {
                   </p>
                   <button
                     onClick={() => setIsCartOpen(false)}
-                    className="mt-4 text-xs font-semibold text-brand-accent-ink uppercase tracking-[0.14em] hover:underline cursor-pointer"
+                    className="mt-4 text-sm font-semibold text-brand-accent-ink hover:underline cursor-pointer"
                   >
                     Start shopping
                   </button>
@@ -103,7 +103,7 @@ export default function CartDrawer() {
 
                 {/* Trending picks suggestions */}
                 <div className="border-t border-border pt-6 mt-auto">
-                  <span className="mb-4 block text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  <span className="mb-4 block text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground">
                     Popular now
                   </span>
                   <div className="space-y-3">
@@ -120,7 +120,7 @@ export default function CartDrawer() {
                             <span className="block max-w-36 truncate text-xs font-semibold text-foreground">
                               {item.name}
                             </span>
-                            <span className="mt-0.5 block font-mono text-xs tabular-nums text-brand-accent-ink">
+                            <span className="mt-0.5 block font-mono text-xs tabular-nums text-foreground">
                               {item.price.toLocaleString()} BDT
                             </span>
                           </div>
@@ -243,10 +243,10 @@ export default function CartDrawer() {
 
               {/* Pricing */}
               <div className="flex justify-between items-center">
-                <span className="text-xs font-semibold text-muted-foreground">
+                <span className="text-sm font-semibold text-muted-foreground">
                   Total
                 </span>
-                <span className="font-mono text-lg font-bold tabular-nums text-brand-accent-ink">
+                <span className="font-mono text-lg font-bold tabular-nums text-foreground">
                   {cartTotal.toLocaleString()} BDT
                 </span>
               </div>
@@ -254,7 +254,7 @@ export default function CartDrawer() {
               {/* Checkout Button */}
               <button
                 onClick={handleCheckout}
-                className="w-full py-3.5 bg-brand-accent text-white font-semibold text-xs uppercase tracking-[0.14em] rounded-lg hover:bg-brand-accent-hover active:scale-[0.98] transition-all flex items-center justify-center space-x-2"
+                className="w-full min-h-11 bg-primary text-primary-foreground font-semibold text-sm rounded-lg hover:bg-primary/90 active:scale-[0.98] transition-all flex items-center justify-center space-x-2"
               >
                 <span>Proceed to checkout</span>
               </button>

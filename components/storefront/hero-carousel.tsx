@@ -172,19 +172,21 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
             <ChevronRight className="size-5" aria-hidden />
           </button>
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-1 flex min-h-11 justify-center" aria-label="Choose campaign position">
-            {Array.from({ length: positionCount }, (_, index) => (
-              <button
-                key={index}
-                type="button"
-                onClick={() => goTo(index)}
-                aria-label={`Show campaigns ${index + 1} to ${Math.min(index + visibleCount, slides.length)}`}
-                aria-pressed={activePosition === index}
-                className="pointer-events-auto flex size-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                <span className={`block size-1.5 rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.3)] transition-[width,background-color] duration-200 ${activePosition === index ? "w-5 bg-white" : "bg-white/55"}`} />
-              </button>
-            ))}
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 flex min-h-11 justify-center" aria-label="Choose campaign position">
+            <div className="flex items-center rounded-full bg-black/40 px-1 backdrop-blur-sm">
+              {Array.from({ length: positionCount }, (_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => goTo(index)}
+                  aria-label={`Show campaigns ${index + 1} to ${Math.min(index + visibleCount, slides.length)}`}
+                  aria-pressed={activePosition === index}
+                  className="pointer-events-auto flex size-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  <span className={`block h-1.5 rounded-full transition-[width,background-color] duration-200 ${activePosition === index ? "w-5 bg-white" : "w-1.5 bg-white/60 hover:bg-white/80"}`} />
+                </button>
+              ))}
+            </div>
           </div>
         </>
       )}

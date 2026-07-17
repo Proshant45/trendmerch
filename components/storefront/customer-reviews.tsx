@@ -425,7 +425,7 @@ export default function CustomerReviews() {
                       <button
                         type="button"
                         onClick={() => setReviewType("service")}
-                        className={`py-2 text-xs font-semibold uppercase tracking-[0.14em] rounded border transition-all ${
+                        className={`py-2 text-xs font-semibold rounded border transition-all ${
                           reviewType === "service"
                             ? "border-foreground bg-foreground text-background"
                             : "border-border bg-muted text-muted-foreground hover:border-foreground/30"
@@ -437,7 +437,7 @@ export default function CustomerReviews() {
                         type="button"
                         onClick={() => setReviewType("product")}
                         disabled={purchasedProducts.length === 0}
-                        className={`py-2 text-xs font-semibold uppercase tracking-[0.14em] rounded border transition-all ${
+                        className={`py-2 text-xs font-semibold rounded border transition-all ${
                           purchasedProducts.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                         } ${
                           reviewType === "product"
@@ -550,7 +550,7 @@ export default function CustomerReviews() {
                   {/* Submit CTA */}
                   <button
                     type="submit"
-                    className="mt-2 w-full cursor-pointer rounded bg-foreground py-3 text-xs font-semibold uppercase tracking-[0.14em] text-background transition-all hover:bg-foreground/85 active:scale-[0.98]"
+                    className="mt-2 w-full cursor-pointer rounded bg-foreground py-3 text-xs font-semibold text-background transition-all hover:bg-foreground/85 active:scale-[0.98]"
                   >
                     Publish feedback
                   </button>

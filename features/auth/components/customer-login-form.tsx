@@ -84,17 +84,17 @@ export function CustomerLoginForm() {
         <button
           type="button"
           onClick={() => setStep("phone")}
-          className="inline-flex items-center text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:text-brand-accent-ink transition-colors self-start cursor-pointer mb-2"
+          className="inline-flex items-center self-start text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground cursor-pointer mb-2"
         >
           <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-          Change Phone Number
+          Change phone number
         </button>
 
         <div className="space-y-1.5">
-          <span className="text-[10px] font-mono text-zinc-500 block uppercase">
-            VERIFICATION CODE SENT TO
+          <span className="block text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground">
+            Verification code sent to
           </span>
-          <span className="text-sm font-black text-white font-mono">{phone}</span>
+          <span className="text-sm font-bold text-foreground font-mono">{phone}</span>
         </div>
 
         <FieldGroup>
@@ -102,7 +102,7 @@ export function CustomerLoginForm() {
             <FieldLabel htmlFor="customer-login-otp">Verification Code</FieldLabel>
             <InputGroup>
               <InputGroupAddon>
-                <KeyIcon className="text-zinc-500" aria-hidden="true" />
+                <KeyIcon className="text-muted-foreground" aria-hidden="true" />
               </InputGroupAddon>
               <InputGroupInput
                 id="customer-login-otp"
@@ -111,7 +111,7 @@ export function CustomerLoginForm() {
                 maxLength={6}
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                placeholder="E.G. 123456"
+                placeholder="123456"
                 disabled={isPending}
                 required
                 className="font-mono text-sm tracking-widest"
@@ -124,10 +124,10 @@ export function CustomerLoginForm() {
           type="submit"
           size="lg"
           disabled={isPending || otpCode.length !== 6}
-          className="bg-brand-accent text-white hover:bg-brand-accent-hover font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
+          className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-sm cursor-pointer mt-2"
         >
-          {isPending && <Loader2Icon className="animate-spin text-white" />}
-          VERIFY AND LOG IN
+          {isPending && <Loader2Icon className="animate-spin" />}
+          Verify and log in
         </Button>
       </form>
     )
@@ -140,7 +140,7 @@ export function CustomerLoginForm() {
           <FieldLabel htmlFor="customer-login-phone">Mobile Number</FieldLabel>
           <InputGroup>
             <InputGroupAddon>
-              <PhoneIcon className="text-zinc-500" aria-hidden="true" />
+              <PhoneIcon className="text-muted-foreground" aria-hidden="true" />
             </InputGroupAddon>
             <InputGroupInput
               id="customer-login-phone"
@@ -161,10 +161,10 @@ export function CustomerLoginForm() {
         type="submit"
         size="lg"
         disabled={isPending || !phone}
-        className="bg-brand-accent text-white hover:bg-brand-accent-hover font-black text-xs uppercase tracking-widest cursor-pointer mt-2"
+        className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-sm cursor-pointer mt-2"
       >
-        {isPending && <Loader2Icon className="animate-spin text-white" />}
-        SEND VERIFICATION CODE
+        {isPending && <Loader2Icon className="animate-spin" />}
+        Send verification code
       </Button>
     </form>
   )

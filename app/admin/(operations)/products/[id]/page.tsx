@@ -1,4 +1,4 @@
-import { BadgePercentIcon, ChevronLeftIcon, FileTextIcon, ImageIcon, ListTreeIcon, Settings2Icon } from "lucide-react"
+import { BadgePercentIcon, ChevronLeftIcon, FileTextIcon, ImageIcon, ListTreeIcon, Settings2Icon, SlidersHorizontalIcon } from "lucide-react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
@@ -12,6 +12,7 @@ import { ProductForm } from "@/features/catalog/components/product-form"
 import { ProductImageManager } from "@/features/catalog/components/product-image-manager"
 import { ProductOptionsManager } from "@/features/catalog/components/product-options-manager"
 import { ProductContentManager } from "@/features/catalog/components/product-content-manager"
+import { ProductSpecificationsManager } from "@/features/catalog/components/product-specifications-manager"
 import { ProductSaleManager } from "@/features/catalog/components/product-sale-manager"
 import { SellingModeManager } from "@/features/catalog/components/selling-mode-manager"
 import { getProduct, listCategories } from "@/lib/api/catalog"
@@ -28,6 +29,7 @@ type PageProps = {
 const tabs = [
   { id: "variants", label: "Options & Variants", icon: ListTreeIcon },
   { id: "details", label: "Product Details", icon: Settings2Icon },
+  { id: "specifications", label: "Specifications", icon: SlidersHorizontalIcon },
   { id: "images", label: "Images", icon: ImageIcon },
   { id: "content", label: "Storefront Content", icon: FileTextIcon },
   { id: "sales", label: "Special Sales", icon: BadgePercentIcon },
@@ -153,6 +155,13 @@ export default async function ProductDetailPage({ params, searchParams }: PagePr
             <CardContent className="pt-6">
               <ProductImageManager productId={product.id} productName={product.name} initialImages={product.images ?? []} />
             </CardContent>
+          </Card>
+        )}
+
+        {activeTab === "specifications" && (
+          <Card className="max-w-4xl rounded-md">
+            <CardHeader className="border-b"><CardTitle className="text-base">Specifications</CardTitle></CardHeader>
+            <CardContent className="pt-6"><ProductSpecificationsManager productId={product.id} initialSpecifications={product.specifications ?? []} /></CardContent>
           </Card>
         )}
 

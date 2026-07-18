@@ -139,13 +139,8 @@ export type Product = {
   description?: string
   short_description?: string
   long_description?: string
-  fabric?: string
-  gsm?: number | null
-  fit?: string
-  print_method?: string
-  care_instructions?: string
-  country_of_origin?: string
   content_sections?: ProductContentSection[]
+  specifications?: ProductSpecification[]
   sales?: ProductSale[]
   base_price: number // integer poisha
   status: ProductStatus
@@ -162,6 +157,13 @@ export type ProductContentSection = {
   section_type: string
   title: string
   body: string
+  sort_order: number
+}
+
+export type ProductSpecification = {
+  id: string
+  label: string
+  value: string
   sort_order: number
 }
 

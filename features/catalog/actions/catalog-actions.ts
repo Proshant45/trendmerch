@@ -32,6 +32,10 @@ import {
   updateProductContentSection,
   reorderProductContentSections,
   deleteProductContentSection,
+  createProductSpecification,
+  updateProductSpecification,
+  reorderProductSpecifications,
+  deleteProductSpecification,
   createProductSale,
   updateProductSale,
   deleteProductSale,
@@ -50,15 +54,8 @@ const baseProductSchema = z.object({
   category_id: z.string().uuid("Please select a valid category."),
   name: z.string().trim().min(1, "Name is required."),
   slug: z.string().trim().min(1, "Slug is required."),
-  description: z.string().trim().optional(),
   short_description: z.string().trim().optional(),
   long_description: z.string().trim().optional(),
-  fabric: z.string().trim().optional(),
-  gsm: z.preprocess((value) => value === "" ? undefined : Number(value), z.number().int().positive().optional()),
-  fit: z.string().trim().optional(),
-  print_method: z.string().trim().optional(),
-  care_instructions: z.string().trim().optional(),
-  country_of_origin: z.string().trim().optional(),
   base_price: z.preprocess(
     (val) => (val === "" ? undefined : Number(val)),
     z.number().int().min(0, "Base price must be a non-negative integer BDT."),
@@ -69,15 +66,8 @@ const updateProductSchema = z.object({
   category_id: z.string().uuid("Please select a valid category.").optional(),
   name: z.string().trim().min(1, "Name is required.").optional(),
   slug: z.string().trim().min(1, "Slug is required.").optional(),
-  description: z.string().trim().optional(),
   short_description: z.string().trim().optional(),
   long_description: z.string().trim().optional(),
-  fabric: z.string().trim().optional(),
-  gsm: z.preprocess((value) => value === "" ? null : Number(value), z.number().int().positive().nullable().optional()),
-  fit: z.string().trim().optional(),
-  print_method: z.string().trim().optional(),
-  care_instructions: z.string().trim().optional(),
-  country_of_origin: z.string().trim().optional(),
   base_price: z.preprocess(
     (val) => (val === "" || val === null ? undefined : Number(val)),
     z
@@ -131,15 +121,8 @@ export async function createProductAction(
     category_id: formData.get("category_id"),
     name: formData.get("name"),
     slug: formData.get("slug"),
-    description: formData.get("description"),
     short_description: formData.get("short_description"),
     long_description: formData.get("long_description"),
-    fabric: formData.get("fabric"),
-    gsm: formData.get("gsm"),
-    fit: formData.get("fit"),
-    print_method: formData.get("print_method"),
-    care_instructions: formData.get("care_instructions"),
-    country_of_origin: formData.get("country_of_origin"),
     base_price: formData.get("base_price"),
   })
 
@@ -175,15 +158,8 @@ export async function updateProductAction(
     category_id: formData.get("category_id"),
     name: formData.get("name"),
     slug: formData.get("slug"),
-    description: formData.get("description"),
     short_description: formData.get("short_description"),
     long_description: formData.get("long_description"),
-    fabric: formData.get("fabric"),
-    gsm: formData.get("gsm"),
-    fit: formData.get("fit"),
-    print_method: formData.get("print_method"),
-    care_instructions: formData.get("care_instructions"),
-    country_of_origin: formData.get("country_of_origin"),
     base_price: formData.get("base_price"),
     status: formData.get("status"),
   })
@@ -298,6 +274,47 @@ export async function deleteProductContentSectionAction(productId: string, secti
   const token = await requireAdminToken()
   try { await deleteProductContentSection(token, sectionId); revalidatePath(`/admin/products/${productId}`); return { ok: true, data: null } }
   catch (error) { return apiActionError(error, "Could not delete product content.") }
+}
+
+const productSpecificationSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  value: z.string().trim().min(1).max(500),
+  sort_order: z.number().int().min(0),
+})
+
+export async function saveProductSpecificationAction(productId: string, specificationId: string | null, input: unknown): Promise<CatalogActionResult<null>> {
+  const parsed = productSpecificationSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, message: "Enter a label up to 80 characters and a value up to 500 characters." }
+  const token = await requireAdminToken()
+  try {
+    if (specificationId) {
+      await updateProductSpecification(token, specificationId, { label: parsed.data.label, value: parsed.data.value })
+    } else {
+      await createProductSpecification(token, productId, parsed.data)
+    }
+    revalidatePath(`/admin/products/${productId}`)
+    revalidatePath(`/products`)
+    return { ok: true, data: null }
+  } catch (error) { return apiActionError(error, "Could not save product specification.") }
+}
+
+export async function reorderProductSpecificationsAction(productId: string, specificationIds: string[]): Promise<CatalogActionResult<null>> {
+  const token = await requireAdminToken()
+  try {
+    await reorderProductSpecifications(token, productId, specificationIds)
+    revalidatePath(`/admin/products/${productId}`)
+    return { ok: true, data: null }
+  } catch (error) { return apiActionError(error, "Could not reorder product specifications.") }
+}
+
+export async function deleteProductSpecificationAction(productId: string, specificationId: string): Promise<CatalogActionResult<null>> {
+  const token = await requireAdminToken()
+  try {
+    await deleteProductSpecification(token, specificationId)
+    revalidatePath(`/admin/products/${productId}`)
+    revalidatePath(`/products`)
+    return { ok: true, data: null }
+  } catch (error) { return apiActionError(error, "Could not delete product specification.") }
 }
 
 const productSaleSchema = z.object({

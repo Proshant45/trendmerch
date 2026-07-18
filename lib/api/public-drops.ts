@@ -100,7 +100,7 @@ async function loadStorefrontDrop(path: string): Promise<StorefrontDrop> {
           category: drop.theme ?? "Drop",
           merchandiseType: catalogProduct.merchandise_type ?? "Merchandise",
           inspiration: catalogProduct.inspiration ?? drop.theme,
-          specifications: catalogProduct.specifications,
+          specifications: catalogStorefrontProduct.specifications,
           variants,
           contentSections: catalogStorefrontProduct.contentSections,
         }

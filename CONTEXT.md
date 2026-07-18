@@ -26,6 +26,10 @@ _Avoid_: Artwork, trend
 A product-owned configurable axis such as size, color, material, finish, capacity, or closure.
 _Avoid_: Hardcoded universal size/color fields
 
+**Product specification**:
+An ordered descriptive label and plain-text display value owned by one Product, such as material, weight, capacity, finish, or country of origin; labels are unique within that Product and it does not create a purchasable variation.
+_Avoid_: Product option, content section, shared specification definition
+
 **Preorder**:
 An order placed for a product belonging to an active drop before production begins.
 _Avoid_: Booking, reserve order

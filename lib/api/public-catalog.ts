@@ -44,6 +44,7 @@ export type PublicProductOffer = {
 }
 
 export type PublicProductContentSection = { id: string; section_type: string; title: string; body: string; sort_order: number }
+export type PublicProductSpecification = { id: string; label: string; value: string; sort_order: number }
 
 export type PublicOptionValue = {
   id: string
@@ -78,20 +79,14 @@ export type PublicProduct = {
   description?: string
   short_description?: string
   long_description?: string
-  fabric?: string
-  gsm?: number
-  fit?: string
-  print_method?: string
-  care_instructions?: string
-  country_of_origin?: string
   content_sections?: PublicProductContentSection[]
+  specifications?: PublicProductSpecification[]
   base_price: number
   is_featured: boolean
   selling_mode: "ready_stock" | "preorder" | "unavailable"
   /** Optional vNext merchandising fields. The current backend may omit these. */
   merchandise_type?: string
   inspiration?: string
-  specifications?: Record<string, string>
   /** Optional vNext definitions used to give generic variant values semantic names. */
   options?: PublicProductOption[]
   availability: PublicAvailabilitySummary
@@ -272,14 +267,11 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
   }, null)
   const promotedOffer = variants.filter((variant) => variant.onSale).sort((a, b) => a.price - b.price)[0]
 
-  const specifications = Object.fromEntries([
-    ["Material", product.fabric],
-    ["Weight", product.gsm ? `${product.gsm} GSM` : undefined],
-    ["Fit", product.fit],
-    ["Decoration", product.print_method],
-    ["Origin", product.country_of_origin],
-    ["Care", product.care_instructions],
-  ].filter((entry): entry is [string, string] => Boolean(entry[1])))
+  const specifications = Object.fromEntries(
+    [...(product.specifications ?? [])]
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((specification) => [specification.label, specification.value]),
+  )
 
   return {
     id: product.slug,
@@ -299,7 +291,7 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
     category: "",
     merchandiseType: product.merchandise_type ?? "Merchandise",
     inspiration: product.inspiration,
-    specifications: { ...(product.specifications ?? {}), ...specifications },
+    specifications,
     variants,
     contentSections: [...(product.content_sections ?? [])].sort((a, b) => a.sort_order - b.sort_order),
   }

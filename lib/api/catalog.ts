@@ -9,6 +9,7 @@ import type {
   ProductVariant,
   ProductOption,
   ProductContentSection,
+  ProductSpecification,
   ProductSale,
 } from "@/lib/domain/catalog"
 
@@ -111,12 +112,6 @@ export type CreateProductInput = {
   description?: string
   short_description?: string
   long_description?: string
-  fabric?: string
-  gsm?: number | null
-  fit?: string
-  print_method?: string
-  care_instructions?: string
-  country_of_origin?: string
   base_price: number // integer poisha
 }
 
@@ -165,12 +160,6 @@ export type UpdateProductInput = {
   description?: string
   short_description?: string
   long_description?: string
-  fabric?: string
-  gsm?: number | null
-  fit?: string
-  print_method?: string
-  care_instructions?: string
-  country_of_origin?: string
   base_price?: number
   status?: ProductStatus
 }
@@ -197,6 +186,32 @@ export async function reorderProductContentSections(token: string, productId: st
 
 export async function deleteProductContentSection(token: string, id: string) {
   return apiFetch<void>(`/admin/product-content-sections/${id}`, { method: "DELETE", token })
+}
+
+export type ProductSpecificationInput = {
+  label: string
+  value: string
+  sort_order: number
+}
+
+export async function listProductSpecifications(token: string, productId: string) {
+  return apiFetch<ProductSpecification[]>(`/admin/products/${productId}/specifications`, { token })
+}
+
+export async function createProductSpecification(token: string, productId: string, input: ProductSpecificationInput) {
+  return apiFetch<ProductSpecification>(`/admin/products/${productId}/specifications`, { method: "POST", token, body: JSON.stringify(input) })
+}
+
+export async function updateProductSpecification(token: string, id: string, input: Omit<ProductSpecificationInput, "sort_order">) {
+  return apiFetch<ProductSpecification>(`/admin/product-specifications/${id}`, { method: "PUT", token, body: JSON.stringify(input) })
+}
+
+export async function reorderProductSpecifications(token: string, productId: string, specificationIds: string[]) {
+  return apiFetch<ProductSpecification[]>(`/admin/products/${productId}/specifications/order`, { method: "PUT", token, body: JSON.stringify({ specification_ids: specificationIds }) })
+}
+
+export async function deleteProductSpecification(token: string, id: string) {
+  return apiFetch<void>(`/admin/product-specifications/${id}`, { method: "DELETE", token })
 }
 
 export async function listProductSales(token: string, productId: string) {

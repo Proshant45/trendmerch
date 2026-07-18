@@ -12,7 +12,7 @@
 - **Risk**: MED
 - **Depends on**: plan 004 only for recommended sequencing; no code dependency
 - **Category**: migration / tech-debt
-- **Planned at**: commit `d816a0f`, 2026-07-18
+- **Planned at**: commit `df1accc`, refreshed 2026-07-18 after plans 004 and the drop-production changes landed
 
 ## Why this matters
 
@@ -20,7 +20,7 @@ Migration 0061 marks pre-existing non-draft drops as `legacy_lifecycle=true`, an
 
 ## Required assumption
 
-The operator stated on 2026-07-18 that the database was nuked. Before editing, confirm this means every database that will run the revised migration history is disposable or already contains no legacy drops. If any production, staging, developer, backup-restored, or customer-managed database must still upgrade from migrations 0060 or earlier, STOP: retain the compatibility path and use a later cleanup migration only after those rows are reconciled.
+The operator confirmed on 2026-07-18 that every production, staging, development, restored, and externally managed database can start from zero; none must upgrade through migration 0061. This satisfies the destructive migration-history prerequisite. Stop if contrary deployment evidence is discovered during execution.
 
 ## Current state
 
@@ -29,7 +29,7 @@ The operator stated on 2026-07-18 that the database was nuked. Before editing, c
 - `internal/drops/lifecycle.go:207-230` implements `ReconcileLegacy`; `commitDrop` rejects all other lifecycle commands for legacy rows.
 - `internal/drops/lifecycle.go:311+` has `LifecycleCommand.ReconcileLegacy` transaction behavior that clears the flag.
 - `internal/drops/repository.go:98-101` excludes legacy rows from automatic window processing.
-- `internal/drops/production.go:819-820` prevents production work on legacy rows.
+- `internal/drops/production.go:819-820` prevents production work on legacy rows after the committed production hardening in `a1dbc81`.
 - `internal/drops/handler.go:160-177` and `internal/server/routes.go:173` expose the admin reconciliation command.
 - `internal/drops/errors.go:46` defines `ErrLegacyLifecycle` and handler error mapping includes it.
 - `DropStatusFulfilled` in `internal/drops/types.go:22-24` is a separate source-compatibility alias for `production_complete`; remove it in this plan because the reset also removes persisted `fulfilled` rows and the lifecycle spec says `fulfilled` is not a status.
@@ -141,4 +141,3 @@ Remove the column from `docs/database-schema.md` and the ERD. Delete compatibili
 ## Maintenance notes
 
 Do not reintroduce migration provenance as permanent domain state. Future incompatible lifecycle migrations should use bounded operational migrations with an explicit removal condition.
-

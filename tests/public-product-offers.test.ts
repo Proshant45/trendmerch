@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { toStorefrontProduct, type PublicProduct } from "@/lib/api/public-catalog"
+import { toStorefrontProduct, toStorefrontVariant, type PublicProduct } from "@/lib/api/public-catalog"
 
 function product(sellingMode: PublicProduct["selling_mode"]): PublicProduct {
   return {
@@ -25,5 +25,26 @@ describe("public product offer classification", () => {
 
   it("keeps unavailable products presentation-only", () => {
     expect(toStorefrontProduct(product("unavailable")).offerKind).toBe("unavailable")
+  })
+})
+
+describe("canonical public variant contract", () => {
+  it("uses ordered option values and available stock without legacy wire fields", () => {
+    const variant = toStorefrontVariant({
+      id: "variant-1",
+      sku: "TEE-BLACK-M",
+      combination_key: "color:black|size:m",
+      resolved_price: 50_000,
+      offer: { price: 50_000, on_sale: false, discount_amount: 0, discount_percentage: 0 },
+      available_stock: 7,
+      option_values: [
+        { id: "medium", product_option_id: "size", label: "M", option_name: "Size", sort_order: 2 },
+        { id: "black", product_option_id: "color", label: "Black", option_name: "Color", swatch_hex: "#000000", sort_order: 1 },
+      ],
+    })
+
+    expect(variant.label).toBe("Black / M")
+    expect(variant.options.map((option) => option.name)).toEqual(["Color", "Size"])
+    expect(variant.availableStock).toBe(7)
   })
 })

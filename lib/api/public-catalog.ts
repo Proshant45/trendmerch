@@ -27,10 +27,6 @@ export type PublicVariant = {
   id: string
   sku?: string
   combination_key?: string
-  size?: string
-  color_name?: string
-  color_hex?: string
-  tshirt_type?: string
   resolved_price: number
   offer: PublicProductOffer
   available_stock: number
@@ -220,7 +216,7 @@ function normalizeVariantOptions(
         return {
         id: value.id,
         optionId: value.product_option_id,
-        name: definition?.name ?? value.option_name ?? inferLegacyOptionName(value, variant),
+        name: definition?.name ?? value.option_name ?? "Option",
         label: value.label,
         presentation: definition?.presentation_type ?? value.presentation_type ?? (value.swatch_hex ? "color" : value.image_url ? "image" : "text"),
         swatchHex: value.swatch_hex,
@@ -229,20 +225,7 @@ function normalizeVariantOptions(
       })
   }
 
-  const legacy: StorefrontOptionValue[] = []
-  if (variant.size) {
-    legacy.push({ id: `legacy-size-${variant.size}`, optionId: "legacy-size", name: "Size", label: variant.size, presentation: "text" })
-  }
-  if (variant.color_name) {
-    legacy.push({ id: `legacy-color-${variant.color_name}`, optionId: "legacy-color", name: "Color", label: variant.color_name, presentation: "color", swatchHex: variant.color_hex })
-  }
-  return legacy
-}
-
-function inferLegacyOptionName(value: PublicOptionValue, variant: PublicVariant): string {
-  if (variant.size && value.label === variant.size) return "Size"
-  if (variant.color_name && value.label === variant.color_name) return "Color"
-  return "Option"
+  return []
 }
 
 /**

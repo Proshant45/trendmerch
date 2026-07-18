@@ -212,21 +212,3 @@ export const deliveryStatusLabels: Record<DeliveryStatus, string> = {
   delivery_failed: "Delivery Failed",
   returned: "Returned to Warehouse",
 }
-
-// Transition Rules Matching Go Backend maps
-
-export const allowedOrderTransitions: Record<OrderStatus, OrderStatus[]> = {
-  pending_confirmation: ["confirmed", "cancelled"],
-  confirmed: ["processing", "production_pending", "cancelled"],
-  processing: ["ready_to_ship", "cancelled"],
-  production_pending: ["in_production", "cancelled"],
-  in_production: ["ready_to_ship", "cancelled"],
-  ready_to_ship: ["shipped", "cancelled"],
-  shipped: ["delivered", "returned", "cancelled"],
-  delivered: ["completed", "returned"],
-  completed: [],
-  cancelled: [],
-  returned: ["refunded"],
-  partially_returned: ["returned", "refunded"],
-  refunded: [],
-}

@@ -8,7 +8,6 @@ import { ApiError } from "@/lib/api/client"
 import {
   createOrder,
   updateOrder,
-  updateOrderStatus,
   confirmReadyStockOrder,
   confirmPreorder,
   approvePreorder,
@@ -39,7 +38,6 @@ import {
   PAYMENT_PLANS,
   type OrderType,
   type PaymentPlan,
-  type OrderStatus,
 } from "@/lib/domain/orders"
 import { takaToPoisha } from "@/lib/format/money"
 
@@ -242,22 +240,6 @@ export async function updateOrderAction(
   revalidatePath(`/admin/orders/${orderId}`)
   return {
     message: "Order updated successfully.",
-  }
-}
-
-export async function updateOrderStatusAction(
-  orderId: string,
-  status: OrderStatus,
-): Promise<{ ok: boolean; message: string }> {
-  const token = await requireAdminToken()
-
-  try {
-    await updateOrderStatus(token, orderId, status)
-    revalidatePath(`/admin/orders/${orderId}`)
-    revalidatePath("/admin/orders")
-    return { ok: true, message: "Order status transitioned successfully." }
-  } catch (error) {
-    return { ok: false, message: apiMessage(error, "Could not update order status.") }
   }
 }
 

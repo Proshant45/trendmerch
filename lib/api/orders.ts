@@ -118,14 +118,6 @@ export async function updateOrder(token: string, id: string, input: UpdateOrderI
   })
 }
 
-export async function updateOrderStatus(token: string, id: string, status: OrderStatus) {
-  return apiFetch<Order>(`/admin/orders/${id}/status`, {
-    method: "PUT",
-    token,
-    body: JSON.stringify({ status }),
-  })
-}
-
 function command<T>(token: string, path: string, body?: unknown, idempotencyKey = crypto.randomUUID()) {
   return apiFetch<T>(path, {
     method: "POST",

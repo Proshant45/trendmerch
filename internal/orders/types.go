@@ -224,9 +224,9 @@ type CatalogVariantInfo struct {
 	ProductID           string
 	SKU                 string
 	CombinationLabel    string
-	Size                string
-	ColorName           string
-	TShirtType          string
+	SizeSnapshot        string
+	ColorSnapshot       string
+	TShirtTypeSnapshot  string
 	PriceOverride       *int
 	SalePrice           *int
 	Active              bool

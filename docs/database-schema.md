@@ -1364,13 +1364,7 @@ Indexes:
 ```text
 id uuid [PK] NOT NULL
 product_id uuid [FK → products.id] NOT NULL
-size text NOT NULL
-color_name text NOT NULL
-color_hex text NULL
-tshirt_type text NOT NULL DEFAULT ''::text
 price_override integer NULL
-stock_quantity integer NOT NULL DEFAULT 0
-reserved_quantity integer NOT NULL DEFAULT 0
 active boolean NOT NULL DEFAULT true
 created_at timestamp with time zone NOT NULL DEFAULT now()
 updated_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1384,7 +1378,6 @@ Constraints:
 - `product_variants_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT
 - `product_variants_price_override_check`: CHECK (((price_override IS NULL) OR (price_override >= 0)))
 - `product_variants_shipping_weight_grams_check`: CHECK ((shipping_weight_grams > 0))
-- `product_variants_stock_quantity_check`: CHECK ((stock_quantity >= 0))
 
 Indexes:
 

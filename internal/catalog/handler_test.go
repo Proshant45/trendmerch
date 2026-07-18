@@ -87,7 +87,7 @@ func TestPublicListProductsReturnsActiveProductsWithAvailabilitySummary(t *testi
 	if err != nil {
 		t.Fatalf("unexpected active product error: %v", err)
 	}
-	repo.variants["default-"+active.ID].StockQuantity = 5
+	repo.variants["default-"+active.ID].AvailableStock = 5
 	if _, err := svc.CreateProductImage(t.Context(), active.ID, CreateProductImageRequest{ObjectKey: "products/" + active.ID + "/primary.webp", URL: "https://example.test/primary.webp", ImageType: ProductImageTypeMockup, IsPrimary: true}); err != nil {
 		t.Fatalf("unexpected image error: %v", err)
 	}

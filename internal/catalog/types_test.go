@@ -3,10 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"strings"
-	"sync"
 	"testing"
-
-	"gorm.io/gorm/schema"
 )
 
 func TestPublicProductContentDoesNotExposePersistenceFields(t *testing.T) {
@@ -51,17 +48,14 @@ func TestPublicProductResponseIncludesSellingMode(t *testing.T) {
 	}
 }
 
-func TestProductVariantTShirtTypeColumnMatchesMigration(t *testing.T) {
-	parsed, err := schema.Parse(&ProductVariant{}, &sync.Map{}, schema.NamingStrategy{})
+func TestVariantResponsesDoNotExposeLegacyIdentityOrStockFields(t *testing.T) {
+	payload, err := json.Marshal(ToVariantResponse(&ProductVariant{}, 0))
 	if err != nil {
-		t.Fatalf("failed to parse product variant schema: %v", err)
+		t.Fatal(err)
 	}
-
-	field := parsed.LookUpField("TShirtType")
-	if field == nil {
-		t.Fatal("expected ProductVariant.TShirtType to be present in GORM schema")
-	}
-	if field.DBName != "tshirt_type" {
-		t.Fatalf("expected TShirtType database column tshirt_type, got %s", field.DBName)
+	for _, field := range []string{"size", "color_name", "color_hex", "tshirt_type", "stock_quantity", "reserved_quantity"} {
+		if strings.Contains(string(payload), `"`+field+`"`) {
+			t.Fatalf("variant response leaked legacy field %q: %s", field, payload)
+		}
 	}
 }

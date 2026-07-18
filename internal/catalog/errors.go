@@ -35,7 +35,6 @@ var (
 	ErrInvalidShippingWeight          = errors.New("invalid shipping weight")
 	ErrInsufficientStock              = errors.New("insufficient stock")
 	ErrCategoryHasProducts            = errors.New("category has products")
-	ErrInvalidTShirtType              = errors.New("invalid tshirt type")
 	ErrInvalidProductImageType        = errors.New("invalid product image type")
 	ErrInvalidImageContentType        = errors.New("invalid image content type")
 	ErrInvalidImageContentLength      = errors.New("invalid image content length")

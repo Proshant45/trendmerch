@@ -245,14 +245,14 @@ func (cr *fakeCatalogReader) addVariant(id, productID, size, color string, price
 
 func (cr *fakeCatalogReader) addVariantWithActive(id, productID, size, color string, priceOverride *int, stock int, active bool) {
 	cr.variants[id] = &CatalogVariantInfo{
-		ID:             id,
-		ProductID:      productID,
-		Size:           size,
-		ColorName:      color,
-		TShirtType:     "regular",
-		PriceOverride:  priceOverride,
-		Active:         active,
-		AvailableStock: stock,
+		ID:                 id,
+		ProductID:          productID,
+		SizeSnapshot:       size,
+		ColorSnapshot:      color,
+		TShirtTypeSnapshot: "regular",
+		PriceOverride:      priceOverride,
+		Active:             active,
+		AvailableStock:     stock,
 	}
 	cr.stock[id] = stock
 	cr.reserved[id] = 0

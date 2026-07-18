@@ -33,7 +33,7 @@ Rules:
 - automated movements (dispatch, return-to-stock) reference their source and are idempotent
 - truthful on-hand may fall below reserved (shortage); shortages block new allocation and must be resolved by operators
 - reconciliation reports ledger vs cache discrepancies and never silently repairs them
-- legacy `product_variants.stock_quantity` / `reserved_quantity` columns are not the source of truth for new ready-stock flows
+- the legacy `product_variants.stock_quantity` / `reserved_quantity` columns were removed after the database reset; ready-stock flows read ledger-backed balances exclusively
 
 Catalog merchandising (price override, active flag) stays on the variant; stock identity is the variant’s SKU and inventory rows.
 
@@ -50,7 +50,7 @@ Costs:
 
 - more tables and transactional updates than counters alone
 - operators must use inventory APIs instead of editing stock fields on the product form
-- dual legacy columns remain until a cleanup migration drops them, which can confuse readers of old schema docs
+- the compatibility cleanup is complete, leaving one live inventory representation
 
 ## Alternatives Considered
 

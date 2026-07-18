@@ -22,7 +22,7 @@ Rules:
 - each product has an immutable **product code**; each variant has an immutable globally unique **SKU** and a stable `combination_key`
 - merchandising updates (price override, active flag) use a separate endpoint and do not rewrite option structure
 - once a variant identity has been used (orders, inventory movements, reservations), structural option-axis changes that would rewrite that identity are blocked; removing values deactivates variants and preserves history
-- legacy columns (`size`, `color_name`, `tshirt_type`) may remain for migration compatibility but are not the source of identity for new generic variants
+- the legacy columns (`size`, `color_name`, `color_hex`, `tshirt_type`) were removed after the database reset; ordered option values are the only live presentation source
 
 Presentation types for option values: `text`, `color` (optional swatch), `image` (optional image URL).
 

@@ -540,13 +540,13 @@ func (r *fakeRepository) DeleteProduct(ctx context.Context, id string) error {
 
 func (r *fakeRepository) CreateVariant(ctx context.Context, v *ProductVariant) error {
 	if v.ID == "" {
-		v.ID = "var-" + v.ProductID + "-" + v.Size + "-" + v.ColorName
+		v.ID = "var-" + v.ProductID + "-" + v.CombinationKey
 	}
 	if !v.Active {
 		v.Active = true
 	}
 	for _, vr := range r.variants {
-		if vr.ProductID == v.ProductID && vr.Size == v.Size && vr.ColorName == v.ColorName && vr.TShirtType == v.TShirtType {
+		if vr.ProductID == v.ProductID && vr.CombinationKey == v.CombinationKey {
 			return ErrDuplicateVariant
 		}
 	}
@@ -587,7 +587,7 @@ func (r *fakeRepository) ListVariantsByProduct(ctx context.Context, productID st
 
 func (r *fakeRepository) UpdateVariant(ctx context.Context, v *ProductVariant) error {
 	for _, vr := range r.variants {
-		if vr.ID != v.ID && vr.ProductID == v.ProductID && vr.Size == v.Size && vr.ColorName == v.ColorName && vr.TShirtType == v.TShirtType {
+		if vr.ID != v.ID && vr.ProductID == v.ProductID && vr.CombinationKey == v.CombinationKey {
 			return ErrDuplicateVariant
 		}
 	}
@@ -607,29 +607,27 @@ func (r *fakeRepository) UpdateProductVariantsShippingWeight(ctx context.Context
 
 func (r *fakeRepository) ReserveStock(ctx context.Context, variantID string, quantity int) error {
 	v, err := r.FindVariantByID(ctx, variantID)
-	if err != nil || !v.Active || v.AvailableStock() < quantity {
+	if err != nil || !v.Active || v.AvailableStock < quantity {
 		return ErrInsufficientStock
 	}
-	v.ReservedQuantity += quantity
+	v.AvailableStock -= quantity
 	return nil
 }
 
 func (r *fakeRepository) ReleaseStock(ctx context.Context, variantID string, quantity int) error {
 	v, err := r.FindVariantByID(ctx, variantID)
-	if err != nil || v.ReservedQuantity < quantity {
+	if err != nil {
 		return ErrInsufficientStock
 	}
-	v.ReservedQuantity -= quantity
+	v.AvailableStock += quantity
 	return nil
 }
 
 func (r *fakeRepository) ConsumeReservedStock(ctx context.Context, variantID string, quantity int) error {
-	v, err := r.FindVariantByID(ctx, variantID)
-	if err != nil || v.StockQuantity < quantity || v.ReservedQuantity < quantity {
+	_, err := r.FindVariantByID(ctx, variantID)
+	if err != nil {
 		return ErrInsufficientStock
 	}
-	v.StockQuantity -= quantity
-	v.ReservedQuantity -= quantity
 	return nil
 }
 

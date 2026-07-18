@@ -23,10 +23,6 @@ const (
 	ProductStatusPaused   = "paused"
 	ProductStatusArchived = "archived"
 
-	TShirtTypeRegular      = "regular"
-	TShirtTypeOversized    = "oversized"
-	TShirtTypeDropShoulder = "drop-shoulder"
-
 	ProductImageTypeMockup    = "mockup"
 	ProductImageTypeFlatlay   = "flatlay"
 	ProductImageTypeLifestyle = "lifestyle"
@@ -218,14 +214,9 @@ type ProductVariant struct {
 	ProductID           string               `gorm:"type:uuid;not null" json:"product_id"`
 	SKU                 string               `gorm:"type:text" json:"sku"`
 	CombinationKey      string               `gorm:"type:text" json:"combination_key"`
-	Size                string               `gorm:"type:text;not null" json:"size"`
-	ColorName           string               `gorm:"type:text;not null" json:"color_name"`
-	ColorHex            string               `gorm:"type:text" json:"color_hex,omitempty"`
-	TShirtType          string               `gorm:"column:tshirt_type;type:text;not null;default:regular" json:"tshirt_type"`
 	PriceOverride       *int                 `json:"price_override,omitempty"`
 	ShippingWeightGrams *int                 `json:"shipping_weight_grams,omitempty"`
-	StockQuantity       int                  `gorm:"not null;default:0" json:"stock_quantity"`
-	ReservedQuantity    int                  `gorm:"not null;default:0" json:"reserved_quantity"`
+	AvailableStock      int                  `gorm:"-" json:"available_stock"`
 	Active              bool                 `gorm:"not null;default:true" json:"active"`
 	CreatedAt           time.Time            `json:"created_at"`
 	UpdatedAt           time.Time            `json:"updated_at"`
@@ -246,15 +237,6 @@ func (v *ProductVariant) BeforeCreate(tx *gorm.DB) error {
 		v.Active = true
 	}
 	return nil
-}
-
-// AvailableStock returns the ready stock available for new orders.
-func (v *ProductVariant) AvailableStock() int {
-	available := v.StockQuantity - v.ReservedQuantity
-	if available < 0 {
-		return 0
-	}
-	return available
 }
 
 type ProductImage struct {
@@ -591,14 +573,9 @@ type VariantResponse struct {
 	ProductID           string               `json:"product_id"`
 	SKU                 string               `json:"sku"`
 	CombinationKey      string               `json:"combination_key"`
-	Size                string               `json:"size"`
-	ColorName           string               `json:"color_name"`
-	ColorHex            string               `json:"color_hex,omitempty"`
-	TShirtType          string               `json:"tshirt_type"`
 	PriceOverride       *int                 `json:"price_override,omitempty"`
 	ShippingWeightGrams *int                 `json:"shipping_weight_grams,omitempty"`
 	ResolvedPrice       int                  `json:"resolved_price"`
-	StockQuantity       int                  `json:"stock_quantity"`
 	AvailableStock      int                  `json:"available_stock"`
 	Active              bool                 `json:"active"`
 	CreatedAt           time.Time            `json:"created_at"`
@@ -658,10 +635,6 @@ type PublicVariantResponse struct {
 	ID             string               `json:"id"`
 	SKU            string               `json:"sku"`
 	CombinationKey string               `json:"combination_key"`
-	Size           string               `json:"size"`
-	ColorName      string               `json:"color_name"`
-	ColorHex       string               `json:"color_hex,omitempty"`
-	TShirtType     string               `json:"tshirt_type"`
 	ResolvedPrice  int                  `json:"resolved_price"`
 	Offer          ProductOffer         `json:"offer"`
 	AvailableStock int                  `json:"available_stock"`
@@ -761,15 +734,10 @@ func ToVariantResponse(v *ProductVariant, basePrice int) VariantResponse {
 		ProductID:           v.ProductID,
 		SKU:                 v.SKU,
 		CombinationKey:      v.CombinationKey,
-		Size:                v.Size,
-		ColorName:           v.ColorName,
-		ColorHex:            v.ColorHex,
-		TShirtType:          v.TShirtType,
 		PriceOverride:       priceOverride,
 		ShippingWeightGrams: v.ShippingWeightGrams,
 		ResolvedPrice:       resolved,
-		StockQuantity:       v.StockQuantity,
-		AvailableStock:      v.AvailableStock(),
+		AvailableStock:      v.AvailableStock,
 		Active:              v.Active,
 		CreatedAt:           v.CreatedAt,
 		UpdatedAt:           v.UpdatedAt,
@@ -791,28 +759,11 @@ func ToPublicProductResponse(p *Product) PublicProductResponse {
 		SellingMode:     p.SellingMode,
 		Availability:    availabilitySummary(p.Variants),
 	}
-	optionNamesByValueID := make(map[string]string)
-	for _, opt := range p.Options {
-		for _, val := range opt.Values {
-			optionNamesByValueID[val.ID] = opt.Name
-		}
-	}
 	for i := range p.Variants {
 		if !p.Variants[i].Active {
 			continue
 		}
 		variant := &p.Variants[i]
-		if variant.Size == "" || variant.ColorName == "" {
-			for _, val := range variant.OptionValues {
-				optName := optionNamesByValueID[val.ID]
-				if strings.EqualFold(optName, "size") {
-					variant.Size = val.Label
-				} else if strings.EqualFold(optName, "color") {
-					variant.ColorName = val.Label
-					variant.ColorHex = val.SwatchHex
-				}
-			}
-		}
 		resp.Variants = append(resp.Variants, ToPublicVariantResponse(variant, p.BasePrice, p.Sales, time.Now().UTC()))
 	}
 	for i := range p.Images {
@@ -854,13 +805,9 @@ func ToPublicVariantResponse(v *ProductVariant, basePrice int, sales []ProductSa
 		ID:             v.ID,
 		SKU:            v.SKU,
 		CombinationKey: v.CombinationKey,
-		Size:           v.Size,
-		ColorName:      v.ColorName,
-		ColorHex:       v.ColorHex,
-		TShirtType:     v.TShirtType,
 		ResolvedPrice:  resolved,
 		Offer:          ResolveProductOffer(basePrice, v.PriceOverride, v.ID, at, sales),
-		AvailableStock: v.AvailableStock(),
+		AvailableStock: v.AvailableStock,
 		OptionValues:   v.OptionValues,
 	}
 }
@@ -882,7 +829,7 @@ func availabilitySummary(variants []ProductVariant) AvailabilitySummary {
 			continue
 		}
 		summary.VariantCount++
-		available := variants[i].AvailableStock()
+		available := variants[i].AvailableStock
 		summary.AvailableStockTotal += available
 		if available > 0 {
 			summary.AvailableVariantCount++

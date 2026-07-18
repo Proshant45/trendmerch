@@ -643,13 +643,7 @@ erDiagram
     product_variants {
         uuid id PK
         uuid product_id FK
-        text size
-        text color_name
-        text color_hex
-        text tshirt_type
         integer price_override
-        integer stock_quantity
-        integer reserved_quantity
         boolean active
         timestamptz created_at
         timestamptz updated_at

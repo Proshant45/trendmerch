@@ -31,7 +31,7 @@ func TestReadyStockPublicationUsesDefaultInventoryAndActiveDropTerms(t *testing.
 	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status,selling_mode) VALUES (?,?,'Mode Product','mode-product',50000,'active','unavailable')", productID, categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("INSERT INTO product_variants (id,product_id,sku,size,color_name,active) VALUES (?,?,'MODE-1','M','Black',true)", variantID, productID).Error; err != nil {
+	if err := db.Exec("INSERT INTO product_variants (id,product_id,sku,combination_key,active) VALUES (?,?,'MODE-1','default',true)", variantID, productID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Exec("INSERT INTO inventory_locations (id,code,name) VALUES (?,'OTHER','Other')", otherLocationID).Error; err != nil {
@@ -118,7 +118,7 @@ func TestPreorderCheckoutAndCloseCommandsSerializeOnDrop(t *testing.T) {
 	}{
 		{"INSERT INTO categories (id,name,slug) VALUES (?,'Race','race-checkout')", []any{categoryID}},
 		{"INSERT INTO products (id,category_id,name,slug,base_price,status,selling_mode) VALUES (?,?,'Race Preorder','race-preorder',50000,'active','preorder')", []any{productID, categoryID}},
-		{"INSERT INTO product_variants (id,product_id,sku,size,color_name,active) VALUES (?,?,'RACE-M','M','Black',true)", []any{variantID, productID}},
+		{"INSERT INTO product_variants (id,product_id,sku,combination_key,active) VALUES (?,?,'RACE-M','default',true)", []any{variantID, productID}},
 		{"INSERT INTO customers (id,name,phone_raw,phone_normalized,email) VALUES (?,'Race Customer','01712345678','+8801712345678','race@example.com')", []any{customerID}},
 		{"INSERT INTO drops (id,code,name,slug,status,starts_at,closes_at,payment_rule,active_terms_version) VALUES (?,'RACE-CMD','Race Command','race-command','live',?,?,'advance_required',1)", []any{dropID, now, closeAt}},
 		{"INSERT INTO drop_term_versions (id,drop_id,version,state,starts_at,closes_at,estimated_delivery_start,estimated_delivery_end,payment_rule,correction_window_minutes) VALUES (?,?,1,'active',?,?,CURRENT_DATE+2,CURRENT_DATE+4,'advance_required',1440)", []any{termID, dropID, now, closeAt}},

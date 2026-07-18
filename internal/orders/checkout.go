@@ -277,7 +277,7 @@ func (s *readyStockCheckout) resolve(ctx context.Context, db *gorm.DB, zone, cod
 		}
 		lineTotal := unitPrice * input.Quantity
 		productID, variantID := variant.ProductID, variant.ID
-		items = append(items, OrderItem{ProductID: &productID, VariantID: &variantID, ProductNameSnapshot: product.Name, VariantLabelSnapshot: variant.CombinationLabel, TshirtTypeSnapshot: variant.TShirtType, SizeSnapshot: variant.Size, ColorSnapshot: variant.ColorName, UnitPrice: unitPrice, Quantity: input.Quantity, LineTotal: lineTotal, FulfillmentType: "stock", UnitShippingWeightGrams: variant.ShippingWeightGrams})
+		items = append(items, OrderItem{ProductID: &productID, VariantID: &variantID, ProductNameSnapshot: product.Name, VariantLabelSnapshot: variant.CombinationLabel, TshirtTypeSnapshot: variant.TShirtTypeSnapshot, SizeSnapshot: variant.SizeSnapshot, ColorSnapshot: variant.ColorSnapshot, UnitPrice: unitPrice, Quantity: input.Quantity, LineTotal: lineTotal, FulfillmentType: "stock", UnitShippingWeightGrams: variant.ShippingWeightGrams})
 		quoteItems = append(quoteItems, ReadyStockQuoteItem{VariantID: variant.ID, ProductID: variant.ProductID, ProductName: product.Name, VariantLabel: variant.CombinationLabel, UnitPrice: unitPrice, Quantity: input.Quantity, LineTotal: lineTotal, AvailableStock: variant.AvailableStock})
 	}
 	resolved := &resolvedCheckout{items: items, quoteItems: quoteItems, deliveryCharge: deliveryCharge}

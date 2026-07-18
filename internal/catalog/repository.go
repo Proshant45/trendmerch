@@ -538,11 +538,10 @@ func hydrateInventoryBalances(db *gorm.DB, products []Product) error {
 	}
 	type balance struct {
 		VariantID string
-		OnHand    int
-		Reserved  int
+		Available int
 	}
 	var balances []balance
-	if err := db.Table("inventory_balances").Select("variant_id,on_hand_quantity AS on_hand,reserved_quantity AS reserved").Where("variant_id IN ? AND location_id = ?", variantIDs, inventory.DefaultLocationID).Scan(&balances).Error; err != nil {
+	if err := db.Table("inventory_balances").Select("variant_id,GREATEST(0,on_hand_quantity-reserved_quantity) AS available").Where("variant_id IN ? AND location_id = ?", variantIDs, inventory.DefaultLocationID).Scan(&balances).Error; err != nil {
 		return err
 	}
 	byVariant := make(map[string]balance, len(balances))
@@ -552,8 +551,7 @@ func hydrateInventoryBalances(db *gorm.DB, products []Product) error {
 	for i := range products {
 		for j := range products[i].Variants {
 			item := byVariant[products[i].Variants[j].ID]
-			products[i].Variants[j].StockQuantity = item.OnHand
-			products[i].Variants[j].ReservedQuantity = item.Reserved
+			products[i].Variants[j].AvailableStock = item.Available
 		}
 	}
 	return nil
@@ -685,7 +683,7 @@ func (r *SQLRepository) VariantIsSellable(ctx context.Context, id string) (bool,
 
 func (r *SQLRepository) ListVariantsByProduct(ctx context.Context, productID string) ([]ProductVariant, error) {
 	var variants []ProductVariant
-	if err := r.db.WithContext(ctx).Where("product_id = ?", productID).Order("size asc, color_name asc").Find(&variants).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("product_id = ?", productID).Order("combination_key asc, sku asc").Find(&variants).Error; err != nil {
 		return nil, err
 	}
 	return variants, nil

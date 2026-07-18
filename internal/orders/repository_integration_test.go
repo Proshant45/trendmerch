@@ -37,7 +37,7 @@ func TestShippingWeightSnapshotBackfillOnlyRepairsMissingValues(t *testing.T) {
 	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status,selling_mode) VALUES (?,?,'Weighted Shirt','weighted-shirt',55000,'active','ready_stock')", productID, categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("INSERT INTO product_variants (id,product_id,size,color_name,shipping_weight_grams) VALUES (?,?,'M','Black',800)", variantID, productID).Error; err != nil {
+	if err := db.Exec("INSERT INTO product_variants (id,product_id,sku,combination_key,shipping_weight_grams) VALUES (?,?,'SHIP-M','default',800)", variantID, productID).Error; err != nil {
 		t.Fatal(err)
 	}
 	existingWeight := 450
@@ -92,7 +92,7 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if err := db.Exec("INSERT INTO products (id,category_id,name,slug,base_price,status,selling_mode) VALUES (?,?,'Ledger Shirt','ledger-shirt',55000,'active','ready_stock')", productID, categoryID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("INSERT INTO product_variants (id,product_id,size,color_name,stock_quantity) VALUES (?,?,'M','Black',0)", variantID, productID).Error; err != nil {
+	if err := db.Exec("INSERT INTO product_variants (id,product_id,sku,combination_key) VALUES (?,?,'ORDER-M','default')", variantID, productID).Error; err != nil {
 		t.Fatal(err)
 	}
 	stock := inventory.NewService(inventory.NewSQLStore(db))
@@ -484,7 +484,7 @@ func TestCatalogConcurrentUpdatesCannotDeactivateEveryVariantOfActiveProduct(t *
 	}
 	variantIDs := []string{"01980b53-aeaa-7000-8000-000000000028", "01980b53-aeaa-7000-8000-000000000029"}
 	for index, variantID := range variantIDs {
-		if err := db.Exec("INSERT INTO product_variants (id,product_id,sku,combination_key,size,color_name,tshirt_type,active) VALUES (?,?,?,?, '','','',true)", variantID, productID, "CONCURRENT-000"+string(rune('1'+index)), "combination-"+string(rune('1'+index))).Error; err != nil {
+		if err := db.Exec("INSERT INTO product_variants (id,product_id,sku,combination_key,active) VALUES (?,?,?,?,true)", variantID, productID, "CONCURRENT-000"+string(rune('1'+index)), "combination-"+string(rune('1'+index))).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -597,7 +597,7 @@ func TestOrderInventoryAndNumberingIntegration(t *testing.T) {
 	if err := db.Exec("INSERT INTO products (id, category_id, name, slug, base_price, status, selling_mode) VALUES (?, ?, 'Last Tee', 'last-tee', 500, 'active', 'ready_stock')", productID, categoryID).Error; err != nil {
 		t.Fatalf("seed product: %v", err)
 	}
-	if err := db.Exec("INSERT INTO product_variants (id, product_id, size, color_name, stock_quantity) VALUES (?, ?, 'L', 'Black', 1)", variantID, productID).Error; err != nil {
+	if err := db.Exec("INSERT INTO product_variants (id, product_id, sku, combination_key) VALUES (?, ?, 'LAST-L', 'default')", variantID, productID).Error; err != nil {
 		t.Fatalf("seed variant: %v", err)
 	}
 
@@ -659,12 +659,12 @@ func TestOrderInventoryAndNumberingIntegration(t *testing.T) {
 		t.Fatalf("expected one confirmation and one stock rejection, got success=%d stock_rejection=%d", succeeded, outOfStock)
 	}
 
-	var variant catalog.ProductVariant
-	if err := db.First(&variant, "id = ?", variantID).Error; err != nil {
-		t.Fatalf("reload variant: %v", err)
+	var balance struct{ OnHandQuantity, ReservedQuantity int }
+	if err := db.Table("inventory_balances").Where("variant_id = ? AND location_id = ?", variantID, inventory.DefaultLocationID).First(&balance).Error; err != nil {
+		t.Fatalf("reload inventory balance: %v", err)
 	}
-	if variant.StockQuantity != 1 || variant.ReservedQuantity != 1 {
-		t.Fatalf("expected stock/reserved 1/1, got %d/%d", variant.StockQuantity, variant.ReservedQuantity)
+	if balance.OnHandQuantity != 1 || balance.ReservedQuantity != 1 {
+		t.Fatalf("expected stock/reserved 1/1, got %d/%d", balance.OnHandQuantity, balance.ReservedQuantity)
 	}
 	var confirmed int64
 	if err := db.Model(&Order{}).Where("order_status = ?", OrderStatusConfirmed).Count(&confirmed).Error; err != nil {
@@ -682,11 +682,11 @@ func TestOrderInventoryAndNumberingIntegration(t *testing.T) {
 			t.Fatalf("transition confirmed order to %s: %v", status, err)
 		}
 	}
-	if err := db.First(&variant, "id = ?", variantID).Error; err != nil {
-		t.Fatalf("reload shipped variant: %v", err)
+	if err := db.Table("inventory_balances").Where("variant_id = ? AND location_id = ?", variantID, inventory.DefaultLocationID).First(&balance).Error; err != nil {
+		t.Fatalf("reload shipped inventory balance: %v", err)
 	}
-	if variant.StockQuantity != 0 || variant.ReservedQuantity != 0 {
-		t.Fatalf("expected shipped stock/reserved 0/0, got %d/%d", variant.StockQuantity, variant.ReservedQuantity)
+	if balance.OnHandQuantity != 0 || balance.ReservedQuantity != 0 {
+		t.Fatalf("expected shipped stock/reserved 0/0, got %d/%d", balance.OnHandQuantity, balance.ReservedQuantity)
 	}
 
 	const allocations = 12

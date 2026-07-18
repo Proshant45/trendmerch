@@ -123,4 +123,4 @@ Create migrations through the repository generator:
 make migration name=add_order_notes
 ```
 
-`0001_baseline.sql` is the post-reset production baseline, while `0002` through `0066` are intentionally retired. The generator therefore starts new migrations at `0067` and increments from the highest later migration. See [db/migrations/README.md](db/migrations/README.md) for the migration contract.
+`0001_baseline.sql` is the post-reset production baseline. The generator creates `0002` next and then increments from the highest migration present. The retired pre-reset chain remains available in Git history only. See [db/migrations/README.md](db/migrations/README.md) for the migration contract.

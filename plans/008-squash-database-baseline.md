@@ -27,4 +27,4 @@ The baseline preserves the current schema, the `btree_gist` extension, the main 
 
 ## Maintenance note
 
-Future schema changes start after the retired chain (at migration 0067 or later) so existing Goose histories and fresh baseline databases converge on the same next version.
+The reset starts a new active sequence: the immutable baseline is migration `0001`, and future schema changes continue with `0002` and later. The retired pre-reset chain remains available in Git history only.

@@ -15,7 +15,7 @@ if [[ ! "$migration_name" =~ ^[a-z][a-z0-9_]*$ ]]; then
 fi
 
 migration_dir="db/migrations"
-highest_version=66
+highest_version=0
 
 for migration_path in "$migration_dir"/[0-9][0-9][0-9][0-9]_*.sql; do
 	[[ -e "$migration_path" ]] || continue
@@ -26,6 +26,11 @@ for migration_path in "$migration_dir"/[0-9][0-9][0-9][0-9]_*.sql; do
 		highest_version=$numeric_version
 	fi
 done
+
+if (( highest_version == 0 )); then
+	echo "no numbered SQL migration found in $migration_dir" >&2
+	exit 1
+fi
 
 next_version=$((highest_version + 1))
 printf -v padded_version '%04d' "$next_version"

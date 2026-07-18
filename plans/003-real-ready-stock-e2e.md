@@ -3,17 +3,18 @@
 > **Executor instructions**: This is a cross-repository plan covering `/home/prosh/projects/trendmerch-api` and `/home/prosh/projects/trendmerch-web`. Preserve unrelated changes in both repositories. Run the real integration test with isolated disposable database state. Update the plan index when complete.
 >
 > **Drift checks (run first)**:
-> - Backend: `git diff --stat d816a0f..HEAD -- internal/orders internal/inventory internal/server cmd/api db/migrations`
-> - Frontend: `git diff --stat 6dccfe9..HEAD -- e2e playwright.config.ts package.json features/auth app/checkout components/storefront`
+> - Backend: `git diff --stat f28853a..HEAD -- internal/orders internal/inventory internal/server cmd/api db/migrations Makefile scripts`
+> - Frontend: `git diff --stat b86563f..HEAD -- e2e playwright.config.ts playwright.real.config.ts package.json features/auth app/checkout components/storefront scripts`
 
 ## Status
 
 - **Priority**: P0
 - **Effort**: M (one to two days)
 - **Risk**: MED — test orchestration touches authentication, database lifecycle, and two processes
-- **Depends on**: plans 001 and 002
+- **Depends on**: plans 001, 002, and 009
 - **Category**: tests
-- **Planned at**: frontend `6dccfe9`, backend `d816a0f`, 2026-07-17
+- **Planned at**: frontend `b86563f`, backend `f28853a`, refreshed 2026-07-18
+- **Execution**: DONE — backend `3150707`, frontend `0ae16f3`; the isolated real commerce gate, Docker-free tests, PostgreSQL integration suite, frontend unit/lint/build gates, and focused error-contract tests all pass
 
 ## Why this matters
 
@@ -21,11 +22,15 @@ The current Playwright lifecycle test uses `e2e/mock-api.mjs`, so it proves fron
 
 ## Current state
 
-- `playwright.config.ts:16-18` always starts `e2e/mock-api.mjs` and points Next.js to port 8181.
-- `e2e/storefront-lifecycle.spec.ts:7-23` covers ready-stock manual checkout but stops at mocked order creation.
+- `playwright.config.ts:16-18` keeps the fast mock suite on `e2e/mock-api.mjs`; preserve it.
+- `playwright.real.config.ts:3-29` starts only Next.js and requires an externally running API through `REAL_E2E_API_BASE_URL`.
+- `e2e/real-ready-stock.spec.ts:3-18` requires manually supplied customer/admin tokens, product slug, and variant ID.
+- `e2e/real-ready-stock.spec.ts:20-68` proves one browser checkout and admin confirmation against a real API, but does not own database setup, fixture creation, API lifecycle, oversell, cancellation, dispatch, reconciliation, or teardown.
+- `package.json:12` exposes `test:e2e:real`, but it is not yet the one-command isolated gate required below.
 - `internal/orders/repository_integration_test.go:79+` verifies inventory-ledger lifecycle directly in Go.
 - `internal/orders/repository_integration_test.go:590-675` proves two concurrent confirmations cannot reserve one unit twice.
 - Backend integration tests use `RUN_INTEGRATION=1`; `make itest` is the existing entry point.
+- Plan 009 made `make test` Docker-free and `make itest` the explicit PostgreSQL gate; CI now runs them separately.
 - Canonical behavior: checkout is non-binding; admin confirmation atomically creates stock reservations; dispatch consumes them.
 
 ## Scope

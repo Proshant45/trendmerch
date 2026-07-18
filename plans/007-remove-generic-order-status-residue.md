@@ -14,6 +14,7 @@
 - **Depends on**: plans 004–006 complete
 - **Category**: tech-debt
 - **Planned at**: backend `7470b3f`, frontend `fea4946`, 2026-07-18
+- **Execution**: DONE — backend `8d386d0`, frontend `df1d639`
 
 ## Why this matters
 
@@ -114,4 +115,3 @@ Run backend focused tests, frontend tests, lint, build, and `git diff --check` i
 ## Maintenance notes
 
 Future lifecycle changes must extend an explicit idempotent command rather than restoring a generic status setter.
-

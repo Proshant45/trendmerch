@@ -1,6 +1,6 @@
 # Plan 005: Remove legacy drop lifecycle reconciliation
 
-> **Executor instructions**: Work in `/home/prosh/projects/trendmerch-api`. Preserve all unrelated work. The working tree already had edits in `internal/drops/lifecycle.go`, `internal/drops/production.go`, and `internal/drops/production_test.go` when this plan was authored; inspect and preserve those hunks. Never use reset, checkout, clean, or whole-package formatting. Update plan 005 in `plans/README.md` when done.
+> **Executor instructions**: Work in isolated worktrees for `/home/prosh/projects/trendmerch-api` and `/home/prosh/projects/trendmerch-web`. Preserve all unrelated work, including the production hardening committed as backend `a1dbc81`. Never use reset, checkout, clean, or whole-package formatting. Update plan 005 in `plans/README.md` when done.
 >
 > **Drift check (run first)**: `git diff --stat d816a0f..HEAD -- internal/drops internal/server/routes.go db/migrations docs/database-schema.md docs/er-diagram.md`
 > If the database reset assumption below is not proven, stop before modifying migrations or compatibility behavior.
@@ -62,13 +62,21 @@ The canonical lifecycle vocabulary is `draft → scheduled → live → closed �
 - `docs/er-diagram.md`
 - `plans/README.md`
 
+Frontend files in scope after dependency discovery:
+
+- `/home/prosh/projects/trendmerch-web/lib/domain/drops.ts`
+- `/home/prosh/projects/trendmerch-web/lib/api/drops.ts`
+- `/home/prosh/projects/trendmerch-web/features/drops/actions/drops-actions.ts`
+- `/home/prosh/projects/trendmerch-web/features/drops/components/drop-status-manager.tsx`
+- `/home/prosh/projects/trendmerch-web/app/admin/(operations)/drops/[id]/page.tsx`
+
 **Out of scope**:
 
 - Rewriting or squashing the complete migration chain
 - Changing canonical drop transitions, readiness, finalization, or production behavior
 - Deleting historical audit/research documents merely because they mention old behavior
 - Existing unrelated storefront-collection or production changes
-- Frontend edits; report any frontend dependency instead
+- Other frontend lifecycle commands, drop status display, reconciliation/finalization UI, and production workspace behavior
 
 ## Git workflow
 
@@ -89,6 +97,12 @@ Confirm all upgrade-bearing databases have been reset or have no legacy rows. If
 Delete the route, handler method/request binding, lifecycle interface method, service implementation, error, and error mapping. Remove `ReconcileLegacy` from `LifecycleCommand` and simplify transaction logic so canonical commands no longer branch on it.
 
 **Verify**: `rg -n "ReconcileLegacy|reconcile-legacy|reconcile_legacy|ErrLegacyLifecycle" internal` returns no matches.
+
+### Step 2b: Remove the frontend compatibility surface
+
+Remove `legacy_lifecycle` from the frontend `Drop` contract, delete `reconcileLegacyDrop`, remove its action import/branch and the `reconcile_legacy` operation union member, delete the `legacyLifecycle` prop and conditional command from `DropStatusManager`, and stop passing the field from the drop detail page. Preserve all canonical lifecycle commands and the close-reconciliation/finalization UI.
+
+**Verify**: `rg -n "legacy_lifecycle|reconcile-legacy|reconcileLegacy|ReconcileLegacy|reconcile_legacy" --glob '*.{ts,tsx}'` returns no matches in the frontend.
 
 ### Step 3: Remove the legacy state from domain and persistence code
 
@@ -112,6 +126,12 @@ Remove the column from `docs/database-schema.md` and the ERD. Delete compatibili
 
 **Verify**: focused tests pass and the inventory command finds no live-code or generated-schema compatibility references.
 
+### Step 6: Verify the frontend
+
+Run `npm test`, `npm run lint`, and `npm run build` in the frontend worktree. Use an existing dependency tree copied into the disposable worktree if `npm ci` is unavailable; do not modify the user's main frontend working tree.
+
+**Verify**: all three commands exit 0.
+
 ## Test plan
 
 - Preserve existing lifecycle transition, idempotency, readiness, automatic window, finalization, and production tests.
@@ -125,7 +145,10 @@ Remove the column from `docs/database-schema.md` and the ERD. Delete compatibili
 - [ ] No application symbol, route, response field, or schema column represents legacy drop lifecycle.
 - [ ] `fulfilled` is not accepted or emitted as a drop status.
 - [ ] Canonical lifecycle behavior is unchanged and tested.
+- [ ] The frontend has no legacy flag, API call, action branch, prop, or reconciliation command.
+- [ ] Canonical drop reconciliation/finalization and production UI remain.
 - [ ] Fresh migration application succeeds.
+- [ ] Frontend tests, lint, and build pass.
 - [ ] Focused tests pass; integration status is accurately reported.
 - [ ] Pre-existing uncommitted drop work is preserved.
 
@@ -133,7 +156,7 @@ Remove the column from `docs/database-schema.md` and the ERD. Delete compatibili
 
 - Any retained database still needs to upgrade old drops.
 - Migration files are immutable in the actual deployment process.
-- A frontend client depends on `legacy_lifecycle` or `/reconcile-legacy`.
+- Additional frontend consumers require replacement semantics rather than deletion.
 - Existing uncommitted drop changes conflict and cannot be preserved.
 - Removing the alias changes the persisted canonical string.
 - Verification fails twice after a reasonable correction.

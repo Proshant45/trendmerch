@@ -679,28 +679,6 @@ func (h *Handler) UpdateOrder(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-func (h *Handler) UpdateOrderPaymentStatus(c *gin.Context) {
-	id := c.Param("id")
-	if id == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing order id"})
-		return
-	}
-
-	var req UpdatePaymentStatusRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
-		return
-	}
-
-	resp, err := h.svc.UpdateOrderPaymentStatus(c.Request.Context(), id, req)
-	if err != nil {
-		h.writeError(c, err)
-		return
-	}
-
-	c.JSON(http.StatusOK, resp)
-}
-
 // --- Error Helper ---
 
 func (h *Handler) writeError(c *gin.Context, err error) {

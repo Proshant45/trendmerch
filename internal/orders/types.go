@@ -556,10 +556,6 @@ type UpdateOrderRequest struct {
 	NotesAdmin             *string `json:"notes_admin"`
 }
 
-type UpdatePaymentStatusRequest struct {
-	Status string `json:"status" binding:"required"`
-}
-
 type ReadyStockCheckoutItemRequest struct {
 	VariantID string `json:"variant_id" binding:"required"`
 	Quantity  int    `json:"quantity" binding:"required,min=1"`

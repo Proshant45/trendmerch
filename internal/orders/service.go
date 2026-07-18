@@ -21,7 +21,6 @@ type Service interface {
 	GetOrderByNumber(ctx context.Context, number string) (*OrderResponse, error)
 	ListOrders(ctx context.Context, filter OrderFilter) (*OrderListResponse, error)
 	UpdateOrder(ctx context.Context, id string, req UpdateOrderRequest) (*OrderResponse, error)
-	UpdateOrderPaymentStatus(ctx context.Context, id string, req UpdatePaymentStatusRequest) (*OrderResponse, error)
 	CreateReadyStockCheckout(ctx context.Context, customerID string, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error)
 	ListOrdersByCustomer(ctx context.Context, customerID string, page, limit int) (*CustomerOrderListResponse, error)
 }
@@ -718,38 +717,6 @@ func hasInvoiceAffectingUpdate(req UpdateOrderRequest) bool {
 		req.BillingName != nil || req.BillingAddress != nil || req.DeliveryAddress != nil ||
 		req.District != nil || req.Area != nil || req.DeliveryZone != nil || req.Discount != nil ||
 		req.PaymentPlan != nil || req.PrimaryPaymentMethod != nil || req.RemainingPaymentMethod != nil
-}
-
-func (s *service) UpdateOrderPaymentStatus(ctx context.Context, id string, req UpdatePaymentStatusRequest) (*OrderResponse, error) {
-	o, err := s.repo.FindOrderByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-
-	newStatus := strings.ToLower(strings.TrimSpace(req.Status))
-	if !CanTransitionPayment(o.PaymentStatus, newStatus) {
-		return nil, ErrInvalidPaymentTransition
-	}
-
-	o.PaymentStatus = newStatus
-
-	// Recalculate amount due based on verification rules
-	if newStatus == PaymentStatusPaid || newStatus == PaymentStatusCODReceived {
-		o.AmountDue = 0
-	} else if newStatus == PaymentStatusAdvancePaid {
-		due := o.Total - o.AdvanceRequired
-		if due < 0 {
-			due = 0
-		}
-		o.AmountDue = due
-	}
-
-	if err := s.repo.UpdateOrder(ctx, o); err != nil {
-		return nil, err
-	}
-
-	resp := ToOrderResponse(o)
-	return &resp, nil
 }
 
 func (s *service) CreateReadyStockCheckout(ctx context.Context, customerID string, req CreateReadyStockCheckoutRequest) (*ReadyStockCheckoutConfirmationResponse, error) {

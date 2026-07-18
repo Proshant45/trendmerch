@@ -1328,57 +1328,6 @@ func TestUpdateOrderStatusRollsBackReservedStockOnPartialFailure(t *testing.T) {
 }
 */
 
-func TestUpdateOrderPaymentStatusCalculations(t *testing.T) {
-	repo := newFakeRepository()
-	cr := newFakeCatalogReader()
-	dr := newFakeDropReader()
-
-	cr.addProduct("prod-1", "Tee", 50000)
-	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
-
-	svc := testNewService(repo, cr, dr)
-
-	req := CreateOrderRequest{
-		CustomerName:     "Ahmed",
-		CustomerPhoneRaw: "01712345678",
-		DeliveryAddress:  "Dhaka",
-		DeliveryZone:     DeliveryZoneInsideDhaka,
-		OrderType:        OrderTypeReadyStock,
-		PaymentPlan:      PaymentPlanAdvanceThenCOD,
-		Items: []CreateOrderItemRequest{
-			{ProductID: "prod-1", VariantID: "var-1", Quantity: 1},
-		},
-	}
-
-	resp, _ := svc.CreateOrder(t.Context(), req)
-
-	if resp.AmountDue != 58000 {
-		t.Errorf("expected initial amount due 58000, got %d", resp.AmountDue)
-	}
-
-	// Transition to advance_paid
-	resp2, err := svc.UpdateOrderPaymentStatus(t.Context(), resp.ID, UpdatePaymentStatusRequest{
-		Status: PaymentStatusAdvancePaid,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if resp2.AmountDue != 38000 { // 58000 - 20000 poisha (৳200 default advance)
-		t.Errorf("expected amount due after advance 38000, got %d", resp2.AmountDue)
-	}
-
-	// Transition to paid
-	resp3, err := svc.UpdateOrderPaymentStatus(t.Context(), resp.ID, UpdatePaymentStatusRequest{
-		Status: PaymentStatusPaid,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if resp3.AmountDue != 0 {
-		t.Errorf("expected amount due after full payment 0, got %d", resp3.AmountDue)
-	}
-}
-
 func TestUpdateOrderPendingOnly(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()

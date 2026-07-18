@@ -26,5 +26,6 @@ export default defineConfig({
       NEXT_PUBLIC_API_BASE_URL: apiBaseURL,
       API_BASE_URL: apiBaseURL,
     },
+    timeout: 120_000,
   },
 })

@@ -687,7 +687,9 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, customer.ErrCustomerNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
-	case errors.Is(err, ErrDuplicateOrderNum):
+	case errors.Is(err, ErrDuplicateOrderNum),
+		errors.Is(err, ErrInsufficientStock),
+		errors.Is(err, inventory.ErrInsufficientAvailable):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, documents.ErrBusinessProfileIncomplete):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
@@ -699,7 +701,6 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrMixedDrops),
 		errors.Is(err, ErrOrderNotModifiable),
 		errors.Is(err, ErrInvalidPhoneNumber),
-		errors.Is(err, ErrInsufficientStock),
 		errors.Is(err, ErrInvalidPricing),
 		errors.Is(err, ErrDropNotLive),
 		errors.Is(err, ErrPreorderVariantUnavailable),
@@ -711,7 +712,6 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrAlreadyDispatched),
 		errors.Is(err, ErrCatalogItemUnsellable),
 		errors.Is(err, ErrReservationCoverage),
-		errors.Is(err, inventory.ErrInsufficientAvailable),
 		errors.Is(err, inventory.ErrInsufficientOnHand),
 		errors.Is(err, inventory.ErrIdempotencyConflict),
 		errors.Is(err, ErrInvalidPaymentAmount),

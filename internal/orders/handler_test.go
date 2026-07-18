@@ -9,7 +9,32 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"trendmerch-api/internal/inventory"
 )
+
+func TestWriteErrorMapsInsufficientStockToConflict(t *testing.T) {
+	for _, err := range []error{ErrInsufficientStock, inventory.ErrInsufficientAvailable} {
+		t.Run(err.Error(), func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+
+			(&Handler{}).writeError(ctx, err)
+
+			if recorder.Code != http.StatusConflict {
+				t.Fatalf("expected status 409, got %d: %s", recorder.Code, recorder.Body.String())
+			}
+			var body map[string]string
+			if decodeErr := json.Unmarshal(recorder.Body.Bytes(), &body); decodeErr != nil {
+				t.Fatalf("decode response: %v", decodeErr)
+			}
+			if body["error"] != err.Error() {
+				t.Fatalf("expected error %q, got %q", err.Error(), body["error"])
+			}
+		})
+	}
+}
 
 func TestCreateOrderHandlerReturnsCreated(t *testing.T) {
 	gin.SetMode(gin.TestMode)

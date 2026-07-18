@@ -48,6 +48,10 @@ itest:
 	@echo "Running PostgreSQL integration tests with RUN_INTEGRATION=1..."
 	@RUN_INTEGRATION=1 go test ./internal/database ./internal/orders ./internal/server -count=1 -v
 
+# Run the isolated real-API/PostgreSQL/browser commerce release gate.
+commerce-e2e:
+	@./scripts/commerce-e2e.sh
+
 # Clean the binary
 clean:
 	@echo "Cleaning..."
@@ -70,4 +74,4 @@ watch:
             fi; \
         fi
 
-.PHONY: all build run seed migration test clean watch docker-run docker-down itest
+.PHONY: all build run seed migration test clean watch docker-run docker-down itest commerce-e2e

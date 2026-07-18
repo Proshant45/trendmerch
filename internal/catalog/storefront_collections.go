@@ -142,9 +142,12 @@ type PublicHomepageSectionResponse struct {
 	ActionLabel string                              `json:"action_label"`
 	SortOrder   int                                 `json:"sort_order"`
 	Collection  *PublicStorefrontCollectionResponse `json:"collection,omitempty"`
+	Products    []PublicProductResponse             `json:"products,omitempty"`
 }
 type PublicHomepageResponse struct {
-	Sections []PublicHomepageSectionResponse `json:"sections"`
+	HeroSlides []PublicHeroSlideResponse       `json:"hero_slides"`
+	Categories []PublicCategoryResponse        `json:"categories"`
+	Sections   []PublicHomepageSectionResponse `json:"sections"`
 }
 
 func validCollectionStatus(status string) bool {
@@ -441,16 +444,47 @@ func (s *service) ReorderHomepageSections(ctx context.Context, req ReorderHomepa
 }
 func (s *service) GetPublicHomepage(ctx context.Context) (*PublicHomepageResponse, error) {
 	now := time.Now()
+	heroSlides, err := s.ListPublicHeroSlides(ctx)
+	if err != nil {
+		return nil, err
+	}
+	categories, err := s.ListPublicCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	latest, err := s.ListPublicProducts(ctx, PublicProductFilter{Page: 1, Limit: 6, Sort: PublicProductSortNewest, SellingMode: PublicProductSellingModeReadyStock})
+	if err != nil {
+		return nil, err
+	}
+	featured := true
+	trending, err := s.ListPublicProducts(ctx, PublicProductFilter{Featured: &featured, Page: 1, Limit: 3, Sort: PublicProductSortNewest, SellingMode: PublicProductSellingModeReadyStock})
+	if err != nil {
+		return nil, err
+	}
+	saleCandidates, err := s.ListPublicProducts(ctx, PublicProductFilter{Page: 1, Limit: 24, Sort: PublicProductSortNewest, SellingMode: PublicProductSellingModeReadyStock})
+	if err != nil {
+		return nil, err
+	}
 	sections, err := s.repo.ListHomepageSections(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := PublicHomepageResponse{Sections: []PublicHomepageSectionResponse{}}
+	out := PublicHomepageResponse{HeroSlides: heroSlides, Categories: categories, Sections: []PublicHomepageSectionResponse{}}
 	for _, section := range sections {
 		if !section.Enabled {
 			continue
 		}
 		item := PublicHomepageSectionResponse{ID: section.ID, Kind: section.Kind, Title: section.Title, Description: section.Description, ActionLabel: section.ActionLabel, SortOrder: section.SortOrder}
+		switch section.Kind {
+		case "new_arrivals":
+			item.Products = takePublicProducts(latest.Data, 0, 3)
+		case "fresh_formats":
+			item.Products = takePublicProducts(latest.Data, 3, 6)
+		case "trending_now":
+			item.Products = takePublicProducts(trending.Data, 0, 3)
+		case "on_sale":
+			item.Products = takeSaleProducts(saleCandidates.Data, 3)
+		}
 		if section.CollectionID != nil {
 			collection, err := s.repo.FindStorefrontCollectionByID(ctx, *section.CollectionID)
 			if err != nil || collection.Status != StorefrontCollectionStatusActive || (collection.StartsAt != nil && collection.StartsAt.After(now)) || (collection.EndsAt != nil && !collection.EndsAt.After(now)) {
@@ -468,6 +502,36 @@ func (s *service) GetPublicHomepage(ctx context.Context) (*PublicHomepageRespons
 		out.Sections = append(out.Sections, item)
 	}
 	return &out, nil
+}
+
+func takePublicProducts(products []PublicProductResponse, start, end int) []PublicProductResponse {
+	if start >= len(products) {
+		return []PublicProductResponse{}
+	}
+	if end > len(products) {
+		end = len(products)
+	}
+	return append([]PublicProductResponse(nil), products[start:end]...)
+}
+
+func takeSaleProducts(products []PublicProductResponse, limit int) []PublicProductResponse {
+	out := make([]PublicProductResponse, 0, limit)
+	for _, product := range products {
+		onSale := false
+		for _, variant := range product.Variants {
+			if variant.Offer.OnSale {
+				onSale = true
+				break
+			}
+		}
+		if onSale {
+			out = append(out, product)
+			if len(out) == limit {
+				break
+			}
+		}
+	}
+	return out
 }
 
 func toStorefrontCollectionResponse(value *StorefrontCollection) StorefrontCollectionResponse {

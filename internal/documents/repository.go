@@ -104,6 +104,10 @@ func (r *repository) upsertProfile(ctx context.Context, input BusinessProfileInp
 	existing.Email = strings.TrimSpace(input.Email)
 	existing.LogoURL = strings.TrimSpace(input.LogoURL)
 	existing.TaxIdentifier = strings.TrimSpace(input.TaxIdentifier)
+	existing.TradeLicenseNumber = strings.TrimSpace(input.TradeLicenseNumber)
+	if len([]rune(existing.TradeLicenseNumber)) > 160 {
+		return nil, ErrInvalidDocumentAmount
+	}
 	existing.TaxInvoiceEnabled = false
 	existing.Currency = "BDT"
 	existing.Timezone = "Asia/Dhaka"

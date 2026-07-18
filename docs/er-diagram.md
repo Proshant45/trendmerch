@@ -23,9 +23,60 @@ erDiagram
         text currency
         text timezone
         text tax_identifier
+        text trade_license_number
         boolean tax_invoice_enabled
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    business_social_links {
+        uuid id PK
+        uuid business_profile_id FK
+        text platform
+        text url
+        boolean enabled
+        integer sort_order
+    }
+
+    storefront_announcements {
+        uuid id PK
+        text message
+        boolean enabled
+        integer sort_order
+    }
+
+    email_subscriptions {
+        uuid id PK
+        text email UK
+        text status
+        timestamptz consented_at
+        timestamptz unsubscribed_at
+    }
+
+    email_subscription_events {
+        uuid id PK
+        uuid subscription_id FK
+        text event_type
+        uuid actor_id FK
+        timestamptz occurred_at
+    }
+
+    support_requests {
+        uuid id PK
+        text reference_number UK
+        uuid customer_id FK
+        uuid order_id FK
+        uuid assigned_user_id FK
+        text status
+        text priority
+    }
+
+    support_request_entries {
+        uuid id PK
+        uuid support_request_id FK
+        uuid created_by FK
+        text entry_type
+        text body
     }
 
     categories {
@@ -892,6 +943,14 @@ erDiagram
     customers ||--o{ product_reviews : "product_reviews_customer_id_fkey / DELETE CASCADE"
     customers ||--o| service_reviews : "service_reviews_customer_id_fkey / DELETE CASCADE"
     deliveries o|--o{ courier_events : "courier_events_delivery_id_fkey / DELETE RESTRICT"
+    business_profiles ||--o{ business_social_links : "business_social_links_business_profile_id_fkey / DELETE CASCADE"
+    email_subscriptions ||--o{ email_subscription_events : "email_subscription_events_subscription_id_fkey / DELETE RESTRICT"
+    customers o|--o{ support_requests : "support_requests_customer_id_fkey / DELETE SET NULL"
+    orders o|--o{ support_requests : "support_requests_order_id_fkey / DELETE RESTRICT"
+    support_requests ||--o{ support_request_entries : "support_request_entries_support_request_id_fkey / DELETE RESTRICT"
+    users o|--o{ support_requests : "support_requests_assigned_user_id_fkey / DELETE SET NULL"
+    users ||--o{ support_request_entries : "support_request_entries_created_by_fkey / DELETE RESTRICT"
+    users o|--o{ email_subscription_events : "email_subscription_events_actor_id_fkey / DELETE SET NULL"
     deliveries ||--o{ delivery_attempts : "delivery_attempts_delivery_id_fkey / DELETE RESTRICT"
     drop_products ||--o{ drop_variants : "drop_variants_drop_product_id_fkey / DELETE CASCADE"
     drop_term_products ||--o{ drop_term_variants : "drop_term_variants_term_product_id_fkey / DELETE RESTRICT"

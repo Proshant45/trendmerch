@@ -24,31 +24,33 @@ const (
 )
 
 type BusinessProfile struct {
-	ID                string    `gorm:"type:uuid;primaryKey" json:"id"`
-	TradingName       string    `json:"trading_name"`
-	LegalName         string    `json:"legal_name,omitempty"`
-	Address           string    `json:"address"`
-	Phone             string    `json:"phone"`
-	Email             string    `json:"email,omitempty"`
-	LogoURL           string    `json:"logo_url,omitempty"`
-	Currency          string    `json:"currency"`
-	Timezone          string    `json:"timezone"`
-	TaxIdentifier     string    `json:"tax_identifier,omitempty"`
-	TaxInvoiceEnabled bool      `json:"tax_invoice_enabled"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID                 string    `gorm:"type:uuid;primaryKey" json:"id"`
+	TradingName        string    `json:"trading_name"`
+	LegalName          string    `json:"legal_name,omitempty"`
+	Address            string    `json:"address"`
+	Phone              string    `json:"phone"`
+	Email              string    `json:"email,omitempty"`
+	LogoURL            string    `json:"logo_url,omitempty"`
+	Currency           string    `json:"currency"`
+	Timezone           string    `json:"timezone"`
+	TaxIdentifier      string    `json:"tax_identifier,omitempty"`
+	TradeLicenseNumber string    `json:"trade_license_number,omitempty"`
+	TaxInvoiceEnabled  bool      `json:"tax_invoice_enabled"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 func (BusinessProfile) TableName() string { return "business_profiles" }
 
 type BusinessProfileInput struct {
-	TradingName   string `json:"trading_name"`
-	LegalName     string `json:"legal_name"`
-	Address       string `json:"address"`
-	Phone         string `json:"phone"`
-	Email         string `json:"email"`
-	LogoURL       string `json:"logo_url"`
-	TaxIdentifier string `json:"tax_identifier"`
+	TradingName        string `json:"trading_name"`
+	LegalName          string `json:"legal_name"`
+	Address            string `json:"address"`
+	Phone              string `json:"phone"`
+	Email              string `json:"email"`
+	LogoURL            string `json:"logo_url"`
+	TaxIdentifier      string `json:"tax_identifier"`
+	TradeLicenseNumber string `json:"trade_license_number"`
 }
 
 const (

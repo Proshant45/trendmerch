@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -72,5 +73,29 @@ func TestHomepageReorderRequiresEverySectionExactlyOnce(t *testing.T) {
 	service := NewService(repo)
 	if _, err := service.ReorderHomepageSections(t.Context(), ReorderHomepageSectionsRequest{SectionIDs: []string{"one", "one"}}); err != ErrInvalidHomepageSection {
 		t.Fatalf("expected exact reorder validation, got %v", err)
+	}
+}
+
+func TestPublicHomepageIncludesDiscoveryPayloads(t *testing.T) {
+	repo := newFakeRepository()
+	repo.categories["category"] = &Category{ID: "category", Name: "T-shirts", Slug: "t-shirts", Status: CategoryStatusActive}
+	repo.heroSlides["hero"] = &HeroSlide{ID: "hero", Status: HeroSlideStatusActive, SortOrder: 0}
+	for index := 0; index < 7; index++ {
+		id := fmt.Sprintf("product-%d", index)
+		repo.products[id] = &Product{ID: id, CategoryID: "category", Name: id, Slug: id, Status: ProductStatusActive, SellingMode: PublicProductSellingModeReadyStock, IsFeatured: index == 0, CreatedAt: time.Now().Add(time.Duration(index) * time.Minute)}
+	}
+	repo.homepageSections["new"] = &HomepageSection{ID: "new", Kind: "new_arrivals", Title: "New", Enabled: true}
+	repo.homepageSections["fresh"] = &HomepageSection{ID: "fresh", Kind: "fresh_formats", Title: "Fresh", Enabled: true, SortOrder: 10}
+	repo.homepageSections["trending"] = &HomepageSection{ID: "trending", Kind: "trending_now", Title: "Trending", Enabled: true, SortOrder: 20}
+
+	homepage, err := NewService(repo).GetPublicHomepage(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(homepage.HeroSlides) != 1 || len(homepage.Categories) != 1 {
+		t.Fatalf("expected hero and category discovery payloads, got %#v", homepage)
+	}
+	if len(homepage.Sections) != 3 || len(homepage.Sections[0].Products) != 3 || len(homepage.Sections[1].Products) != 3 || len(homepage.Sections[2].Products) != 1 {
+		t.Fatalf("unexpected section product payloads: %#v", homepage.Sections)
 	}
 }

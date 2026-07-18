@@ -2,6 +2,7 @@ package courier
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,6 +15,31 @@ type fakeAdminReader struct {
 	summary *AdminSummary
 	detail  *AdminDetail
 	list    *AdminList
+}
+
+func TestAdminDeliveriesReturnsEmptyArrayInsteadOfNull(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	reader := &fakeAdminReader{list: &AdminList{Page: 1, Limit: 20}}
+	handler := NewHandler(&Service{adminReader: reader}, "", "")
+	router := gin.New()
+	router.GET("/deliveries", handler.AdminDeliveries)
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/deliveries", nil)
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var response struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if string(response.Data) != "[]" {
+		t.Fatalf("expected data to be [], got %s", response.Data)
+	}
 }
 
 func (f *fakeAdminReader) SummaryByOrder(context.Context, string) (*AdminSummary, error) {

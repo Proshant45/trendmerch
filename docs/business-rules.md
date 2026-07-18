@@ -47,6 +47,25 @@ Money:
 - Product Specifications are optional ordered descriptive facts owned by one Product. Labels are unique per Product after case-insensitive trimming; specifications do not generate variants, affect activation, or act as shared category definitions.
 - Storefront Collections curate ordered ready-stock Products for campaign and homepage presentation without changing fulfilment mode or reserving inventory. Only active, in-window Collections are public; inactive Products are omitted, while sold-out active Products remain visible.
 - Homepage Sections control the copy, visibility, and order of built-in and curated storefront sections below the fixed hero. Empty sections are omitted publicly.
+- Storefront Announcements are global, ordered promotional messages. Every enabled announcement inside its optional UTC schedule is public; action label and URL are both present or both absent.
+- The singleton Business Profile is the source for public business identity and financial-document issuer identity. Its Business Address does not imply a pickup location. Trade Licence Number is distinct from tax identification, and only enabled ordered Business Social Links are public.
+
+## Storefront Communications
+
+- Email Subscription is independent of Customer identity and unique by normalized lowercase email.
+- Subscribe, unsubscribe, and reactivate actions create append-only consent events. Public signup is idempotent, and reactivation requires fresh consent evidence.
+- Public subscription responses do not reveal whether an email already exists. Unsubscribe tokens are opaque.
+- Subscriber access and audited export require `subscribers.manage`; routine deletion and campaign delivery are deferred.
+- Public subscription and support writes have strict body limits, generic existence-safe responses, and per-IP rate limits.
+
+## Support Rules
+
+- Support Requests cover only `general`, `account`, `order`, `payment`, `delivery`, and `return`; Custom Requests, Bulk Requests, and Social Leads remain distinct.
+- Lifecycle is `open -> in_progress -> waiting_for_customer -> resolved -> closed`; resolved or closed requests may reopen. Invalid requests become `rejected` with `spam`, `duplicate`, `out_of_scope`, or `abusive` disposition.
+- Customers cannot choose priority. Staff with `support.manage` own assignment, priority, status, optional next follow-up, append-only internal notes, and append-only manual Support Contact Events.
+- Guest order numbers are claims, not verified relationships. An Order auto-links only when an authenticated Customer owns it; staff verify other claims.
+- Customer responses expose submitted details and current status only. Assignee, priority, rejection disposition, internal notes, and contact events remain operational.
+- Normal administration never deletes Support Requests. Attachments, automated replies, customer conversation threads, and SLA calculations are deferred.
 
 ## 3. Drop / Preorder Rules
 

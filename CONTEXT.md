@@ -350,6 +350,26 @@ _Avoid_: Analytics data, tracking metadata
 An inbound social message or expression of interest that may convert into an order, custom request, or bulk request.
 _Avoid_: Chat message, support ticket
 
+**Storefront Announcement**:
+An ordered, optionally scheduled message shown globally in the storefront announcement bar, with an optional customer-facing destination.
+_Avoid_: Site setting, banner text
+
+**Email Subscription**:
+A person's explicit consent to receive TrendMerch marketing and drop-announcement email at one address, retained until they unsubscribe.
+_Avoid_: Newsletter response, customer notice, SMS subscription
+
+**Business Social Link**:
+An ordered public social or messaging destination owned by the singleton Business Profile and identified by its platform.
+_Avoid_: Hardcoded social URL, campaign link
+
+**Support Request**:
+An inbound request for staff help with a general, account, order, payment, delivery, or return matter, optionally associated with a Customer or Order.
+_Avoid_: Social lead, custom request, bulk request
+
+**Support Contact Event**:
+A timestamped record of a manual support contact attempt or completed interaction through a stated channel.
+_Avoid_: Automated reply, internal note, customer notice
+
 ### Production and Operations
 
 **Production Batch**:

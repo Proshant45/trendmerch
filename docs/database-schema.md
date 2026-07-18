@@ -86,7 +86,7 @@ created_at timestamp with time zone NOT NULL DEFAULT now()
 Constraints:
 
 - `admin_permissions_user_id_fkey`: FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-- `admin_permissions_permission_check`: CHECK ((permission = ANY (ARRAY['catalog.manage'::text, 'inventory.adjust'::text, 'orders.manage'::text, 'payments.manage'::text, 'promotions.manage'::text, 'drops.manage'::text, 'drops.activate'::text, 'drops.cancel'::text, 'drops.finalize'::text, 'drops.production.manage'::text, 'drops.minimum.override'::text, 'drops.promise.change'::text, 'drops.ready_stock.restore'::text, 'refunds.manage'::text])))
+- `admin_permissions_permission_check`: allowed values additionally include `subscribers.manage` and `support.manage` alongside the existing catalog, inventory, order, payment, promotion, drop, and refund permissions.
 
 ---
 
@@ -103,10 +103,43 @@ logo_url text NULL
 currency text NOT NULL DEFAULT 'BDT'::text
 timezone text NOT NULL DEFAULT 'Asia/Dhaka'::text
 tax_identifier text NULL
+trade_license_number text NULL
 tax_invoice_enabled boolean NOT NULL DEFAULT false
 created_at timestamp with time zone NOT NULL DEFAULT now()
 updated_at timestamp with time zone NOT NULL DEFAULT now()
 ```
+
+### `storefront_announcements`
+
+Ordered global announcement-bar records with `message`, optional paired `action_label`/`action_url`, `enabled`, optional `starts_at`/`ends_at`, `sort_order`, and timestamps. Constraints enforce message/action lengths, complete actions, valid schedules, and non-negative ordering.
+
+### `business_social_links`
+
+Business Profile-owned public destinations with unique supported `platform` per profile, HTTPS `url`, `enabled`, `sort_order`, and timestamps. Deleting the Business Profile cascades its links.
+
+### `email_subscriptions`
+
+Case-normalized unique `email`, current `active | unsubscribed` status, opaque unsubscribe-token hash, source, consent/unsubscribe timestamps, and record timestamps.
+
+### `email_subscription_events`
+
+Append-only `subscribed | unsubscribed | reactivated` consent history belonging to an Email Subscription, including source, `public | admin | system` actor type, optional Admin User, and occurrence time.
+
+### `support_request_counters`
+
+Yearly counter used to allocate human-readable `TM-SUP-{year}-{sequence}` references transactionally.
+
+### `support_requests`
+
+Support identity/contact snapshot, optional Customer and verified Order links, claimed order number, controlled category, message, lifecycle status, staff priority/assignment, rejection disposition, next follow-up, and lifecycle timestamps. Indexes support the operational queue and Customer history.
+
+### `support_request_entries`
+
+Append-only internal notes and manual Support Contact Events belonging to one Support Request, with staff author, optional contact channel/outcome, and timestamp.
+
+### `admin_audit_events`
+
+Append-only staff audit facts with action, resource type/identifier, JSON metadata, and occurrence time. Subscriber export audit metadata records filters and row count without copying exported email addresses.
 
 Constraints:
 

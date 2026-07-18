@@ -28,6 +28,8 @@ const (
 	PermissionDropsPromiseChange     = "drops.promise.change"
 	PermissionDropsReadyStockRestore = "drops.ready_stock.restore"
 	PermissionRefundsManage          = "refunds.manage"
+	PermissionSubscribersManage      = "subscribers.manage"
+	PermissionSupportManage          = "support.manage"
 )
 
 type User struct {

@@ -19,6 +19,8 @@ import (
 	"trendmerch-api/internal/notices"
 	"trendmerch-api/internal/orders"
 	"trendmerch-api/internal/reviews"
+	"trendmerch-api/internal/seo"
+	"trendmerch-api/internal/siteops"
 )
 
 type Server struct {
@@ -36,6 +38,8 @@ type Server struct {
 	documentsHandler *documents.Handler
 	courierHandler   *courier.Handler
 	noticesHandler   *notices.AdminHandler
+	siteopsHandler   *siteops.Handler
+	seoHandler       *seo.Handler
 	jwtManager       *auth.JWTManager
 	authService      auth.Service
 }
@@ -108,6 +112,8 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 		documentsHandler: documentsHandler,
 		courierHandler:   courierHandler,
 		noticesHandler:   noticesHandler,
+		siteopsHandler:   siteops.NewHandler(db.DB()),
+		seoHandler:       seo.NewHandler(db.DB()),
 		jwtManager:       jwtManager,
 		authService:      authService,
 	}

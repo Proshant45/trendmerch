@@ -294,7 +294,14 @@ func (s *Service) AdminDeliveryDetail(ctx context.Context, deliveryID string) (*
 	return s.adminReader.DetailByID(ctx, deliveryID)
 }
 func (s *Service) AdminDeliveries(ctx context.Context, filter AdminListFilter) (*AdminList, error) {
-	return s.adminReader.List(ctx, filter)
+	result, err := s.adminReader.List(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	if result.Data == nil {
+		result.Data = []AdminListItem{}
+	}
+	return result, nil
 }
 func (s *Service) Stores(c context.Context) ([]Location, error) { return s.adapter.Stores(c) }
 func (s *Service) Cities(c context.Context) ([]Location, error) { return s.adapter.Cities(c) }

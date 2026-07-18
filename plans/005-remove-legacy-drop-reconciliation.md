@@ -7,6 +7,7 @@
 
 ## Status
 
+- **Execution**: DONE — backend `dce73ec`, frontend `cb50c80`; fresh PostgreSQL migration execution was unavailable because Docker socket access was denied
 - **Priority**: P0
 - **Effort**: M
 - **Risk**: MED

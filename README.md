@@ -117,4 +117,10 @@ Apply the database baseline and subsequent migrations with Goose:
 goose -dir db/migrations postgres "postgres://trendmerch:password1234@localhost:5433/trendmerch?sslmode=disable" up
 ```
 
-`0001_baseline.sql` is the post-reset production baseline. New schema changes must use the next migration number; do not restore the retired pre-baseline migration chain.
+Create migrations through the repository generator:
+
+```bash
+make migration name=add_order_notes
+```
+
+`0001_baseline.sql` is the post-reset production baseline, while `0002` through `0066` are intentionally retired. The generator therefore starts new migrations at `0067` and increments from the highest later migration. See [db/migrations/README.md](db/migrations/README.md) for the migration contract.

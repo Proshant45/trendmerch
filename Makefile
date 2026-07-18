@@ -16,6 +16,10 @@ run:
 seed:
 	@go run cmd/seed/main.go
 
+# Create the next sequential Goose migration. Example: make migration name=add_order_notes
+migration:
+	@./scripts/create-migration.sh "$(name)"
+
 # Create DB container
 docker-run:
 	@if docker compose up --build 2>/dev/null; then \
@@ -65,4 +69,4 @@ watch:
             fi; \
         fi
 
-.PHONY: all build run seed test clean watch docker-run docker-down itest
+.PHONY: all build run seed migration test clean watch docker-run docker-down itest

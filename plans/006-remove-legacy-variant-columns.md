@@ -1,8 +1,10 @@
 # Plan 006: Make generic options and inventory ledgers the only variant model
 
-> **Executor instructions**: Work in `/home/prosh/projects/trendmerch-api`. This is a public-contract and schema change; proceed in small compile-safe steps, preserve unrelated changes, and run every verification gate. Never use destructive git commands or broad formatting. Update plan 006 in `plans/README.md` when done.
+> **Executor instructions**: Work in isolated worktrees for `/home/prosh/projects/trendmerch-api` and `/home/prosh/projects/trendmerch-web`. This is a coordinated public-contract and schema change; proceed in small compile-safe steps, preserve unrelated changes, and run every verification gate. Never use destructive git commands or broad formatting. Update plan 006 in `plans/README.md` when done.
 >
-> **Drift check (run first)**: `git diff --stat d816a0f..HEAD -- internal/catalog internal/orders db/migrations docs/database-schema.md docs/er-diagram.md`
+> **Drift checks (run first)**:
+> - Backend: `git diff --stat 1a766c3..HEAD -- internal/catalog internal/orders internal/drops db/migrations docs/database-schema.md docs/er-diagram.md docs/adr`
+> - Frontend: `git diff --stat 13963ad..HEAD -- lib/domain/catalog.ts lib/api/public-catalog.ts tests`
 > If the frontend still requires legacy variant fields and cannot be changed in the same release, stop and report rather than silently breaking its contract.
 
 ## Status
@@ -12,7 +14,7 @@
 - **Risk**: MED
 - **Depends on**: plan 005 recommended; no direct code dependency
 - **Category**: migration / tech-debt
-- **Planned at**: commit `d816a0f`, 2026-07-18
+- **Planned at**: backend `1a766c3`, frontend `13963ad`, refreshed 2026-07-18
 
 ## Why this matters
 
@@ -50,6 +52,7 @@ Variants currently carry two identity systems and two stock representations. Gen
 - Migration definitions/backfills directly responsible for the removed columns, subject to the same all-databases-reset proof as plan 005
 - `docs/database-schema.md`, `docs/er-diagram.md`, and ADR status/consequence notes
 - `plans/README.md`
+- Frontend `lib/domain/catalog.ts`, `lib/api/public-catalog.ts`, and directly related catalog contract tests
 
 **Out of scope**:
 
@@ -58,7 +61,7 @@ Variants currently carry two identity systems and two stock representations. Gen
 - Inventory movements, reservations, reconciliation, or availability formulas
 - Generic product option semantics or the 100-combination cap
 - Product redesign, new option presentation features, or unrelated storefront collections
-- Frontend changes unless separately authorized; dependency discovery is mandatory
+- Local cart persistence compatibility fields (`CartItem.size`/`color`) because they support already-saved browser carts and are not backend wire fields
 - Full migration squashing
 
 ## Git workflow
@@ -74,7 +77,7 @@ Variants currently carry two identity systems and two stock representations. Gen
 
 Build a usage list for each candidate field: `size`, `color_name`, `color_hex`, `tshirt_type`, `stock_quantity`, and variant-level `reserved_quantity`. Separate live variant fields from similarly named authoritative inventory fields and historical order snapshots.
 
-Inspect `/home/prosh/projects/trendmerch-web` for JSON-property consumers. Define the replacement before backend removal: option labels/values for presentation and `available_stock` for sellable availability. If frontend changes cannot ship atomically or tolerate absence, STOP and propose a versioned/deprecation release instead.
+Inspect `/home/prosh/projects/trendmerch-web` for JSON-property consumers. The known live wire consumers are the legacy fields on `lib/domain/catalog.ts` and fallback synthesis in `lib/api/public-catalog.ts`; remove that fallback so ordered `option_values` is the only live presentation source. `available_stock` remains the sellable availability field. Preserve local cart persistence fallbacks for already-saved carts because they do not depend on the new API contract.
 
 **Verify**: a review note or commit description lists every external legacy property consumer and its replacement; no consumer is left implicit.
 
@@ -97,6 +100,12 @@ Rewrite unit and integration fixtures so `product_variants` inserts use SKU/comb
 - historical order snapshots remain readable after catalog changes.
 
 **Verify**: all focused test commands exit 0.
+
+### Step 3b: Remove frontend wire compatibility
+
+Remove `size`, `color_name`, `color_hex`, `tshirt_type`, and `stock_quantity` from the frontend live variant API type. Delete the fallback that synthesizes option values from legacy size/color wire fields and simplify option-name resolution to use canonical option metadata. Update catalog contract tests to require ordered `option_values` and `available_stock`. Do not remove cart-local compatibility fields or historical order snapshots.
+
+**Verify**: live catalog code has no legacy wire-field reads; `npm test`, `npm run lint`, and `npm run build` all exit 0.
 
 ### Step 4: Remove columns from the fresh schema path
 
@@ -131,6 +140,7 @@ Regenerate or edit the schema document and ERD to remove the obsolete columns. U
 - [ ] No migration references a column absent from its point in the chain.
 - [ ] Fresh migrations and focused tests pass.
 - [ ] Integration status is accurately reported.
+- [ ] Frontend tests, lint, and production build pass with canonical option values and `available_stock`.
 - [ ] Unrelated working-tree changes remain intact.
 
 ## STOP conditions
@@ -146,4 +156,3 @@ Regenerate or edit the schema document and ERD to remove the obsolete columns. U
 ## Maintenance notes
 
 Reviewers should reject future live catalog code that reintroduces named apparel axes or variant-level stock counters. Apparel-specific presentation belongs in option metadata; inventory belongs in ledger-backed tables. A later migration-baseline squash should happen only after this plan lands, so obsolete columns never enter the new baseline.
-

@@ -66,6 +66,12 @@ type Repository interface {
 	UpdateProductContentSection(ctx context.Context, section *ProductContentSection) error
 	ReorderProductContentSections(ctx context.Context, productID string, sectionIDs []string) error
 	DeleteProductContentSection(ctx context.Context, id string) error
+	CreateProductSpecification(ctx context.Context, specification *ProductSpecification) error
+	FindProductSpecificationByID(ctx context.Context, id string) (*ProductSpecification, error)
+	ListProductSpecifications(ctx context.Context, productID string) ([]ProductSpecification, error)
+	UpdateProductSpecification(ctx context.Context, specification *ProductSpecification) error
+	ReorderProductSpecifications(ctx context.Context, productID string, specificationIDs []string) error
+	DeleteProductSpecification(ctx context.Context, id string) error
 	CreateProductSale(ctx context.Context, sale *ProductSale) error
 	FindProductSaleByID(ctx context.Context, id string) (*ProductSale, error)
 	ListProductSales(ctx context.Context, productID string) ([]ProductSale, error)

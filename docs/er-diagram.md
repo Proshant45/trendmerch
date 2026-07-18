@@ -1,6 +1,6 @@
 # Database Entity-Relationship Diagram
 
-This ERD is a partial visual map of the implemented PostgreSQL schema represented by `db/migrations/0001_baseline.sql`. It intentionally excludes proposed entities that have no migration; use the database schema document for the complete current table inventory.
+This ERD is a partial visual map of the implemented PostgreSQL schema represented by the active files in `db/migrations/`. It intentionally excludes proposed entities that have no migration; use the database schema document for the complete current table inventory.
 
 > Column details, defaults, checks, complete unique constraints, and indexes: [database schema](database-schema.md). The migrations remain authoritative.
 
@@ -577,6 +577,16 @@ erDiagram
         timestamptz updated_at
     }
 
+    product_specifications {
+        uuid id PK
+        uuid product_id FK
+        text label
+        text value
+        integer sort_order
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     product_images {
         uuid id PK
         uuid product_id FK
@@ -774,12 +784,6 @@ erDiagram
         text product_code
         text short_description
         text long_description
-        text fabric
-        integer gsm
-        text fit
-        text print_method
-        text care_instructions
-        text country_of_origin
         text selling_mode
     }
 
@@ -957,6 +961,7 @@ erDiagram
     products ||--o{ drop_term_products : "drop_term_products_product_id_fkey / DELETE RESTRICT"
     products o|--o{ order_items : "order_items_product_id_fkey / DELETE SET NULL"
     products ||--o{ product_content_sections : "product_content_sections_product_id_fkey / DELETE CASCADE"
+    products ||--o{ product_specifications : "product_specifications_product_id_fkey / DELETE CASCADE"
     products ||--o{ product_images : "product_images_product_id_fkey / DELETE CASCADE"
     products ||--o{ product_options : "product_options_product_id_fkey / DELETE RESTRICT"
     products ||--o{ product_reviews : "product_reviews_product_id_fkey / DELETE CASCADE"

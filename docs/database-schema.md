@@ -1,6 +1,6 @@
 # Database Schema
 
-Implemented PostgreSQL schema represented by `db/migrations/0001_baseline.sql`. This document describes the current database, not proposed or future entities. The migration baseline remains authoritative.
+Implemented PostgreSQL schema represented by the active files in `db/migrations/`. This document describes the current database, not proposed or future entities. The migrations remain authoritative.
 
 > Visual map: [ER diagram](er-diagram.md). Money columns are integer BDT poisha unless stated otherwise.
 
@@ -1225,6 +1225,32 @@ Indexes:
 
 ---
 
+### `product_specifications`
+
+```text
+id uuid [PK] NOT NULL
+product_id uuid [FK → products.id] NOT NULL
+label text NOT NULL
+value text NOT NULL
+sort_order integer NOT NULL DEFAULT 0
+created_at timestamp with time zone NOT NULL DEFAULT now()
+updated_at timestamp with time zone NOT NULL DEFAULT now()
+```
+
+Constraints:
+
+- `product_specifications_product_id_fkey`: FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+- `product_specifications_label_check`: trimmed label length is between 1 and 80 characters
+- `product_specifications_value_check`: trimmed value length is between 1 and 500 characters
+- `product_specifications_sort_order_check`: CHECK (sort_order >= 0)
+
+Indexes:
+
+- `product_specifications_product_label_key`: UNIQUE (product_id, lower(btrim(label)))
+- `idx_product_specifications_product_order`: CREATE INDEX product_specifications (product_id, sort_order, created_at)
+
+---
+
 ### `product_images`
 
 ```text
@@ -1634,12 +1660,6 @@ is_featured boolean NOT NULL DEFAULT false
 product_code text NULL
 short_description text NULL
 long_description text NULL
-fabric text NULL
-gsm integer NULL
-fit text NULL
-print_method text NULL
-care_instructions text NULL
-country_of_origin text NULL
 selling_mode text NOT NULL DEFAULT 'unavailable'::text
 ```
 
@@ -1648,7 +1668,6 @@ Constraints:
 - `products_slug_key`: UNIQUE (slug)
 - `products_category_id_fkey`: FOREIGN KEY (category_id) REFERENCES categories(id)
 - `products_base_price_check`: CHECK ((base_price >= 0))
-- `products_gsm_check`: CHECK (((gsm IS NULL) OR (gsm > 0)))
 - `products_selling_mode_check`: CHECK ((selling_mode = ANY (ARRAY['ready_stock'::text, 'preorder'::text, 'unavailable'::text])))
 
 Indexes:

@@ -119,12 +119,6 @@ type Product struct {
 	Description      string    `gorm:"type:text" json:"description,omitempty"`
 	ShortDescription string    `gorm:"type:text" json:"short_description,omitempty"`
 	LongDescription  string    `gorm:"type:text" json:"long_description,omitempty"`
-	Fabric           string    `gorm:"type:text" json:"fabric,omitempty"`
-	GSM              *int      `json:"gsm,omitempty"`
-	Fit              string    `gorm:"type:text" json:"fit,omitempty"`
-	PrintMethod      string    `gorm:"type:text" json:"print_method,omitempty"`
-	CareInstructions string    `gorm:"type:text" json:"care_instructions,omitempty"`
-	CountryOfOrigin  string    `gorm:"type:text" json:"country_of_origin,omitempty"`
 	BasePrice        int       `gorm:"not null" json:"base_price"`
 	IsFeatured       bool      `gorm:"column:is_featured;not null;default:false" json:"is_featured"`
 	Status           string    `gorm:"type:text;not null;default:draft" json:"status"`
@@ -137,6 +131,7 @@ type Product struct {
 	Images          []ProductImage          `gorm:"foreignKey:ProductID" json:"images,omitempty"`
 	Options         []ProductOption         `gorm:"foreignKey:ProductID" json:"options,omitempty"`
 	ContentSections []ProductContentSection `gorm:"foreignKey:ProductID" json:"content_sections,omitempty"`
+	Specifications  []ProductSpecification  `gorm:"-" json:"specifications,omitempty"`
 	Sales           []ProductSale           `gorm:"foreignKey:ProductID" json:"sales,omitempty"`
 }
 
@@ -338,12 +333,6 @@ type CreateProductRequest struct {
 	Description      string                       `json:"description"`
 	ShortDescription string                       `json:"short_description"`
 	LongDescription  string                       `json:"long_description"`
-	Fabric           string                       `json:"fabric"`
-	GSM              *int                         `json:"gsm"`
-	Fit              string                       `json:"fit"`
-	PrintMethod      string                       `json:"print_method"`
-	CareInstructions string                       `json:"care_instructions"`
-	CountryOfOrigin  string                       `json:"country_of_origin"`
 	ContentSections  []ProductContentSectionInput `json:"content_sections"`
 	BasePrice        *int                         `json:"base_price" binding:"required"`
 	IsFeatured       bool                         `json:"is_featured"`
@@ -356,12 +345,6 @@ type UpdateProductRequest struct {
 	Description      *string                       `json:"description"`
 	ShortDescription *string                       `json:"short_description"`
 	LongDescription  *string                       `json:"long_description"`
-	Fabric           *string                       `json:"fabric"`
-	GSM              OptionalInt                   `json:"gsm"`
-	Fit              *string                       `json:"fit"`
-	PrintMethod      *string                       `json:"print_method"`
-	CareInstructions *string                       `json:"care_instructions"`
-	CountryOfOrigin  *string                       `json:"country_of_origin"`
 	ContentSections  *[]ProductContentSectionInput `json:"content_sections"`
 	BasePrice        *int                          `json:"base_price"`
 	IsFeatured       *bool                         `json:"is_featured"`
@@ -549,13 +532,8 @@ type ProductResponse struct {
 	Description      string                          `json:"description,omitempty"`
 	ShortDescription string                          `json:"short_description,omitempty"`
 	LongDescription  string                          `json:"long_description,omitempty"`
-	Fabric           string                          `json:"fabric,omitempty"`
-	GSM              *int                            `json:"gsm,omitempty"`
-	Fit              string                          `json:"fit,omitempty"`
-	PrintMethod      string                          `json:"print_method,omitempty"`
-	CareInstructions string                          `json:"care_instructions,omitempty"`
-	CountryOfOrigin  string                          `json:"country_of_origin,omitempty"`
 	ContentSections  []ProductContentSectionResponse `json:"content_sections,omitempty"`
+	Specifications   []ProductSpecificationResponse  `json:"specifications,omitempty"`
 	Sales            []ProductSaleResponse           `json:"sales,omitempty"`
 	BasePrice        int                             `json:"base_price"`
 	IsFeatured       bool                            `json:"is_featured"`
@@ -616,13 +594,8 @@ type PublicProductResponse struct {
 	Description      string                          `json:"description,omitempty"`
 	ShortDescription string                          `json:"short_description,omitempty"`
 	LongDescription  string                          `json:"long_description,omitempty"`
-	Fabric           string                          `json:"fabric,omitempty"`
-	GSM              *int                            `json:"gsm,omitempty"`
-	Fit              string                          `json:"fit,omitempty"`
-	PrintMethod      string                          `json:"print_method,omitempty"`
-	CareInstructions string                          `json:"care_instructions,omitempty"`
-	CountryOfOrigin  string                          `json:"country_of_origin,omitempty"`
 	ContentSections  []ProductContentSectionResponse `json:"content_sections,omitempty"`
+	Specifications   []ProductSpecificationResponse  `json:"specifications,omitempty"`
 	BasePrice        int                             `json:"base_price"`
 	IsFeatured       bool                            `json:"is_featured"`
 	SellingMode      string                          `json:"selling_mode"`
@@ -701,16 +674,15 @@ func ToProductResponse(p *Product) ProductResponse {
 		Slug:             p.Slug,
 		Description:      p.Description,
 		ShortDescription: p.ShortDescription, LongDescription: p.LongDescription,
-		Fabric: p.Fabric, GSM: p.GSM, Fit: p.Fit, PrintMethod: p.PrintMethod,
-		CareInstructions: p.CareInstructions, CountryOfOrigin: p.CountryOfOrigin,
 		ContentSections: ToProductContentSectionResponses(p.ContentSections), Sales: ToProductSaleResponses(p.Sales),
-		BasePrice:   p.BasePrice,
-		IsFeatured:  p.IsFeatured,
-		Status:      p.Status,
-		SellingMode: p.SellingMode,
-		CreatedAt:   p.CreatedAt,
-		UpdatedAt:   p.UpdatedAt,
-		Options:     p.Options,
+		Specifications: ToProductSpecificationResponses(p.Specifications),
+		BasePrice:      p.BasePrice,
+		IsFeatured:     p.IsFeatured,
+		Status:         p.Status,
+		SellingMode:    p.SellingMode,
+		CreatedAt:      p.CreatedAt,
+		UpdatedAt:      p.UpdatedAt,
+		Options:        p.Options,
 	}
 	for i := range p.Variants {
 		resp.Variants = append(resp.Variants, ToVariantResponse(&p.Variants[i], p.BasePrice))
@@ -751,9 +723,8 @@ func ToPublicProductResponse(p *Product) PublicProductResponse {
 		Slug:             p.Slug,
 		Description:      p.Description,
 		ShortDescription: p.ShortDescription, LongDescription: p.LongDescription,
-		Fabric: p.Fabric, GSM: p.GSM, Fit: p.Fit, PrintMethod: p.PrintMethod,
-		CareInstructions: p.CareInstructions, CountryOfOrigin: p.CountryOfOrigin,
 		ContentSections: ToProductContentSectionResponses(p.ContentSections),
+		Specifications:  ToProductSpecificationResponses(p.Specifications),
 		BasePrice:       p.BasePrice,
 		IsFeatured:      p.IsFeatured,
 		SellingMode:     p.SellingMode,

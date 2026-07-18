@@ -54,6 +54,10 @@ _Avoid_: Product type, fulfillment type, stock product, preorder product
 An ordered configurable dimension of a Product, such as size, color, material, or style.
 _Avoid_: Variant type, attribute
 
+**Product Specification**:
+An ordered descriptive label and plain-text display value owned by one Product; labels are unique within that Product and specifications do not create purchasable variations.
+_Avoid_: Product option, content section, shared specification definition
+
 **Option Value**:
 An ordered allowed value within a Product Option, such as medium, black, cotton, or oversized.
 _Avoid_: Variant value, attribute value

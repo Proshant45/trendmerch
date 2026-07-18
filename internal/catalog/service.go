@@ -57,6 +57,11 @@ type Service interface {
 	UpdateProductContentSection(ctx context.Context, id string, req UpdateProductContentSectionRequest) (*ProductContentSectionResponse, error)
 	ReorderProductContentSections(ctx context.Context, productID string, req ReorderProductContentSectionsRequest) ([]ProductContentSectionResponse, error)
 	DeleteProductContentSection(ctx context.Context, id string) error
+	CreateProductSpecification(ctx context.Context, productID string, req ProductSpecificationInput) (*ProductSpecificationResponse, error)
+	ListProductSpecifications(ctx context.Context, productID string) ([]ProductSpecificationResponse, error)
+	UpdateProductSpecification(ctx context.Context, id string, req UpdateProductSpecificationRequest) (*ProductSpecificationResponse, error)
+	ReorderProductSpecifications(ctx context.Context, productID string, req ReorderProductSpecificationsRequest) ([]ProductSpecificationResponse, error)
+	DeleteProductSpecification(ctx context.Context, id string) error
 	CreateProductSale(ctx context.Context, req ProductSaleRequest) (*ProductSaleResponse, error)
 	ListProductSales(ctx context.Context, productID string) ([]ProductSaleResponse, error)
 	UpdateProductSale(ctx context.Context, id string, req ProductSaleRequest) (*ProductSaleResponse, error)
@@ -462,12 +467,9 @@ func (s *service) CreateProduct(ctx context.Context, req CreateProductRequest) (
 		Description:      strings.TrimSpace(req.Description),
 		ShortDescription: strings.TrimSpace(req.ShortDescription),
 		LongDescription:  strings.TrimSpace(req.LongDescription),
-		Fabric:           strings.TrimSpace(req.Fabric), GSM: req.GSM, Fit: strings.TrimSpace(req.Fit),
-		PrintMethod: strings.TrimSpace(req.PrintMethod), CareInstructions: strings.TrimSpace(req.CareInstructions),
-		CountryOfOrigin: strings.TrimSpace(req.CountryOfOrigin),
-		BasePrice:       *req.BasePrice,
-		IsFeatured:      req.IsFeatured,
-		Status:          ProductStatusDraft,
+		BasePrice:        *req.BasePrice,
+		IsFeatured:       req.IsFeatured,
+		Status:           ProductStatusDraft,
 	}
 
 	if len(sections) > 0 {
@@ -651,7 +653,12 @@ func (s *service) GetProduct(ctx context.Context, id string) (*ProductResponse, 
 	if err != nil {
 		return nil, err
 	}
-	resp := ToProductResponse(p)
+	detail := *p
+	detail.Specifications, err = s.repo.ListProductSpecifications(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	resp := ToProductResponse(&detail)
 	return &resp, nil
 }
 
@@ -710,31 +717,6 @@ func (s *service) UpdateProduct(ctx context.Context, id string, req UpdateProduc
 	}
 	if req.LongDescription != nil {
 		p.LongDescription = strings.TrimSpace(*req.LongDescription)
-	}
-	if req.Fabric != nil {
-		p.Fabric = strings.TrimSpace(*req.Fabric)
-	}
-	if req.GSM.Set {
-		if !req.GSM.Valid {
-			p.GSM = nil
-		} else if req.GSM.Value <= 0 {
-			return nil, ErrInvalidProductContent
-		} else {
-			value := req.GSM.Value
-			p.GSM = &value
-		}
-	}
-	if req.Fit != nil {
-		p.Fit = strings.TrimSpace(*req.Fit)
-	}
-	if req.PrintMethod != nil {
-		p.PrintMethod = strings.TrimSpace(*req.PrintMethod)
-	}
-	if req.CareInstructions != nil {
-		p.CareInstructions = strings.TrimSpace(*req.CareInstructions)
-	}
-	if req.CountryOfOrigin != nil {
-		p.CountryOfOrigin = strings.TrimSpace(*req.CountryOfOrigin)
 	}
 	if req.BasePrice != nil {
 		if *req.BasePrice < 0 {
@@ -1074,7 +1056,12 @@ func (s *service) GetPublicProductBySlug(ctx context.Context, slug string) (*Pub
 	if err != nil {
 		return nil, err
 	}
-	resp := ToPublicProductResponse(p)
+	detail := *p
+	detail.Specifications, err = s.repo.ListProductSpecifications(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	resp := ToPublicProductResponse(&detail)
 	return &resp, nil
 }
 

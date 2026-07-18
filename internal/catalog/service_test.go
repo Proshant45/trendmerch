@@ -21,6 +21,7 @@ type fakeRepository struct {
 	heroSlides              map[string]*HeroSlide
 	sales                   map[string]*ProductSale
 	contentSections         map[string][]ProductContentSection
+	specifications          map[string][]ProductSpecification
 	storefrontCollections   map[string]*StorefrontCollection
 	homepageSections        map[string]*HomepageSection
 	usedProducts            map[string]bool
@@ -37,6 +38,7 @@ func newFakeRepository() *fakeRepository {
 		heroSlides:            make(map[string]*HeroSlide),
 		sales:                 make(map[string]*ProductSale),
 		contentSections:       make(map[string][]ProductContentSection),
+		specifications:        make(map[string][]ProductSpecification),
 		storefrontCollections: make(map[string]*StorefrontCollection),
 		homepageSections:      make(map[string]*HomepageSection),
 		usedProducts:          make(map[string]bool),
@@ -203,6 +205,88 @@ func (r *fakeRepository) DeleteProductContentSection(_ context.Context, id strin
 		}
 	}
 	return ErrProductContentSectionNotFound
+}
+
+func (r *fakeRepository) CreateProductSpecification(_ context.Context, specification *ProductSpecification) error {
+	for _, existing := range r.specifications[specification.ProductID] {
+		if strings.EqualFold(strings.TrimSpace(existing.Label), strings.TrimSpace(specification.Label)) {
+			return ErrDuplicateProductSpecification
+		}
+	}
+	_ = specification.BeforeCreate(nil)
+	r.specifications[specification.ProductID] = append(r.specifications[specification.ProductID], *specification)
+	return nil
+}
+
+func (r *fakeRepository) FindProductSpecificationByID(_ context.Context, id string) (*ProductSpecification, error) {
+	for productID := range r.specifications {
+		for i := range r.specifications[productID] {
+			if r.specifications[productID][i].ID == id {
+				return &r.specifications[productID][i], nil
+			}
+		}
+	}
+	return nil, ErrProductSpecificationNotFound
+}
+
+func (r *fakeRepository) ListProductSpecifications(_ context.Context, productID string) ([]ProductSpecification, error) {
+	values := append([]ProductSpecification(nil), r.specifications[productID]...)
+	sort.SliceStable(values, func(i, j int) bool { return values[i].SortOrder < values[j].SortOrder })
+	return values, nil
+}
+
+func (r *fakeRepository) UpdateProductSpecification(_ context.Context, specification *ProductSpecification) error {
+	for productID := range r.specifications {
+		for i := range r.specifications[productID] {
+			current := r.specifications[productID][i]
+			if current.ID != specification.ID && strings.EqualFold(strings.TrimSpace(current.Label), strings.TrimSpace(specification.Label)) {
+				return ErrDuplicateProductSpecification
+			}
+			if current.ID == specification.ID {
+				r.specifications[productID][i] = *specification
+				return nil
+			}
+		}
+	}
+	return ErrProductSpecificationNotFound
+}
+
+func (r *fakeRepository) ReorderProductSpecifications(_ context.Context, productID string, ids []string) error {
+	values := r.specifications[productID]
+	if len(values) != len(ids) {
+		return ErrInvalidProductSpecification
+	}
+	byID := make(map[string]ProductSpecification, len(values))
+	for _, value := range values {
+		byID[value.ID] = value
+	}
+	ordered := make([]ProductSpecification, len(ids))
+	for i, id := range ids {
+		value, ok := byID[id]
+		if !ok {
+			return ErrInvalidProductSpecification
+		}
+		value.SortOrder = i
+		ordered[i] = value
+		delete(byID, id)
+	}
+	if len(byID) != 0 {
+		return ErrInvalidProductSpecification
+	}
+	r.specifications[productID] = ordered
+	return nil
+}
+
+func (r *fakeRepository) DeleteProductSpecification(_ context.Context, id string) error {
+	for productID, values := range r.specifications {
+		for i := range values {
+			if values[i].ID == id {
+				r.specifications[productID] = append(values[:i], values[i+1:]...)
+				return nil
+			}
+		}
+	}
+	return ErrProductSpecificationNotFound
 }
 
 func (r *fakeRepository) CreateProductSale(_ context.Context, sale *ProductSale) error {
@@ -1352,8 +1436,8 @@ func TestProductContentAndScheduledSalesAreManagedThroughCatalog(t *testing.T) {
 	category, _ := svc.CreateCategory(t.Context(), CreateCategoryRequest{Name: "Offers"})
 	product, err := svc.CreateProduct(t.Context(), CreateProductRequest{
 		CategoryID: category.ID, Name: "Sale Tee", BasePrice: intPtr(150000),
-		ShortDescription: "Everyday heavyweight tee", Fabric: "Cotton", GSM: intPtr(240),
-		ContentSections: []ProductContentSectionInput{{SectionType: "care", Title: "Care", Body: "Wash cold", SortOrder: 1}},
+		ShortDescription: "Everyday heavyweight tee",
+		ContentSections:  []ProductContentSectionInput{{SectionType: "care", Title: "Care", Body: "Wash cold", SortOrder: 1}},
 	})
 	if err != nil {
 		t.Fatal(err)

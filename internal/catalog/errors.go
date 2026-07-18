@@ -15,11 +15,13 @@ var (
 	ErrHeroSlideNotFound             = apperr.ErrNotFound
 	ErrProductSaleNotFound           = apperr.ErrNotFound
 	ErrProductContentSectionNotFound = apperr.ErrNotFound
+	ErrProductSpecificationNotFound  = apperr.ErrNotFound
 	ErrStorefrontCollectionNotFound  = apperr.ErrNotFound
 	ErrHomepageSectionNotFound       = apperr.ErrNotFound
 	ErrDuplicateSlug                 = apperr.ErrDuplicateRecord
 	ErrDuplicateVariant              = apperr.ErrDuplicateRecord
 	ErrDuplicateImageObject          = apperr.ErrDuplicateRecord
+	ErrDuplicateProductSpecification = apperr.ErrDuplicateRecord
 )
 
 // Catalog-specific errors.
@@ -46,6 +48,7 @@ var (
 	ErrInvalidDestinationURL          = errors.New("destination_url must be a safe internal path")
 	ErrInvalidSortOrder               = errors.New("sort_order must be non-negative")
 	ErrInvalidProductContent          = errors.New("invalid product content")
+	ErrInvalidProductSpecification    = errors.New("invalid product specification")
 	ErrInvalidProductSale             = errors.New("invalid product sale")
 	ErrOverlappingProductSale         = errors.New("product sale overlaps an existing sale")
 	ErrDropCatalogCommitted           = errors.New("product or variant is committed to a scheduled or live drop")

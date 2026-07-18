@@ -32,7 +32,7 @@ http.createServer((req, res) => {
     drops: [{ slug: "lifecycle-drop", last_modified: new Date(now).toISOString() }],
   })
   if (path === "/categories") return send(res, 200, [{ id: "category-tshirts", name: "T-shirts", slug: "t-shirts", description: "Culture-led T-shirts.", sort_order: 0, status: "active", image_url: "/icon.svg" }])
-  if (path === "/homepage") return send(res, 200, { sections: [] })
+  if (path === "/homepage") return send(res, 200, { hero_slides: [], categories: [{ id: "category-tshirts", name: "T-shirts", slug: "t-shirts", description: "Culture-led T-shirts.", sort_order: 0, status: "active", image_url: "/icon.svg" }], sections: [] })
   if (path === "/hero-slides") return send(res, 200, [])
   if (path === "/collections/lifecycle-collection") return send(res, 200, { id: "collection-1", name: "Lifecycle Collection", slug: "lifecycle-collection", description: "A deterministic collection fixture.", products: [product("ready_stock")] })
   if (path === "/products/lifecycle-ready-tee") return send(res, 200, product("ready_stock"))

@@ -8,19 +8,23 @@ import { previewHeroSlides, type HeroSlide } from "@/lib/hero-slides";
 export async function getStorefrontHeroSlides(init: RequestInit = {}): Promise<HeroSlide[]> {
   try {
     const slides = await listPublicHeroSlides(init);
-    return slides
-      .filter((slide) => slide.status === "active")
-      .sort((a, b) => a.sort_order - b.sort_order)
-      .map((slide) => ({
-        id: slide.id,
-        desktopImage: slide.desktop_image_url,
-        mobileImage: slide.mobile_image_url ?? undefined,
-        alt: slide.alt_text,
-        href: slide.destination_url,
-        sortOrder: slide.sort_order,
-        status: slide.status,
-      }));
+    return toStorefrontHeroSlides(slides);
   } catch {
     return process.env.NODE_ENV === "production" ? [] : previewHeroSlides;
   }
+}
+
+export function toStorefrontHeroSlides(slides: Awaited<ReturnType<typeof listPublicHeroSlides>>): HeroSlide[] {
+  return slides
+    .filter((slide) => slide.status === "active")
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((slide) => ({
+      id: slide.id,
+      desktopImage: slide.desktop_image_url,
+      mobileImage: slide.mobile_image_url ?? undefined,
+      alt: slide.alt_text,
+      href: slide.destination_url,
+      sortOrder: slide.sort_order,
+      status: slide.status,
+    }));
 }

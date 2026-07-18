@@ -8,10 +8,11 @@ import Footer from "@/components/storefront/footer";
 import HeroCarousel from "@/components/storefront/hero-carousel";
 import Navbar from "@/components/storefront/navbar";
 import ProductCard from "@/components/storefront/product-card";
-import { getStorefrontCatalog } from "@/lib/storefront/catalog";
-import { getStorefrontHeroSlides } from "@/lib/storefront/hero";
+import { toStorefrontHeroSlides } from "@/lib/storefront/hero";
 import { toStorefrontProduct, type PublicCategory, type StorefrontProduct } from "@/lib/api/public-catalog";
 import { getPublicHomepage, type PublicHomepageSection } from "@/lib/api/homepage";
+import { previewHeroSlides } from "@/lib/hero-slides";
+import { readyStock } from "@/lib/mock-data";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -22,20 +23,11 @@ export const metadata: Metadata = {
 
 export default async function Home() {
   const discoveryInit: RequestInit = { cache: "force-cache", next: { revalidate: 60, tags: ["storefront-home"] } }
-  const [catalog, trendingCatalog, heroSlides, homepage] = await Promise.all([
-    getStorefrontCatalog({ sort: "newest", limit: 24 }, { includeCategories: true, requestInit: discoveryInit }),
-    getStorefrontCatalog({ featured: true, sort: "newest", limit: 3 }, { requestInit: discoveryInit }),
-    getStorefrontHeroSlides(discoveryInit),
-    getPublicHomepage(discoveryInit).catch(() => null),
-  ]);
-  const newArrivals = catalog.products.slice(0, 3);
-  const latestStock = catalog.products.slice(3, 6);
-  const saleProducts = catalog.products
-    .filter((product) => product.variants.some((variant) => variant.onSale))
-    .slice(0, 3);
-  const trendingProducts = trendingCatalog.products.slice(0, 3);
-  const rootCategoryIds = new Set(catalog.categories.map((category) => category.id))
-  const rootCategories = catalog.categories
+  const homepage = await getPublicHomepage(discoveryInit).catch(() => null)
+  const heroSlides = homepage ? toStorefrontHeroSlides(homepage.hero_slides ?? []) : process.env.NODE_ENV === "production" ? [] : previewHeroSlides
+  const categories = homepage?.categories ?? []
+  const rootCategoryIds = new Set(categories.map((category) => category.id))
+  const rootCategories = categories
     .filter((category) => !category.parent_category_id || !rootCategoryIds.has(category.parent_category_id))
     .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
   const sections = homepage?.sections ?? fallbackSections
@@ -51,10 +43,8 @@ export default async function Home() {
           {sections.map((section, index) => {
             const muted = index % 2 === 1
             if (section.kind === "categories" && rootCategories.length > 0) return <CategorySection key={section.id} section={section} categories={rootCategories} />
-            if (section.kind === "new_arrivals") return catalog.available && newArrivals.length > 0 ? <ProductCollection key={section.id} title={section.title} body={section.description} products={newArrivals} href="/shop?sort=newest" actionLabel={section.action_label} muted={muted} /> : <CatalogUnavailable key={section.id} />
-            if (section.kind === "on_sale" && saleProducts.length > 0) return <ProductCollection key={section.id} title={section.title} body={section.description} products={saleProducts} href="/shop" actionLabel={section.action_label} muted={muted} />
-            if (section.kind === "trending_now" && trendingProducts.length > 0) return <ProductCollection key={section.id} title={section.title} body={section.description} products={trendingProducts} href="/shop" actionLabel={section.action_label} muted={muted} />
-            if (section.kind === "fresh_formats" && latestStock.length > 0) return <ProductCollection key={section.id} title={section.title} body={section.description} products={latestStock} href="/shop" actionLabel={section.action_label} muted={muted} />
+            const products = homepage ? (section.products ?? []).map(toStorefrontProduct) : previewSectionProducts(section.kind)
+            if (["new_arrivals", "on_sale", "trending_now", "fresh_formats"].includes(section.kind)) return products.length > 0 ? <ProductCollection key={section.id} title={section.title} body={section.description} products={products} href={section.kind === "new_arrivals" ? "/shop?sort=newest" : "/shop"} actionLabel={section.action_label} muted={muted} /> : <CatalogUnavailable key={section.id} />
             if (section.kind === "curated_collection" && section.collection?.products.length) return <ProductCollection key={section.id} title={section.title} body={section.description || section.collection.description} products={section.collection.products.map(toStorefrontProduct)} href={`/collections/${section.collection.slug}`} actionLabel={section.action_label || "View collection"} muted={muted} />
             return null
           })}
@@ -65,6 +55,12 @@ export default async function Home() {
       </div>
     </CartProvider>
   );
+}
+
+function previewSectionProducts(kind: PublicHomepageSection["kind"]): StorefrontProduct[] {
+  if (process.env.NODE_ENV === "production") return []
+  const products = kind === "fresh_formats" ? readyStock.slice(3, 6) : readyStock.slice(0, 3)
+  return products.map((product) => ({ ...product, offerKind: "ready_stock", variants: [], contentSections: [] }))
 }
 
 const fallbackSections: PublicHomepageSection[] = [

@@ -3,6 +3,8 @@ import type { CreateImageUploadURLInput, ImageUploadURLResponse } from "@/lib/ap
 import type { AdminHeroSlide, HeroSlideInput, HeroSlideUpdate } from "@/lib/domain/homepage"
 import type { HomepageSection, StorefrontCollection, StorefrontCollectionInput } from "@/lib/domain/homepage"
 import type { PublicProduct } from "@/lib/api/public-catalog"
+import type { PublicCategory } from "@/lib/api/public-catalog"
+import type { PublicHeroSlide } from "@/lib/api/public-hero"
 
 export function listAdminHeroSlides(token: string) {
   return apiFetch<AdminHeroSlide[]>("/admin/hero-slides", { token })
@@ -36,6 +38,7 @@ export function updateHomepageSection(token: string, id: string, input: Pick<Hom
 export function reorderHomepageSections(token: string, sectionIds: string[]) { return apiFetch<HomepageSection[]>("/admin/homepage/sections/order", { method: "PUT", token, body: JSON.stringify({ section_ids: sectionIds }) }) }
 
 export type PublicStorefrontCollection = { id: string; name: string; slug: string; description: string; products: PublicProduct[] }
-export type PublicHomepageSection = Pick<HomepageSection, "id" | "kind" | "title" | "description" | "action_label" | "sort_order"> & { collection?: PublicStorefrontCollection }
-export function getPublicHomepage(init: RequestInit = {}) { return apiFetch<{ sections: PublicHomepageSection[] }>("/homepage", init) }
+export type PublicHomepageSection = Pick<HomepageSection, "id" | "kind" | "title" | "description" | "action_label" | "sort_order"> & { collection?: PublicStorefrontCollection; products?: PublicProduct[] }
+export type PublicHomepage = { hero_slides: PublicHeroSlide[]; categories: PublicCategory[]; sections: PublicHomepageSection[] }
+export function getPublicHomepage(init: RequestInit = {}) { return apiFetch<PublicHomepage>("/homepage", init) }
 export function getPublicStorefrontCollection(slug: string) { return apiFetch<PublicStorefrontCollection>(`/collections/${encodeURIComponent(slug)}`) }

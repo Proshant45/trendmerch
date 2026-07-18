@@ -93,7 +93,7 @@ Shutdown DB Container
 make docker-down
 ```
 
-DB Integrations Test:
+Run the PostgreSQL integration suite with Testcontainers (requires Docker and sets `RUN_INTEGRATION=1`):
 ```bash
 make itest
 ```
@@ -103,7 +103,7 @@ Live reload the application:
 make watch
 ```
 
-Run the test suite:
+Run the Docker-free test suite (no PostgreSQL container is started):
 ```bash
 make test
 ```

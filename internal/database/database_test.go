@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"log"
+	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -69,20 +70,40 @@ func mustStartPostgresContainer() (config.DatabaseConfig, func(context.Context, 
 var testConfig config.DatabaseConfig
 
 func TestMain(m *testing.M) {
+	if os.Getenv("RUN_INTEGRATION") != "1" {
+		os.Exit(m.Run())
+	}
+
 	cfg, teardown, err := mustStartPostgresContainer()
 	if err != nil {
 		log.Fatalf("could not start postgres container: %v", err)
 	}
 	testConfig = cfg
 
-	m.Run()
+	code := m.Run()
 
-	if teardown != nil && teardown(context.Background()) != nil {
-		log.Fatalf("could not teardown postgres container: %v", err)
+	if teardown != nil {
+		if err := teardown(context.Background()); err != nil {
+			log.Printf("could not teardown postgres container: %v", err)
+			if code == 0 {
+				code = 1
+			}
+		}
+	}
+
+	os.Exit(code)
+}
+
+func requireIntegration(t *testing.T) {
+	t.Helper()
+	if os.Getenv("RUN_INTEGRATION") != "1" {
+		t.Skip("requires PostgreSQL via Testcontainers; run with RUN_INTEGRATION=1")
 	}
 }
 
 func TestNew(t *testing.T) {
+	requireIntegration(t)
+
 	srv, err := New(testConfig)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -94,6 +115,8 @@ func TestNew(t *testing.T) {
 }
 
 func TestHealth(t *testing.T) {
+	requireIntegration(t)
+
 	srv, err := New(testConfig)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -116,6 +139,8 @@ func TestHealth(t *testing.T) {
 }
 
 func TestClose(t *testing.T) {
+	requireIntegration(t)
+
 	srv, err := New(testConfig)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

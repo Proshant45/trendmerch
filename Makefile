@@ -38,13 +38,14 @@ docker-down:
 		docker-compose down; \
 	fi
 
-# Test the application
+# Run the Docker-free test suite
 test:
-	@echo "Testing..."
+	@echo "Running Docker-free tests..."
 	@go test ./... -v
-# Integrations Tests for the application
+
+# Run PostgreSQL integration tests via Testcontainers (requires Docker)
 itest:
-	@echo "Running integration tests..."
+	@echo "Running PostgreSQL integration tests with RUN_INTEGRATION=1..."
 	@RUN_INTEGRATION=1 go test ./internal/database ./internal/orders ./internal/server -count=1 -v
 
 # Clean the binary

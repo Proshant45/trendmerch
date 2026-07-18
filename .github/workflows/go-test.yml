@@ -14,5 +14,7 @@ jobs:
 
       - name: Build
         run: go build -v ./...
-      - name: Test with the Go CLI
-        run: go test ./... 
+      - name: Docker-free tests
+        run: make test
+      - name: PostgreSQL integration tests
+        run: make itest

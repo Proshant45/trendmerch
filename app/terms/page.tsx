@@ -7,9 +7,10 @@ import Footer from "@/components/storefront/footer";
 import CartDrawer from "@/components/storefront/cart-drawer";
 
 export const metadata: Metadata = {
-  title: "Terms of Service - TrendMerch",
+  title: "Terms of Service",
   description:
     "Operational guidelines governing preorder drop campaigns, manual payments, and deliveries across Bangladesh.",
+  alternates: { canonical: "/terms" },
 };
 
 const sections = [

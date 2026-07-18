@@ -34,11 +34,6 @@ const navSections: AdminNavSection[] = [
         iconName: "reviews",
       },
       {
-        href: "/admin/homepage",
-        label: "Homepage",
-        iconName: "homepage",
-      },
-      {
         href: "/admin/payments",
         label: "Payments",
         iconName: "payments",
@@ -58,6 +53,19 @@ const navSections: AdminNavSection[] = [
         label: "Deliveries",
         iconName: "deliveries",
       },
+    ],
+  },
+  {
+    title: "Storefront",
+    items: [
+      { href: "/admin/homepage", label: "Homepage", iconName: "homepage" },
+      { href: "/admin/announcements", label: "Announcements", iconName: "settings" },
+    ],
+  },
+  {
+    title: "Marketing",
+    items: [
+      { href: "/admin/subscribers", label: "Email subscriptions", iconName: "notices" },
     ],
   },
   {
@@ -115,6 +123,7 @@ const navSections: AdminNavSection[] = [
         label: "Customer notices",
         iconName: "notices",
       },
+      { href: "/admin/support", label: "Support", iconName: "notices" },
     ],
   },
   {
@@ -162,6 +171,9 @@ export default async function AdminOperationsLayout({
     "/admin/homepage": "promotions.manage",
     "/admin/production-batches": "drops.production.manage",
     "/admin/customer-notices": "orders.manage",
+    "/admin/support": "support.manage",
+    "/admin/announcements": "promotions.manage",
+    "/admin/subscribers": "subscribers.manage",
   }
   const visibleNavSections = navSections.map((section) => ({
     ...section,

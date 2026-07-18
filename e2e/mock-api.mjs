@@ -24,10 +24,21 @@ http.createServer((req, res) => {
   if (path === "/health") return send(res, 200, { ok: true })
   if (path === "/customer/me") return send(res, 200, { id: "customer-1", name: "Lifecycle Customer", phone_normalized: "01712345678", email: "customer@example.com", default_district: "Dhaka", default_area: "", default_address: "Dhanmondi, Dhaka" })
   if (path === "/manual-payment-methods") return send(res, 200, { data: [{ method: "bkash_manual", display_label: "bKash", destination: "01700000000", instructions: "Send Money" }] })
+  if (path === "/seo/index") return send(res, 200, {
+    generated_at: new Date(now).toISOString(),
+    products: [{ slug: "lifecycle-ready-tee", last_modified: new Date(now).toISOString(), image_url: "http://127.0.0.1:3100/icon.svg" }],
+    categories: [{ slug: "t-shirts", last_modified: new Date(now).toISOString() }],
+    collections: [{ slug: "lifecycle-collection", last_modified: new Date(now).toISOString() }],
+    drops: [{ slug: "lifecycle-drop", last_modified: new Date(now).toISOString() }],
+  })
+  if (path === "/categories") return send(res, 200, [{ id: "category-tshirts", name: "T-shirts", slug: "t-shirts", description: "Culture-led T-shirts.", sort_order: 0, status: "active", image_url: "/icon.svg" }])
+  if (path === "/homepage") return send(res, 200, { sections: [] })
+  if (path === "/hero-slides") return send(res, 200, [])
+  if (path === "/collections/lifecycle-collection") return send(res, 200, { id: "collection-1", name: "Lifecycle Collection", slug: "lifecycle-collection", description: "A deterministic collection fixture.", products: [product("ready_stock")] })
   if (path === "/products/lifecycle-ready-tee") return send(res, 200, product("ready_stock"))
   if (path === "/products/lifecycle-drop-tee") return send(res, 200, product("preorder"))
   if (path === "/products/sold-out-tee") return send(res, 200, { ...product("ready_stock"), name: "Sold Out Tee", slug: "sold-out-tee", availability: { available: false, available_stock_total: 0, variant_count: 1, available_variant_count: 0 }, variants: product("ready_stock").variants.map((variant) => ({ ...variant, available_stock: 0 })) })
-  if (path === "/products") return send(res, 200, { total: 0, page: 1, limit: 20, data: [] })
+  if (path === "/products") return send(res, 200, { total: 1, page: 1, limit: 20, data: [product("ready_stock")] })
   if (path === "/drops/current" || path === "/drops/lifecycle-drop") return send(res, 200, liveDrop)
   if (path === "/drops/closed-drop") return send(res, 200, closedDrop)
   if (path === "/checkout/ready-stock/quote") return send(res, 200, { items: [], subtotal: 50000, delivery_charge: 8000, discount: 0, coupon_discount: 0, coupon_shipping_discount: 0, rounding_adjustment: 0, total: 58000, amount_due: 58000, expires_at: new Date(now + 600000).toISOString() })

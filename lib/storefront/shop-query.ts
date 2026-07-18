@@ -15,9 +15,11 @@ export function shopHref(values: {
 }) {
   const params = new URLSearchParams()
   if (values.search) params.set("q", values.search)
-  if (values.category) params.set("category", values.category)
   if (values.sort && values.sort !== "newest") params.set("sort", values.sort)
   if (values.page && values.page > 1) params.set("page", String(values.page))
   const query = params.toString()
-  return query ? `/shop?${query}` : "/shop"
+  const pathname = values.category
+    ? `/shop/category/${encodeURIComponent(values.category)}`
+    : "/shop"
+  return query ? `${pathname}?${query}` : pathname
 }

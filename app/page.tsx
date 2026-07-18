@@ -12,18 +12,25 @@ import { getStorefrontCatalog } from "@/lib/storefront/catalog";
 import { getStorefrontHeroSlides } from "@/lib/storefront/hero";
 import { toStorefrontProduct, type PublicCategory, type StorefrontProduct } from "@/lib/api/public-catalog";
 import { getPublicHomepage, type PublicHomepageSection } from "@/lib/api/homepage";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Culture made tangible",
+  description: "Discover Bangladesh-relevant ready-stock merchandise, limited preorder drops, and distinctive cultural concepts from TrendMerch.",
+  alternates: { canonical: "/" },
+};
 
 export default async function Home() {
-  const [catalog, saleCatalog, trendingCatalog, heroSlides, homepage] = await Promise.all([
-    getStorefrontCatalog({ sort: "newest", limit: 8 }, { includeCategories: true }),
-    getStorefrontCatalog({ sort: "newest", limit: 24 }),
-    getStorefrontCatalog({ featured: true, sort: "newest", limit: 3 }),
-    getStorefrontHeroSlides(),
-    getPublicHomepage().catch(() => null),
+  const discoveryInit: RequestInit = { cache: "force-cache", next: { revalidate: 60, tags: ["storefront-home"] } }
+  const [catalog, trendingCatalog, heroSlides, homepage] = await Promise.all([
+    getStorefrontCatalog({ sort: "newest", limit: 24 }, { includeCategories: true, requestInit: discoveryInit }),
+    getStorefrontCatalog({ featured: true, sort: "newest", limit: 3 }, { requestInit: discoveryInit }),
+    getStorefrontHeroSlides(discoveryInit),
+    getPublicHomepage(discoveryInit).catch(() => null),
   ]);
   const newArrivals = catalog.products.slice(0, 3);
   const latestStock = catalog.products.slice(3, 6);
-  const saleProducts = saleCatalog.products
+  const saleProducts = catalog.products
     .filter((product) => product.variants.some((variant) => variant.onSale))
     .slice(0, 3);
   const trendingProducts = trendingCatalog.products.slice(0, 3);
@@ -38,6 +45,7 @@ export default async function Home() {
       <div className="min-h-screen bg-background text-foreground">
         <Navbar />
         <main>
+          <h1 className="sr-only">Bangladesh-relevant culture, made tangible.</h1>
           <HeroCarousel slides={heroSlides} />
 
           {sections.map((section, index) => {
@@ -73,7 +81,7 @@ function CategorySection({ section, categories }: { section: PublicHomepageSecti
 
 
 function FormatLink({ category }: { category: PublicCategory }) {
-  return <Link href={`/shop?category=${encodeURIComponent(category.slug)}`} className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2">
+  return <Link href={`/shop/category/${encodeURIComponent(category.slug)}`} className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2">
     <div className="relative aspect-square overflow-hidden bg-muted">
       {category.image_url ? <Image src={category.image_url} alt={category.image_alt_text ?? category.name} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 25vw" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025]" /> : <div className="absolute inset-0 bg-secondary" />}
       <div className="absolute inset-x-0 bottom-0 bg-black/75 px-4 py-3 text-white">

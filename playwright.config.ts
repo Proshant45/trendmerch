@@ -15,6 +15,6 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     { command: "node e2e/mock-api.mjs", url: "http://127.0.0.1:8181/health", reuseExistingServer: !process.env.CI },
-    { command: "npm run dev -- --hostname 127.0.0.1 --port 3100", url: "http://127.0.0.1:3100", reuseExistingServer: !process.env.CI, env: { NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8181", API_BASE_URL: "http://127.0.0.1:8181" } },
+    { command: "npm run dev -- --hostname 127.0.0.1 --port 3100", url: "http://127.0.0.1:3100", reuseExistingServer: !process.env.CI, env: { NEXT_DIST_DIR: ".next-playwright", NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8181", API_BASE_URL: "http://127.0.0.1:8181", NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3100" } },
   ],
 })

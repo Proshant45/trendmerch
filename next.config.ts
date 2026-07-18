@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   allowedDevOrigins: ["192.168.0.106"],
   images: {
     // Product images are served from the backend's R2 public bucket

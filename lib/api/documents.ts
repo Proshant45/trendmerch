@@ -41,6 +41,7 @@ export type BusinessProfile = {
   currency: "BDT"
   timezone: "Asia/Dhaka"
   tax_identifier?: string
+  trade_license_number?: string
   tax_invoice_enabled: false
   created_at: string
   updated_at: string
@@ -53,7 +54,7 @@ export type BusinessProfileInput = Pick<
   Partial<
     Pick<
       BusinessProfile,
-      "legal_name" | "email" | "logo_url" | "tax_identifier"
+      "legal_name" | "email" | "logo_url" | "tax_identifier" | "trade_license_number"
     >
   >
 

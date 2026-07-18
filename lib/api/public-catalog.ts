@@ -120,12 +120,13 @@ export type PublicProductFilters = {
   selling_mode?: "ready_stock"
 }
 
-export async function listPublicCategories() {
-  return apiFetch<PublicCategory[]>("/categories")
+export async function listPublicCategories(init: RequestInit = {}) {
+  return apiFetch<PublicCategory[]>("/categories", init)
 }
 
-export async function listPublicProducts(filters: PublicProductFilters = {}) {
+export async function listPublicProducts(filters: PublicProductFilters = {}, init: RequestInit = {}) {
   return apiFetch<PublicProductListResponse>("/products", {
+    ...init,
     query: {
       category_slug: filters.category_slug,
       featured: filters.featured ? "true" : undefined,

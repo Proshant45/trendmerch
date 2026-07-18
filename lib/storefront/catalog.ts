@@ -18,12 +18,12 @@ export type StorefrontCatalogResult = {
 
 export async function getStorefrontCatalog(
   filters: PublicProductFilters = {},
-  options: { includeCategories?: boolean } = {}
+  options: { includeCategories?: boolean; requestInit?: RequestInit } = {}
 ): Promise<StorefrontCatalogResult> {
   try {
     const [response, categories] = await Promise.all([
-      listPublicProducts({ ...filters, selling_mode: "ready_stock" }),
-      options.includeCategories ? listPublicCategories() : Promise.resolve([]),
+      listPublicProducts({ ...filters, selling_mode: "ready_stock" }, options.requestInit),
+      options.includeCategories ? listPublicCategories(options.requestInit) : Promise.resolve([]),
     ]);
 
     return {

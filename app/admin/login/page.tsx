@@ -19,6 +19,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Admin Login | TrendMerch",
   description: "Staff sign in for TrendMerch operations.",
+  robots: { index: false, follow: false, nocache: true },
 }
 
 export default function AdminLoginPage() {

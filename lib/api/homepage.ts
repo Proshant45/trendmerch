@@ -37,5 +37,5 @@ export function reorderHomepageSections(token: string, sectionIds: string[]) { r
 
 export type PublicStorefrontCollection = { id: string; name: string; slug: string; description: string; products: PublicProduct[] }
 export type PublicHomepageSection = Pick<HomepageSection, "id" | "kind" | "title" | "description" | "action_label" | "sort_order"> & { collection?: PublicStorefrontCollection }
-export function getPublicHomepage() { return apiFetch<{ sections: PublicHomepageSection[] }>("/homepage") }
+export function getPublicHomepage(init: RequestInit = {}) { return apiFetch<{ sections: PublicHomepageSection[] }>("/homepage", init) }
 export function getPublicStorefrontCollection(slug: string) { return apiFetch<PublicStorefrontCollection>(`/collections/${encodeURIComponent(slug)}`) }

@@ -2,8 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Mail, MessageSquare, Clock, Phone } from "lucide-react";
-import { toast } from "sonner";
+import { CheckCircle2, Mail, MessageSquare, Phone } from "lucide-react";
+import { submitSupportRequestAction } from "@/features/site-operations/public-actions";
+import { useStorefrontConfiguration } from "@/components/storefront/use-storefront-configuration";
+import { SocialIcon, socialIconLinkClass } from "@/components/storefront/social-icon";
 
 import { CartProvider } from "@/components/storefront/cart-context";
 import Navbar from "@/components/storefront/navbar";
@@ -16,14 +18,18 @@ const labelClass =
   "text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground";
 
 export default function Contact() {
+  const profile = useStorefrontConfiguration()?.business_profile;
   const [formData, setFormData] = useState({
     name: "",
     email: "",
     phone: "",
     subject: "general",
+    claimed_order_number: "",
     message: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submissionReference, setSubmissionReference] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -32,34 +38,35 @@ export default function Contact() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     // Bangladesh phone number regex validation
     const bdPhoneRegex = /^(?:\+?88)?01[3-9]\d{8}$/;
     if (!bdPhoneRegex.test(formData.phone.replace(/\s+/g, ""))) {
-      toast.error("Invalid phone number", {
-        description: "Please enter a valid 11-digit Bangladeshi mobile number (e.g., 01712345678).",
-      });
+      setSubmissionError("Enter a valid 11-digit Bangladeshi mobile number, for example 01712345678.");
       return;
     }
 
     setIsSubmitting(true);
+    setSubmissionError(null);
 
-    // Simulate API request
-    setTimeout(() => {
-      toast.success("Message sent successfully", {
-        description: `Thanks ${formData.name}. We will get back to you within 24 hours.`,
-      });
+    try {
+      const result = await submitSupportRequestAction({ name: formData.name, email: formData.email, phone: formData.phone, category: formData.subject, message: formData.message, claimed_order_number: formData.claimed_order_number || undefined });
+      setSubmissionReference(result.reference_number);
       setFormData({
         name: "",
         email: "",
         phone: "",
         subject: "general",
+        claimed_order_number: "",
         message: "",
       });
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : "We could not submit your support request. Please try again.");
+    } finally {
       setIsSubmitting(false);
-    }, 1200);
+    }
   };
 
   return (
@@ -100,7 +107,7 @@ export default function Contact() {
                     </div>
                     <div>
                       <span className="block text-sm font-semibold text-foreground">Email us</span>
-                      <span className="mt-0.5 block text-sm text-muted-foreground">support@trendmerch.com</span>
+                      <span className="mt-0.5 block text-sm text-muted-foreground">{profile?.email ?? "Email unavailable"}</span>
                     </div>
                   </div>
 
@@ -110,8 +117,8 @@ export default function Contact() {
                       <Phone className="h-5 w-5" aria-hidden />
                     </div>
                     <div>
-                      <span className="block text-sm font-semibold text-foreground">Direct line / WhatsApp</span>
-                      <span className="mt-0.5 block font-mono text-sm text-muted-foreground">+880 1700-000000</span>
+                      <span className="block text-sm font-semibold text-foreground">Business phone</span>
+                      <span className="mt-0.5 block font-mono text-sm text-muted-foreground">{profile?.phone ?? "Phone unavailable"}</span>
                     </div>
                   </div>
 
@@ -121,31 +128,27 @@ export default function Contact() {
                       <MessageSquare className="h-5 w-5" aria-hidden />
                     </div>
                     <div>
-                      <span className="block text-sm font-semibold text-foreground">Social leads</span>
-                      <span className="mt-0.5 block text-sm leading-6 text-muted-foreground">
-                        Shoot a DM to our{" "}
-                        <Link href="https://facebook.com" target="_blank" className="font-medium text-brand-accent-ink hover:underline">
-                          Facebook Page
-                        </Link>{" "}
-                        or{" "}
-                        <Link href="https://instagram.com" target="_blank" className="font-medium text-brand-accent-ink hover:underline">
-                          Instagram DMs
-                        </Link>{" "}
-                        for quick assistance.
-                      </span>
+                      <span className="block text-sm font-semibold text-foreground">Social channels</span>
+                      {profile?.social_links.length ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-1" aria-label="TrendMerch social media">
+                          {profile.social_links.map((social) => (
+                            <Link
+                              key={social.id}
+                              href={social.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`Follow TrendMerch on ${social.platform}`}
+                              title={social.platform[0].toUpperCase() + social.platform.slice(1)}
+                              className={socialIconLinkClass(social.platform)}
+                            >
+                              <SocialIcon platform={social.platform} />
+                            </Link>
+                          ))}
+                        </div>
+                      ) : <span className="mt-0.5 block text-sm text-muted-foreground">Social channels unavailable</span>}
                     </div>
                   </div>
 
-                  {/* Channel 4: Support Hours */}
-                  <div className="flex items-start gap-4 rounded-xl border border-border bg-card p-4">
-                    <div className="rounded-lg bg-secondary p-2 text-foreground shrink-0">
-                      <Clock className="h-5 w-5" aria-hidden />
-                    </div>
-                    <div>
-                      <span className="block text-sm font-semibold text-foreground">Operational hours</span>
-                      <span className="mt-0.5 block text-sm text-muted-foreground">Everyday: 10:00 AM – 08:00 PM</span>
-                    </div>
-                  </div>
                 </div>
               </div>
 
@@ -156,7 +159,26 @@ export default function Contact() {
                     Submit a ticket
                   </h2>
 
-                  <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+                  {submissionReference ? (
+                    <div className="mt-6 rounded-lg bg-secondary p-5" role="status" aria-live="polite">
+                      <div className="flex items-start gap-3">
+                        <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
+                        <div>
+                          <h3 className="font-semibold text-foreground">Your support ticket is confirmed</h3>
+                          <p className="mt-1 text-sm leading-6 text-muted-foreground">Keep this reference number. Our support team will use it when following up with you.</p>
+                          <p className="mt-4 text-xs font-semibold text-muted-foreground">SUPPORT REFERENCE</p>
+                          <p className="mt-1 font-mono text-lg font-bold tracking-wide text-foreground">{submissionReference}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSubmissionReference(null)}
+                        className="mt-5 min-h-10 rounded-md border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2"
+                      >
+                        Submit another ticket
+                      </button>
+                    </div>
+                  ) : <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                     {/* Name & Email Group */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="flex flex-col space-y-1.5">
@@ -192,6 +214,8 @@ export default function Contact() {
                       </div>
                     </div>
 
+                    {submissionError ? <p className="rounded-md bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive" role="alert">{submissionError}</p> : null}
+
                     {/* Phone & Subject Group */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="flex flex-col space-y-1.5">
@@ -224,11 +248,14 @@ export default function Contact() {
                           <option value="general">General support</option>
                           <option value="order">Order / shipment query</option>
                           <option value="payment">Manual payment verification help</option>
-                          <option value="custom">Custom merchandise request</option>
-                          <option value="bulk">Bulk / team merchandise request</option>
+                          <option value="account">Account help</option>
+                          <option value="delivery">Delivery query</option>
+                          <option value="return">Return help</option>
                         </select>
                       </div>
                     </div>
+
+                    {(["order", "payment", "delivery", "return"].includes(formData.subject)) ? <div className="flex flex-col space-y-1.5"><label htmlFor="claimed_order_number" className={labelClass}>Order number</label><input id="claimed_order_number" name="claimed_order_number" value={formData.claimed_order_number} onChange={handleChange} placeholder="TM-…" className={inputClass} /></div> : null}
 
                     {/* Message */}
                     <div className="flex flex-col space-y-1.5">
@@ -255,7 +282,7 @@ export default function Contact() {
                     >
                       {isSubmitting ? "Sending…" : "Submit support ticket"}
                     </button>
-                  </form>
+                  </form>}
                 </div>
               </div>
             </div>

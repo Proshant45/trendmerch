@@ -10,6 +10,7 @@ import { CustomerLoginForm } from "@/features/auth/components/customer-login-for
 export const metadata: Metadata = {
   title: "Login - TrendMerch",
   description: "Sign in to your TrendMerch customer account using OTP.",
+  robots: { index: false, follow: false, nocache: true },
 }
 
 export default function CustomerLoginPage() {

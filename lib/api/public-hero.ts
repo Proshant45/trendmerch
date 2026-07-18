@@ -11,6 +11,6 @@ export type PublicHeroSlide = {
   status: "active" | "inactive";
 };
 
-export function listPublicHeroSlides() {
-  return apiFetch<PublicHeroSlide[]>("/hero-slides");
+export function listPublicHeroSlides(init: RequestInit = {}) {
+  return apiFetch<PublicHeroSlide[]>("/hero-slides", init);
 }

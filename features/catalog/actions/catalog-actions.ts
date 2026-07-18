@@ -41,6 +41,7 @@ import {
   deleteProductSale,
 } from "@/lib/api/catalog"
 import { requireAdminToken } from "@/lib/auth/session"
+import { revalidateStorefrontDiscovery } from "@/lib/storefront/cache"
 import {
   CATEGORY_STATUSES,
   PRODUCT_IMAGE_TYPES,
@@ -99,6 +100,7 @@ export async function setProductSellingModeAction(
     revalidatePath("/admin/products")
     revalidatePath(`/admin/products/${productId}`)
     revalidatePath("/shop")
+    revalidateStorefrontDiscovery({ seo: true })
     return { ok: true, data: null }
   } catch (error) {
     return apiActionError(error, "Could not update storefront availability.")
@@ -146,6 +148,7 @@ export async function createProductAction(
   }
 
   revalidatePath("/admin/products")
+  revalidateStorefrontDiscovery({ seo: true })
   redirect(`/admin/products/${productId}`)
 }
 
@@ -183,6 +186,7 @@ export async function updateProductAction(
 
   revalidatePath("/admin/products")
   revalidatePath(`/admin/products/${productId}`)
+  revalidateStorefrontDiscovery({ seo: true })
   return {
     message: "Product updated successfully.",
     ok: true,

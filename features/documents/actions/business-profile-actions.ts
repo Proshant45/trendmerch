@@ -27,6 +27,7 @@ const schema = z.object({
   email: z.union([z.literal(""), z.email()]).optional(),
   logo_url: z.union([z.literal(""), z.url()]).optional(),
   tax_identifier: z.string().trim().optional(),
+  trade_license_number: z.string().trim().max(160).optional(),
   bkash_destination: walletDestination.optional(),
   bkash_instructions: z.string().trim().optional(),
   nagad_destination: walletDestination.optional(),

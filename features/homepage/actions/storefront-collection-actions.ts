@@ -6,6 +6,7 @@ import * as z from "zod"
 import { ApiError } from "@/lib/api/client"
 import { archiveStorefrontCollection, createStorefrontCollection, reorderHomepageSections, replaceStorefrontCollectionProducts, updateHomepageSection, updateStorefrontCollection } from "@/lib/api/homepage"
 import { requireAdminToken } from "@/lib/auth/session"
+import { revalidateStorefrontDiscovery } from "@/lib/storefront/cache"
 
 type Result<T> = { ok: true; data: T } | { ok: false; message: string }
 const optionalDate = z.string().trim().optional().transform((value) => value || undefined).refine((value) => !value || !Number.isNaN(Date.parse(value)), "Use a valid date and time.")
@@ -13,7 +14,7 @@ const collectionSchema = z.object({ name: z.string().trim().min(1), slug: z.stri
 const sectionSchema = z.object({ title: z.string().trim().min(1), description: z.string().trim(), action_label: z.string().trim(), enabled: z.boolean() })
 
 function fail(error: unknown, fallback: string): Result<never> { return { ok: false, message: error instanceof ApiError ? error.message : fallback } }
-function refresh() { revalidatePath("/"); revalidatePath("/admin/homepage") }
+function refresh() { revalidatePath("/"); revalidatePath("/admin/homepage"); revalidateStorefrontDiscovery({ seo: true }) }
 
 export async function createStorefrontCollectionAction(input: unknown) {
   const parsed = collectionSchema.safeParse(input); if (!parsed.success) return { ok: false as const, message: parsed.error.issues[0]?.message ?? "Check the collection." }

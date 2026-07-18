@@ -24,6 +24,7 @@ import {
   restoreDropProductReadyStock,
 } from "@/lib/api/drops"
 import { requireAdminToken } from "@/lib/auth/session"
+import { revalidateStorefrontDiscovery } from "@/lib/storefront/cache"
 import { PAYMENT_RULES } from "@/lib/domain/drops"
 import type { DropsFormState } from "@/features/drops/drops-form-state"
 import { takaToPoisha } from "@/lib/format/money"
@@ -201,6 +202,7 @@ export async function updateDropAction(
 
   revalidatePath("/admin/drops")
   revalidatePath(`/admin/drops/${dropId}`)
+  revalidateStorefrontDiscovery({ seo: true })
   return {
     message: "Drop updated successfully.",
     ok: true,
@@ -228,6 +230,7 @@ export async function dropLifecycleAction(
 
   revalidatePath("/admin/drops")
   revalidatePath(`/admin/drops/${dropId}`)
+  revalidateStorefrontDiscovery({ seo: true })
   return {
     ok: true,
     message: "Drop lifecycle updated.",

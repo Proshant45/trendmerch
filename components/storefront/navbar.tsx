@@ -6,8 +6,10 @@ import Image from "next/image";
 import { ShoppingCart, Search, Menu, X } from "lucide-react";
 import { useCart } from "./cart-context";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
+import { useStorefrontConfiguration } from "./use-storefront-configuration";
 
 export default function Navbar() {
+  const configuration = useStorefrontConfiguration();
   const { setIsCartOpen, cartCount } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -18,12 +20,10 @@ export default function Navbar() {
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const searchDialogRef = useRef<HTMLDivElement>(null);
 
-  const announcements = React.useMemo(() => [
-    "New cultural moments, translated into merchandise",
-    "Drop 01 — check the current assortment and campaign status",
-    "Free delivery across Bangladesh on orders above 2,000 BDT",
-    "Cash on delivery available for all ready-stock items"
-  ], []);
+  const announcements = React.useMemo(
+    () => configuration?.announcements ?? [],
+    [configuration?.announcements],
+  );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -38,9 +38,8 @@ export default function Navbar() {
     }
     checkAuth();
 
-    const timer = setInterval(() => {
-      setAnnouncementIndex((prev) => (prev + 1) % announcements.length);
-    }, 4000);
+    if (announcements.length === 0) return;
+    const timer = setInterval(() => setAnnouncementIndex((prev) => (prev + 1) % announcements.length), 4000);
     return () => clearInterval(timer);
   }, [announcements.length]);
 
@@ -88,11 +87,12 @@ export default function Navbar() {
   return (
     <>
       {/* Announcement Bar — Working Ink (cobalt reserved for selection / next step) */}
-      <div className="bg-primary text-primary-foreground text-xs font-medium py-2 text-center relative overflow-hidden select-none border-b border-border">
-        <div key={announcementIndex} className="inline-block px-4 transition-opacity duration-300">
-          {announcements[announcementIndex]}
+      {announcements.length > 0 ? <div className="bg-primary text-primary-foreground text-xs font-medium py-2 text-center relative overflow-hidden select-none border-b border-border">
+        <div key={announcements[announcementIndex % announcements.length]?.id} className="inline-block px-4 transition-opacity duration-300">
+          {announcements[announcementIndex % announcements.length]?.message}
+          {announcements[announcementIndex % announcements.length]?.action_url ? <Link className="ml-2 underline underline-offset-2" href={announcements[announcementIndex % announcements.length].action_url!}>{announcements[announcementIndex % announcements.length].action_label}</Link> : null}
         </div>
-      </div>
+      </div> : null}
 
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

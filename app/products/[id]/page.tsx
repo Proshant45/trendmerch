@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
+import { cache } from "react"
+import { notFound } from "next/navigation"
 
 import CartDrawer from "@/components/storefront/cart-drawer"
 import { CartProvider } from "@/components/storefront/cart-context"
@@ -9,6 +11,9 @@ import Navbar from "@/components/storefront/navbar"
 import ProductCard from "@/components/storefront/product-card"
 import { ProductGallery } from "@/components/storefront/product-gallery"
 import { ProductPurchasePanel, type DropContext } from "@/components/storefront/product-purchase-panel"
+import { JsonLd } from "@/components/storefront/json-ld"
+import { ApiError } from "@/lib/api/client"
+import { absoluteUrl } from "@/lib/seo/site"
 import {
   getPublicProductBySlug,
   listPublicProducts,
@@ -27,33 +32,37 @@ type DetailsProps = {
   searchParams: Promise<{ drop?: string | string[] }>
 }
 
-async function loadProduct(slug: string): Promise<PublicProduct | null> {
+const loadProduct = cache(async (slug: string): Promise<PublicProduct> => {
   try {
     return await getPublicProductBySlug(slug)
-  } catch {
-    return null
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound()
+    throw error
   }
-}
+})
 
-export async function generateMetadata({ params }: DetailsProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: DetailsProps): Promise<Metadata> {
   const { id } = await params
+  const query = await searchParams
   const product = await loadProduct(id)
-  if (!product) {
-    return { title: "Product not found - TrendMerch" }
-  }
   const description =
     product.short_description ??
     product.description ??
     `${product.name} — trend-driven merchandise from TrendMerch.`
   const image = orderedImageUrls(product)[0]
   return {
-    title: `${product.name} - TrendMerch`,
+    title: product.name,
     description,
+    alternates: { canonical: `/products/${encodeURIComponent(product.slug)}` },
+    robots: query.drop ? { index: false, follow: true } : undefined,
     openGraph: {
       title: product.name,
       description,
+      url: `/products/${encodeURIComponent(product.slug)}`,
+      type: "website",
       images: image ? [image] : undefined,
     },
+    twitter: { card: "summary_large_image", title: product.name, description, images: image ? [image] : undefined },
   }
 }
 
@@ -84,7 +93,7 @@ export default async function ProductDetailsPage({ params, searchParams }: Detai
     }
   }
 
-  const product = dropProduct ?? (publicProduct ? toStorefrontProduct(publicProduct) : null)
+  const product = dropProduct ?? toStorefrontProduct(publicProduct)
 
   const relatedProducts = relatedResult
     ? relatedResult.data
@@ -107,25 +116,46 @@ export default async function ProductDetailsPage({ params, searchParams }: Detai
         }
       : null
 
+  if (invalidDropContext) notFound()
+
+  const canonical = absoluteUrl(`/products/${encodeURIComponent(publicProduct.slug)}`)
+  const productJsonLd = !dropSlug && publicProduct.selling_mode === "ready_stock" ? {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${canonical}#product`,
+    name: publicProduct.name,
+    description: publicProduct.short_description ?? publicProduct.description,
+    image: orderedImageUrls(publicProduct),
+    brand: { "@type": "Brand", name: "TrendMerch" },
+    offers: product.variants.map((variant) => ({
+      "@type": "Offer",
+      sku: variant.id,
+      url: canonical,
+      priceCurrency: "BDT",
+      price: variant.price.toFixed(2),
+      availability: variant.availableStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      itemCondition: "https://schema.org/NewCondition",
+    })),
+  } : null
+
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: absoluteUrl("/") },
+      { "@type": "ListItem", position: 2, name: "Shop", item: absoluteUrl("/shop") },
+      { "@type": "ListItem", position: 3, name: publicProduct.name, item: canonical },
+    ],
+  }
+
   return (
     <CartProvider>
+      {productJsonLd ? <JsonLd data={productJsonLd} /> : null}
+      <JsonLd data={breadcrumbJsonLd} />
       <div className="flex min-h-screen flex-col bg-background text-foreground">
         <Navbar />
         <main className="flex-1">
-          {!product || !publicProduct || invalidDropContext ? (
-            <div className="grid min-h-[55svh] place-items-center px-4 text-center">
-              <div>
-                <h1 className="text-balance text-3xl font-bold tracking-[-0.03em]">Product not found</h1>
-                <p className="mt-3 text-sm text-muted-foreground">
-                  This product may be paused, archived, or temporarily unavailable.
-                </p>
-                <Link href="/shop" className="mt-6 inline-flex min-h-11 items-center font-semibold text-brand-accent-ink">
-                  <ArrowLeft className="mr-2 size-4" aria-hidden /> Back to the shop
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+          <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
               <Link
                 href={dropSlug ? `/drops/${encodeURIComponent(dropSlug)}` : "/shop"}
                 className="mb-8 inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground transition-colors hover:text-brand-accent-ink"
@@ -170,8 +200,7 @@ export default async function ProductDetailsPage({ params, searchParams }: Detai
                   </div>
                 </section>
               ) : null}
-            </div>
-          )}
+          </div>
         </main>
         <Footer />
         <CartDrawer />

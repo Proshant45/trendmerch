@@ -1,0 +1,2 @@
+import { UnsubscribeForm } from "@/features/site-operations/unsubscribe-form"
+export default async function Page({params}:{params:Promise<{token:string}>}){const {token}=await params;return <main className="mx-auto grid min-h-screen max-w-lg place-content-center gap-5 px-6 text-center"><h1 className="text-3xl font-bold tracking-tight">Email preferences</h1><p className="text-sm text-muted-foreground">Confirm that you no longer want TrendMerch drop and marketing email.</p><UnsubscribeForm token={token}/></main>}

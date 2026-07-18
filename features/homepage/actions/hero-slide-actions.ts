@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { revalidateStorefrontDiscovery } from "@/lib/storefront/cache"
 import * as z from "zod"
 
 import { ApiError } from "@/lib/api/client"
@@ -33,7 +34,7 @@ export async function createHeroSlideAction(input: unknown): Promise<Result<Admi
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the slide details." }
   try {
     const slide = await createHeroSlide(await requireAdminToken(), parsed.data)
-    revalidatePath("/"); revalidatePath("/admin/homepage")
+    revalidatePath("/"); revalidatePath("/admin/homepage"); revalidateStorefrontDiscovery()
     return { ok: true, data: slide }
   } catch (error) { return failure(error, "Could not create hero slide.") }
 }
@@ -43,7 +44,7 @@ export async function updateHeroSlideAction(id: string, input: unknown): Promise
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the slide details." }
   try {
     const slide = await updateHeroSlide(await requireAdminToken(), id, parsed.data)
-    revalidatePath("/"); revalidatePath("/admin/homepage")
+    revalidatePath("/"); revalidatePath("/admin/homepage"); revalidateStorefrontDiscovery()
     return { ok: true, data: slide }
   } catch (error) { return failure(error, "Could not update hero slide.") }
 }
@@ -51,7 +52,7 @@ export async function updateHeroSlideAction(id: string, input: unknown): Promise
 export async function archiveHeroSlideAction(id: string): Promise<Result<null>> {
   try {
     await archiveHeroSlide(await requireAdminToken(), id)
-    revalidatePath("/"); revalidatePath("/admin/homepage")
+    revalidatePath("/"); revalidatePath("/admin/homepage"); revalidateStorefrontDiscovery()
     return { ok: true, data: null }
   } catch (error) { return failure(error, "Could not archive hero slide.") }
 }

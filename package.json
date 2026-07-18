@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:seo": "playwright test e2e/seo.spec.ts",
     "test:e2e": "playwright test",
     "test:e2e:real": "playwright test --config=playwright.real.config.ts"
   },

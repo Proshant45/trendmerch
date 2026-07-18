@@ -5,9 +5,9 @@ import { previewHeroSlides, type HeroSlide } from "@/lib/hero-slides";
  * Keeps the storefront independent of whether hero records currently come
  * from typed preview data or the future admin-managed backend endpoint.
  */
-export async function getStorefrontHeroSlides(): Promise<HeroSlide[]> {
+export async function getStorefrontHeroSlides(init: RequestInit = {}): Promise<HeroSlide[]> {
   try {
-    const slides = await listPublicHeroSlides();
+    const slides = await listPublicHeroSlides(init);
     return slides
       .filter((slide) => slide.status === "active")
       .sort((a, b) => a.sort_order - b.sort_order)

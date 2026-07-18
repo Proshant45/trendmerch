@@ -8,6 +8,8 @@ import { ApiError } from "@/lib/api/client"
 import { getBusinessProfile, type BusinessProfile } from "@/lib/api/documents"
 import { listAdminManualPaymentMethods, type AdminManualPaymentMethod } from "@/lib/api/payment-methods"
 import { requireAdminToken, requireAdminUser } from "@/lib/auth/session"
+import { listSocialLinks } from "@/lib/api/site-operations"
+import { SocialLinksManager } from "@/features/site-operations/social-links-manager"
 
 export default async function BusinessProfilePage() {
   const user = await requireAdminUser()
@@ -22,12 +24,13 @@ export default async function BusinessProfilePage() {
     if (!(error instanceof ApiError) || error.status !== 422) throw error
   }
   paymentMethods = await listAdminManualPaymentMethods(token)
+  const socialLinks = profile ? await listSocialLinks(token) : []
 
   return (
     <div className="pb-12">
       <PageHeader
         title="Business profile"
-        description="The issuer identity snapshotted into every new invoice, receipt, and credit note."
+        description="Manage the official identity used by commerce documents, the storefront footer, and contact surfaces."
       />
       <div className="grid items-start gap-5 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Card>
@@ -40,6 +43,11 @@ export default async function BusinessProfilePage() {
           <CardContent>
             <BusinessProfileForm profile={profile} paymentMethods={paymentMethods} />
           </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="border-b"><CardTitle>Public social links</CardTitle></CardHeader>
+          <CardContent>{profile ? <SocialLinksManager initial={socialLinks} /> : <p className="text-sm leading-relaxed text-muted-foreground">Save the required Business Profile details first. Social links must belong to the persisted Business Profile.</p>}</CardContent>
         </Card>
 
         <aside className="rounded-xl bg-muted/45 p-5">

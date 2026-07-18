@@ -114,6 +114,11 @@ export function BusinessProfileForm({ profile, paymentMethods = [] }: { profile?
               Stored for future configuration. Documents remain commercial invoices and do not show a VAT breakdown.
             </p>
           </div>
+          <div className="grid gap-2 sm:col-span-2">
+            <Label htmlFor="trade_license_number">Trade licence number</Label>
+            <Input id="trade_license_number" name="trade_license_number" defaultValue={profile?.trade_license_number ?? ""} maxLength={160} />
+            <p className="text-xs leading-relaxed text-muted-foreground">Shown publicly when provided. This is distinct from TIN or BIN.</p>
+          </div>
         </div>
       </fieldset>
 

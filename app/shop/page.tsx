@@ -1,6 +1,7 @@
 import Link from "next/link"
-import { redirect } from "next/navigation"
+import { notFound, permanentRedirect, redirect } from "next/navigation"
 import { ChevronRight, Search, X } from "lucide-react"
+import type { Metadata } from "next"
 
 import { CartProvider } from "@/components/storefront/cart-context"
 import CartDrawer from "@/components/storefront/cart-drawer"
@@ -13,17 +14,46 @@ import { getStorefrontCatalog } from "@/lib/storefront/catalog"
 import { buildPublicCategoryTree, getCategoryTrail, type PublicCategoryNode } from "@/lib/storefront/categories"
 import { SHOP_SORTS, shopHref } from "@/lib/storefront/shop-query"
 
-type ShopQuery = {
+export type ShopQuery = {
   q?: string | string[]
   category?: string | string[]
   sort?: string | string[]
   page?: string | string[]
 }
 
-export default async function Shop({ searchParams }: { searchParams: Promise<ShopQuery> }) {
+export async function generateMetadata({ searchParams }: { searchParams: Promise<ShopQuery> }): Promise<Metadata> {
   const query = await searchParams
   const search = single(query.q).trim()
-  const category = single(query.category)
+  const sort = single(query.sort)
+  const page = Math.max(1, Number.parseInt(single(query.page) || "1", 10) || 1)
+  const canonical = page > 1 ? `/shop?page=${page}` : "/shop"
+  return {
+    title: page > 1 ? `Shop merchandise — Page ${page}` : "Shop merchandise",
+    description: "Browse ready-stock TrendMerch products across apparel, headwear, bags, accessories, and collectible formats.",
+    alternates: { canonical },
+    robots: search || (sort && sort !== "newest") ? { index: false, follow: true } : undefined,
+  }
+}
+
+export default async function Shop({ searchParams }: { searchParams: Promise<ShopQuery> }) {
+  const query = await searchParams
+  const legacyCategory = single(query.category)
+  if (legacyCategory) {
+    const target = new URLSearchParams()
+    const search = single(query.q).trim()
+    const sort = single(query.sort)
+    const page = single(query.page)
+    if (search) target.set("q", search)
+    if (sort && sort !== "newest") target.set("sort", sort)
+    if (page && page !== "1") target.set("page", page)
+    permanentRedirect(`/shop/category/${encodeURIComponent(legacyCategory)}${target.size ? `?${target}` : ""}`)
+  }
+  return <ShopResults query={query} />
+}
+
+export async function ShopResults({ query, categoryOverride }: { query: ShopQuery; categoryOverride?: string }) {
+  const search = single(query.q).trim()
+  const category = categoryOverride ?? single(query.category)
   const requestedSort = single(query.sort) as PublicProductSort
   const sort = SHOP_SORTS.some((item) => item.value === requestedSort) ? requestedSort : "newest"
   const page = Math.max(1, Number.parseInt(single(query.page) || "1", 10) || 1)
@@ -33,8 +63,10 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Sho
     { includeCategories: true },
   )
   const pageCount = Math.max(1, Math.ceil(total / 12))
+  if (available && page > pageCount) notFound()
   const activeCategory = categories.find((item) => item.slug === category)
   if (category && available && categories.length > 0 && !activeCategory) {
+    if (categoryOverride) notFound()
     redirect(shopHref({ search, sort }))
   }
 
@@ -60,7 +92,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Sho
           <section className="mx-auto max-w-[1480px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
             <div className="flex gap-10 xl:gap-14">
               <aside className="hidden w-56 shrink-0 lg:block" aria-label="Shop filters">
-                <form action="/shop" role="search">
+                <form action={category ? `/shop/category/${encodeURIComponent(category)}` : "/shop"} role="search">
                   <label htmlFor="shop-search" className="text-xs font-bold uppercase">Search</label>
                   <div className="relative mt-3">
                     <input

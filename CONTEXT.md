@@ -45,3 +45,35 @@ _Avoid_: Transaction, checkout-record
 **Customization**:
 Customer-supplied content or production choices beyond standard product options, such as a name, logo, image, text, or placement request.
 _Avoid_: Using custom for ordinary variant selection
+
+**Storefront Announcement**:
+An ordered, optionally scheduled message shown in the storefront announcement bar, with an optional customer-facing destination.
+_Avoid_: Site setting, banner text
+
+**Email Subscription**:
+A person's explicit consent to receive TrendMerch marketing and drop-announcement email at one address, retained until they unsubscribe.
+_Avoid_: Newsletter response, customer notification, SMS subscription
+
+**Business Social Link**:
+An ordered public social or messaging destination owned by the Business Profile and identified by its platform.
+_Avoid_: Hardcoded social URL, campaign link, source attribution
+
+**Business Profile**:
+The singleton identity and official contact record for TrendMerch used by commerce documents and public storefront surfaces.
+_Avoid_: Footer settings, issuer settings, contact-page configuration
+
+**Business Address**:
+The official address published for the business and used on commerce documents; it does not promise customer visits or order pickup.
+_Avoid_: Pickup location, delivery address, store location
+
+**Trade Licence Number**:
+The optional government-issued trade licence identifier held by the business, distinct from any tax identifier.
+_Avoid_: Tax identifier, TIN, BIN
+
+**Support Request**:
+An inbound request for staff help with a general, account, order, payment, delivery, or return matter, optionally associated with a Customer or Order.
+_Avoid_: Social lead, custom request, bulk request
+
+**Support Contact Event**:
+A timestamped record of a manual support contact attempt or completed interaction through a stated channel.
+_Avoid_: Automated reply, internal note, notification delivery

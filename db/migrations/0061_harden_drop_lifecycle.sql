@@ -8,15 +8,10 @@ ALTER TABLE drops
     ADD COLUMN finalized_at timestamptz,
     ADD COLUMN production_completed_at timestamptz,
     ADD COLUMN cancelled_at timestamptz,
-    ADD COLUMN archived_at timestamptz,
-    ADD COLUMN legacy_lifecycle boolean NOT NULL DEFAULT false;
+    ADD COLUMN archived_at timestamptz;
 
 ALTER TABLE products ADD COLUMN selling_mode text NOT NULL DEFAULT 'unavailable' CHECK(selling_mode IN ('ready_stock','preorder','unavailable'));
 UPDATE products SET selling_mode='ready_stock' WHERE status='active';
-
-UPDATE drops SET status = 'live' WHERE status = 'closing_soon';
-UPDATE drops SET status = 'production_complete' WHERE status = 'fulfilled';
-UPDATE drops SET legacy_lifecycle = true WHERE status <> 'draft';
 
 CREATE TABLE drop_term_versions (
     id uuid PRIMARY KEY,
@@ -73,7 +68,6 @@ DROP TABLE IF EXISTS drop_term_products;
 DROP INDEX IF EXISTS idx_drop_term_versions_current;
 DROP TABLE IF EXISTS drop_term_versions;
 ALTER TABLE drops
-    DROP COLUMN IF EXISTS legacy_lifecycle,
     DROP COLUMN IF EXISTS archived_at,
     DROP COLUMN IF EXISTS cancelled_at,
     DROP COLUMN IF EXISTS production_completed_at,

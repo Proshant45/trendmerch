@@ -19,11 +19,8 @@ const (
 	DropStatusProductionPending  = "production_pending"
 	DropStatusInProduction       = "in_production"
 	DropStatusProductionComplete = "production_complete"
-	// DropStatusFulfilled is retained as a source-compatibility alias. It is not
-	// persisted or exposed by the lifecycle API.
-	DropStatusFulfilled = DropStatusProductionComplete
-	DropStatusArchived  = "archived"
-	DropStatusCancelled = "cancelled"
+	DropStatusArchived           = "archived"
+	DropStatusCancelled          = "cancelled"
 )
 
 // terminalStatuses are statuses from which no further transitions are allowed.
@@ -34,13 +31,13 @@ var terminalStatuses = map[string]bool{
 
 // allowedTransitions maps each status to the set of statuses it can move to.
 var allowedTransitions = map[string]map[string]bool{
-	DropStatusDraft:             {DropStatusScheduled: true, DropStatusLive: true, DropStatusCancelled: true},
-	DropStatusScheduled:         {DropStatusLive: true, DropStatusCancelled: true},
-	DropStatusLive:              {DropStatusClosed: true, DropStatusCancelled: true},
-	DropStatusClosed:            {DropStatusProductionPending: true, DropStatusCancelled: true},
-	DropStatusProductionPending: {DropStatusInProduction: true, DropStatusCancelled: true},
-	DropStatusInProduction:      {DropStatusFulfilled: true},
-	DropStatusFulfilled:         {DropStatusArchived: true},
+	DropStatusDraft:              {DropStatusScheduled: true, DropStatusLive: true, DropStatusCancelled: true},
+	DropStatusScheduled:          {DropStatusLive: true, DropStatusCancelled: true},
+	DropStatusLive:               {DropStatusClosed: true, DropStatusCancelled: true},
+	DropStatusClosed:             {DropStatusProductionPending: true, DropStatusCancelled: true},
+	DropStatusProductionPending:  {DropStatusInProduction: true, DropStatusCancelled: true},
+	DropStatusInProduction:       {DropStatusProductionComplete: true},
+	DropStatusProductionComplete: {DropStatusArchived: true},
 }
 
 // IsValidDropStatus returns true if the given string is a recognized drop status.
@@ -48,7 +45,7 @@ func IsValidDropStatus(s string) bool {
 	switch s {
 	case DropStatusDraft, DropStatusScheduled, DropStatusLive,
 		DropStatusClosed, DropStatusProductionPending,
-		DropStatusInProduction, DropStatusFulfilled, DropStatusArchived,
+		DropStatusInProduction, DropStatusProductionComplete, DropStatusArchived,
 		DropStatusCancelled:
 		return true
 	}
@@ -163,7 +160,6 @@ type Drop struct {
 	ProductionCompletedAt    *time.Time `json:"production_completed_at,omitempty"`
 	CancelledAt              *time.Time `json:"cancelled_at,omitempty"`
 	ArchivedAt               *time.Time `json:"archived_at,omitempty"`
-	LegacyLifecycle          bool       `json:"legacy_lifecycle"`
 	CreatedAt                time.Time  `json:"created_at"`
 	UpdatedAt                time.Time  `json:"updated_at"`
 }
@@ -345,7 +341,6 @@ type DropResponse struct {
 	ProductionCompletedAt    *time.Time `json:"production_completed_at,omitempty"`
 	CancelledAt              *time.Time `json:"cancelled_at,omitempty"`
 	ArchivedAt               *time.Time `json:"archived_at,omitempty"`
-	LegacyLifecycle          bool       `json:"legacy_lifecycle"`
 	CreatedAt                time.Time  `json:"created_at"`
 	UpdatedAt                time.Time  `json:"updated_at"`
 }
@@ -444,7 +439,6 @@ func ToDropResponse(d *Drop) DropResponse {
 		ProductionCompletedAt:    d.ProductionCompletedAt,
 		CancelledAt:              d.CancelledAt,
 		ArchivedAt:               d.ArchivedAt,
-		LegacyLifecycle:          d.LegacyLifecycle,
 		CreatedAt:                d.CreatedAt,
 		UpdatedAt:                d.UpdatedAt,
 	}

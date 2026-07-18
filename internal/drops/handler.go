@@ -157,30 +157,6 @@ func (h *Handler) RestoreReadyStock(c *gin.Context) {
 }
 func (h *Handler) ReviseTerms(c *gin.Context) { h.promiseCommand(c, false) }
 func (h *Handler) Extend(c *gin.Context)      { h.promiseCommand(c, true) }
-func (h *Handler) ReconcileLegacy(c *gin.Context) {
-	if h.lifecycle == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "drop lifecycle unavailable"})
-		return
-	}
-	actorID, ok := auth.GetUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
-	var req struct {
-		Reason string `json:"reason" binding:"required"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "reason is required"})
-		return
-	}
-	result, err := h.lifecycle.ReconcileLegacy(c.Request.Context(), c.Param("id"), c.GetHeader("Idempotency-Key"), req.Reason, LifecycleActor{Type: "admin", ID: actorID})
-	if err != nil {
-		h.writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, ToDropResponse(result))
-}
 func (h *Handler) promiseCommand(c *gin.Context, extend bool) {
 	if h.lifecycle == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "drop lifecycle unavailable"})
@@ -866,7 +842,7 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrInvalidRequiredAdvance),
 		errors.Is(err, ErrOverlappingDropWindow), errors.Is(err, ErrIdempotencyKeyRequired),
 		errors.Is(err, ErrDropWindowStillOpen), errors.Is(err, ErrDropWindowNotStarted),
-		errors.Is(err, ErrReasonRequired), errors.Is(err, ErrLegacyLifecycle):
+		errors.Is(err, ErrReasonRequired):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrIdempotencyConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})

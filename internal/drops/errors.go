@@ -43,5 +43,4 @@ var (
 	ErrDropWindowStillOpen                 = errors.New("drop sales window is still open")
 	ErrDropWindowNotStarted                = errors.New("drop sales window has not started")
 	ErrReasonRequired                      = errors.New("reason is required")
-	ErrLegacyLifecycle                     = errors.New("legacy drop must be reconciled before lifecycle commands")
 )

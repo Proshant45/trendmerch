@@ -291,7 +291,6 @@ erDiagram
         timestamptz production_completed_at
         timestamptz cancelled_at
         timestamptz archived_at
-        boolean legacy_lifecycle
     }
 
     financial_document_counters {

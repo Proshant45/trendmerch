@@ -142,7 +142,7 @@ func (s *service) GetCurrentPublicDrop(ctx context.Context) (*PublicDropResponse
 		DropStatusClosed,
 		DropStatusProductionPending,
 		DropStatusInProduction,
-		DropStatusFulfilled,
+		DropStatusProductionComplete,
 	}
 	for _, status := range priority {
 		for i := range drops {

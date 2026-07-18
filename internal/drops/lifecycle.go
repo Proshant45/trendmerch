@@ -50,17 +50,16 @@ type TermsSnapshot struct {
 }
 
 type LifecycleCommand struct {
-	Drop            Drop
-	FromStatus      string
-	ToStatus        string
-	Operation       string
-	Reason          string
-	IdempotencyKey  string
-	RequestHash     string
-	Actor           LifecycleActor
-	OccurredAt      time.Time
-	Terms           *TermsSnapshot
-	ReconcileLegacy bool
+	Drop           Drop
+	FromStatus     string
+	ToStatus       string
+	Operation      string
+	Reason         string
+	IdempotencyKey string
+	RequestHash    string
+	Actor          LifecycleActor
+	OccurredAt     time.Time
+	Terms          *TermsSnapshot
 }
 
 type LifecycleStore interface {
@@ -79,7 +78,6 @@ type LifecycleService interface {
 	RestoreReadyStock(context.Context, string, string, string, LifecycleActor) error
 	ReviseTerms(context.Context, string, string, string, LifecycleActor) (*Drop, error)
 	Extend(context.Context, string, string, PromiseChangeCommand, LifecycleActor) (*Drop, error)
-	ReconcileLegacy(context.Context, string, string, string, LifecycleActor) (*Drop, error)
 }
 
 type PromiseChangeCommand struct {
@@ -204,31 +202,6 @@ func (s *lifecycleService) Extend(ctx context.Context, id, key string, cmd Promi
 	return s.commitDrop(ctx, d, DropStatusLive, DropStatusLive, "extend", cmd.Reason, key, actor, now, true)
 }
 
-func (s *lifecycleService) ReconcileLegacy(ctx context.Context, id, key, reason string, actor LifecycleActor) (*Drop, error) {
-	if strings.TrimSpace(key) == "" {
-		return nil, ErrIdempotencyKeyRequired
-	}
-	if strings.TrimSpace(reason) == "" {
-		return nil, ErrReasonRequired
-	}
-	d, err := s.repo.FindDropByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if !d.LegacyLifecycle || (d.Status != DropStatusScheduled && d.Status != DropStatusLive && d.Status != DropStatusClosed) {
-		return nil, ErrInvalidStatusTransition
-	}
-	if err = (&service{repo: s.repo, productReader: s.products}).validateReadiness(ctx, d); err != nil {
-		return nil, err
-	}
-	terms, err := s.snapshot(ctx, d)
-	if err != nil {
-		return nil, err
-	}
-	hash := lifecycleHash("reconcile_legacy", reason, terms)
-	return s.store.ApplyLifecycleCommand(ctx, LifecycleCommand{Drop: *d, FromStatus: d.Status, ToStatus: d.Status, Operation: "reconcile_legacy", Reason: strings.TrimSpace(reason), IdempotencyKey: key, RequestHash: hash, Actor: actor, OccurredAt: time.Now().UTC(), Terms: terms, ReconcileLegacy: true})
-}
-
 func (s *lifecycleService) commit(ctx context.Context, id, from, to, operation, reason, key string, actor LifecycleActor, now time.Time, terms bool) (*Drop, error) {
 	d, err := s.repo.FindDropByID(ctx, id)
 	if err != nil {
@@ -240,9 +213,6 @@ func (s *lifecycleService) commit(ctx context.Context, id, from, to, operation, 
 func (s *lifecycleService) commitDrop(ctx context.Context, d *Drop, from, to, operation, reason, key string, actor LifecycleActor, now time.Time, withTerms bool) (*Drop, error) {
 	if strings.TrimSpace(key) == "" {
 		return nil, ErrIdempotencyKeyRequired
-	}
-	if d.LegacyLifecycle {
-		return nil, ErrLegacyLifecycle
 	}
 	if d.Status != from {
 		return nil, ErrInvalidStatusTransition
@@ -342,9 +312,6 @@ func (s *SQLLifecycleStore) ApplyLifecycleCommand(ctx context.Context, cmd Lifec
 			if err := tx.Model(&dropTermVersion{}).Where("drop_id = ? AND version = ? AND state = 'scheduled'", result.ID, result.ActiveTermsVersion).Update("state", "active").Error; err != nil {
 				return err
 			}
-		}
-		if cmd.ReconcileLegacy {
-			result.LegacyLifecycle = false
 		}
 		result.Status = cmd.ToStatus
 		if cmd.ToStatus == DropStatusLive {

@@ -529,8 +529,8 @@ func TestUpdateDropStatusValidForwardTransitions(t *testing.T) {
 		{"live to closed", DropStatusLive, DropStatusClosed, false, true, false},
 		{"closed to production_pending", DropStatusClosed, DropStatusProductionPending, false, false, false},
 		{"production_pending to in_production", DropStatusProductionPending, DropStatusInProduction, false, false, false},
-		{"in_production to fulfilled", DropStatusInProduction, DropStatusFulfilled, false, false, false},
-		{"fulfilled to archived", DropStatusFulfilled, DropStatusArchived, false, false, false},
+		{"in_production to production_complete", DropStatusInProduction, DropStatusProductionComplete, false, false, false},
+		{"production_complete to archived", DropStatusProductionComplete, DropStatusArchived, false, false, false},
 	}
 
 	for _, tc := range cases {
@@ -587,11 +587,11 @@ func TestUpdateDropStatusBlocksInvalidTransitions(t *testing.T) {
 		to   string
 	}{
 		{"closed to live", DropStatusClosed, DropStatusLive},
-		{"fulfilled to draft", DropStatusFulfilled, DropStatusDraft},
+		{"production_complete to draft", DropStatusProductionComplete, DropStatusDraft},
 		{"archived to live", DropStatusArchived, DropStatusLive},
 		{"cancelled to draft", DropStatusCancelled, DropStatusDraft},
 		{"draft to closed", DropStatusDraft, DropStatusClosed},
-		{"draft to fulfilled", DropStatusDraft, DropStatusFulfilled},
+		{"draft to production_complete", DropStatusDraft, DropStatusProductionComplete},
 	}
 
 	for _, tc := range cases {

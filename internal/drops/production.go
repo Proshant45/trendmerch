@@ -816,9 +816,6 @@ func (s *SQLProductionOperations) Finalize(ctx context.Context, dropID, key stri
 		if drop.Status != DropStatusClosed {
 			return ErrInvalidStatusTransition
 		}
-		if drop.LegacyLifecycle {
-			return ErrLegacyLifecycle
-		}
 		var unresolved int64
 		if drop.ClosesAt != nil {
 			if err := tx.Table("payment_attempts pa").Joins("JOIN orders o ON o.id=pa.order_id").Where("o.id IN (SELECT order_id FROM order_items WHERE drop_id=?) AND pa.created_at <= ? AND pa.status IN ('submitted','amount_mismatch')", dropID, *drop.ClosesAt).Count(&unresolved).Error; err != nil {

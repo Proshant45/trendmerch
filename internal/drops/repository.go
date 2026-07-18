@@ -97,7 +97,7 @@ func NewDueWindowReader(db *gorm.DB) DueWindowReader { return &SQLRepository{db:
 
 func (r *SQLRepository) ListDueWindows(ctx context.Context, now time.Time) ([]DueWindow, error) {
 	var due []DueWindow
-	err := r.db.WithContext(ctx).Table("drops").Select("id,status").Where("legacy_lifecycle=false AND ((status='scheduled' AND starts_at<=?) OR (status='live' AND closes_at<=?))", now, now).Order("COALESCE(starts_at,closes_at),id").Find(&due).Error
+	err := r.db.WithContext(ctx).Table("drops").Select("id,status").Where("(status='scheduled' AND starts_at<=?) OR (status='live' AND closes_at<=?)", now, now).Order("COALESCE(starts_at,closes_at),id").Find(&due).Error
 	return due, err
 }
 

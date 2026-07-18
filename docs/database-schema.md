@@ -644,7 +644,6 @@ finalized_at timestamp with time zone NULL
 production_completed_at timestamp with time zone NULL
 cancelled_at timestamp with time zone NULL
 archived_at timestamp with time zone NULL
-legacy_lifecycle boolean NOT NULL DEFAULT false
 ```
 
 Constraints:

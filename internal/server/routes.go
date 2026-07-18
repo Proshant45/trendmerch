@@ -170,7 +170,6 @@ func (s *Server) RegisterRoutes() http.Handler {
 	adminRoutes.POST("/drops/:id/products/:productId/restore-ready-stock", s.requirePermission(admin.PermissionDropsReadyStockRestore), s.dropsHandler.RestoreReadyStock)
 	adminRoutes.POST("/drops/:id/revise-terms", s.requirePermission(admin.PermissionDropsPromiseChange), s.dropsHandler.ReviseTerms)
 	adminRoutes.POST("/drops/:id/extend", s.requirePermission(admin.PermissionDropsPromiseChange), s.dropsHandler.Extend)
-	adminRoutes.POST("/drops/:id/reconcile-legacy", s.requirePermission(admin.PermissionDropsManage), s.requirePermission(admin.PermissionDropsPromiseChange), s.dropsHandler.ReconcileLegacy)
 	adminRoutes.GET("/drops/:id/reconciliation", s.requirePermission(admin.PermissionDropsFinalize), s.dropsHandler.Reconciliation)
 	adminRoutes.POST("/drops/:id/finalize", s.requirePermission(admin.PermissionDropsFinalize), s.dropsHandler.Finalize)
 	adminRoutes.POST("/drops/:id/finalize-with-minimum-override", s.requirePermission(admin.PermissionDropsFinalize), s.requirePermission(admin.PermissionDropsMinimumOverride), s.dropsHandler.FinalizeWithMinimumOverride)

@@ -440,6 +440,7 @@ func (s *service) ReorderHomepageSections(ctx context.Context, req ReorderHomepa
 	return s.repo.ListHomepageSections(ctx)
 }
 func (s *service) GetPublicHomepage(ctx context.Context) (*PublicHomepageResponse, error) {
+	now := time.Now()
 	sections, err := s.repo.ListHomepageSections(ctx)
 	if err != nil {
 		return nil, err
@@ -452,7 +453,7 @@ func (s *service) GetPublicHomepage(ctx context.Context) (*PublicHomepageRespons
 		item := PublicHomepageSectionResponse{ID: section.ID, Kind: section.Kind, Title: section.Title, Description: section.Description, ActionLabel: section.ActionLabel, SortOrder: section.SortOrder}
 		if section.CollectionID != nil {
 			collection, err := s.repo.FindStorefrontCollectionByID(ctx, *section.CollectionID)
-			if err != nil || collection.Status != StorefrontCollectionStatusActive || (collection.StartsAt != nil && collection.StartsAt.After(time.Now())) || (collection.EndsAt != nil && !collection.EndsAt.After(time.Now())) {
+			if err != nil || collection.Status != StorefrontCollectionStatusActive || (collection.StartsAt != nil && collection.StartsAt.After(now)) || (collection.EndsAt != nil && !collection.EndsAt.After(now)) {
 				continue
 			}
 			public, err := s.resolvePublicStorefrontCollection(ctx, collection)

@@ -230,18 +230,3 @@ export const allowedOrderTransitions: Record<OrderStatus, OrderStatus[]> = {
   partially_returned: ["returned", "refunded"],
   refunded: [],
 }
-
-export const allowedPaymentTransitions: Record<PaymentStatus, PaymentStatus[]> = {
-  unpaid: ["pending_verification", "advance_paid", "paid", "cod_pending", "rejected"],
-  pending_verification: ["advance_paid", "partially_paid", "paid", "rejected"],
-  advance_paid: ["paid", "partially_paid", "cod_pending", "cod_payout_pending", "refunded"],
-  partially_paid: ["paid", "cod_pending", "cod_payout_pending", "refunded"],
-  paid: ["refunded"],
-  cod_pending: ["cod_collected", "cod_payout_pending", "rejected"],
-  cod_collected: ["cod_payout_pending"],
-  cod_payout_pending: ["cod_received"],
-  cod_received: [],
-  rejected: ["pending_verification"],
-  refunded: [],
-  partially_refunded: [],
-}

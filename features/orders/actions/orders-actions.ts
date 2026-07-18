@@ -9,7 +9,6 @@ import {
   createOrder,
   updateOrder,
   updateOrderStatus,
-  updateOrderPaymentStatus,
   confirmReadyStockOrder,
   confirmPreorder,
   approvePreorder,
@@ -41,7 +40,6 @@ import {
   type OrderType,
   type PaymentPlan,
   type OrderStatus,
-  type PaymentStatus,
 } from "@/lib/domain/orders"
 import { takaToPoisha } from "@/lib/format/money"
 
@@ -260,22 +258,6 @@ export async function updateOrderStatusAction(
     return { ok: true, message: "Order status transitioned successfully." }
   } catch (error) {
     return { ok: false, message: apiMessage(error, "Could not update order status.") }
-  }
-}
-
-export async function updateOrderPaymentStatusAction(
-  orderId: string,
-  status: PaymentStatus,
-): Promise<{ ok: boolean; message: string }> {
-  const token = await requireAdminToken()
-
-  try {
-    await updateOrderPaymentStatus(token, orderId, status)
-    revalidatePath(`/admin/orders/${orderId}`)
-    revalidatePath("/admin/orders")
-    return { ok: true, message: "Payment status transitioned successfully." }
-  } catch (error) {
-    return { ok: false, message: apiMessage(error, "Could not update payment status.") }
   }
 }
 

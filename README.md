@@ -112,7 +112,9 @@ Clean up binary from the last build:
 ```bash
 make clean
 ```
-For migration use goose command
+Apply the database baseline and subsequent migrations with Goose:
 ```bash
 goose -dir db/migrations postgres "postgres://trendmerch:password1234@localhost:5433/trendmerch?sslmode=disable" up
 ```
+
+`0001_baseline.sql` is the post-reset production baseline. New schema changes must use the next migration number; do not restore the retired pre-baseline migration chain.

@@ -1,6 +1,6 @@
 # Database Entity-Relationship Diagram
 
-This ERD is generated from the implemented PostgreSQL schema after all migrations through `0064_preserve_substitution_decision_evidence.sql`. It intentionally excludes proposed entities that have no migration.
+This ERD is a partial visual map of the implemented PostgreSQL schema represented by `db/migrations/0001_baseline.sql`. It intentionally excludes proposed entities that have no migration; use the database schema document for the complete current table inventory.
 
 > Column details, defaults, checks, complete unique constraints, and indexes: [database schema](database-schema.md). The migrations remain authoritative.
 

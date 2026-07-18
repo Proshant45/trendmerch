@@ -1,6 +1,6 @@
 # Database Schema
 
-Implemented PostgreSQL schema generated from all migrations through `0066_create_storefront_collections.sql`. This document describes the current database, not proposed or future entities. The migrations remain authoritative.
+Implemented PostgreSQL schema represented by `db/migrations/0001_baseline.sql`. This document describes the current database, not proposed or future entities. The migration baseline remains authoritative.
 
 > Visual map: [ER diagram](er-diagram.md). Money columns are integer BDT poisha unless stated otherwise.
 

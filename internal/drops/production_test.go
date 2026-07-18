@@ -1,6 +1,54 @@
 package drops
 
-import "testing"
+import (
+	"encoding/json"
+	"errors"
+	"sync"
+	"testing"
+
+	"gorm.io/gorm/schema"
+)
+
+func TestProductionShortageResponseSerializesBothQuantities(t *testing.T) {
+	data, err := json.Marshal(ProductionShortageResponse{Quantity: 7, ResolvedQuantity: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var payload map[string]any
+	if err := json.Unmarshal(data, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["quantity"] != float64(7) || payload["resolved_quantity"] != float64(3) {
+		t.Fatalf("expected both shortage quantities, got %s", data)
+	}
+}
+
+func TestProductionResponseNestedFieldsAreGORMIgnored(t *testing.T) {
+	cache := &sync.Map{}
+	if _, err := schema.Parse(&ProductionPlanItemResponse{}, cache, schema.NamingStrategy{}); err != nil {
+		t.Fatalf("production plan item response should be scan-safe: %v", err)
+	}
+	if _, err := schema.Parse(&ProductionAllocationResponse{}, cache, schema.NamingStrategy{}); err != nil {
+		t.Fatalf("production allocation response should be scan-safe: %v", err)
+	}
+}
+
+func TestProductionRevisionAllowsQuantityAboveCommittedAllocations(t *testing.T) {
+	if err := validateProductionRevisionQuantity(12, 10); err != nil {
+		t.Fatalf("surplus production should be allowed: %v", err)
+	}
+	if err := validateProductionRevisionQuantity(9, 10); !errors.Is(err, ErrInvalidBatchQuantity) {
+		t.Fatalf("quantity below committed allocations should be rejected, got %v", err)
+	}
+}
+
+func TestProductionRevisionAllowsZeroQuantityItems(t *testing.T) {
+	requested := map[string]int{}
+	if err := recordProductionRevisionRequest(requested, BatchItemCommand{ProductionPlanItemID: "item-1", Quantity: 0}); err != nil {
+		t.Fatalf("zero-demand plan items should be revisable: %v", err)
+	}
+}
 
 func TestEvaluateProductionMinimum(t *testing.T) {
 	tests := []struct {

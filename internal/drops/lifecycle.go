@@ -363,7 +363,7 @@ func (s *SQLLifecycleStore) ApplyLifecycleCommand(ctx context.Context, cmd Lifec
 				return err
 			}
 			for _, termVariantID := range termVariantIDs {
-				if err := cancelTermVariantLines(tx, termVariantID, cmd.Reason, cmd.IdempotencyKey, cmd.OccurredAt); err != nil {
+				if err := cancelTermVariantLines(ctx, tx, termVariantID, cmd.Reason, cmd.IdempotencyKey, cmd.OccurredAt); err != nil {
 					return err
 				}
 			}

@@ -74,8 +74,8 @@ type ProductionPlanItemResponse struct {
 	Quantity            int                            `json:"quantity"`
 	MinimumDecision     string                         `json:"minimum_decision"`
 	OutstandingQuantity int                            `json:"outstanding_quantity"`
-	Shortages           []ProductionShortageResponse   `json:"shortages"`
-	Allocations         []ProductionAllocationResponse `json:"allocations"`
+	Shortages           []ProductionShortageResponse   `gorm:"-" json:"shortages"`
+	Allocations         []ProductionAllocationResponse `gorm:"-" json:"allocations"`
 }
 type ProductionAllocationResponse struct {
 	ID                string                 `json:"id"`
@@ -84,15 +84,16 @@ type ProductionAllocationResponse struct {
 	AcceptedQuantity  int                    `json:"accepted_quantity"`
 	CancelledQuantity int                    `json:"cancelled_quantity"`
 	PriorityAt        time.Time              `json:"priority_at"`
-	Substitutions     []SubstitutionResponse `json:"substitutions"`
+	Substitutions     []SubstitutionResponse `gorm:"-" json:"substitutions"`
 }
 
 type ProductionShortageResponse struct {
-	ID                         string    `json:"id"`
-	ProductionBatchItemID      string    `json:"production_batch_item_id"`
-	Quantity, ResolvedQuantity int       `json:"quantity"`
-	Status                     string    `json:"status"`
-	CreatedAt                  time.Time `json:"created_at"`
+	ID                    string    `json:"id"`
+	ProductionBatchItemID string    `json:"production_batch_item_id"`
+	Quantity              int       `json:"quantity"`
+	ResolvedQuantity      int       `json:"resolved_quantity"`
+	Status                string    `json:"status"`
+	CreatedAt             time.Time `json:"created_at"`
 }
 
 type ProductionService interface {
@@ -217,87 +218,8 @@ type ProductionBatchResponse struct {
 	Items            []ProductionBatchItemResponse `json:"items"`
 }
 
-// ProductionOperations is the transaction-scoped persistence/orchestration
-// port for the production lifecycle. The service itself stays independent of
-// GORM while the SQL adapter owns the multi-aggregate transaction boundary.
-type ProductionOperations interface {
-	ProductionService
-}
-
-type productionService struct{ operations ProductionOperations }
-
 func NewProductionService(db *gorm.DB) ProductionService {
-	return &productionService{operations: &SQLProductionOperations{db: db}}
-}
-
-func (s *productionService) Reconciliation(ctx context.Context, id string) (*ReconciliationResponse, error) {
-	return s.operations.Reconciliation(ctx, id)
-}
-func (s *productionService) Finalize(ctx context.Context, id, key string, cmd FinalizeCommand, actor LifecycleActor) (*ProductionPlanResponse, error) {
-	return s.operations.Finalize(ctx, id, key, cmd, actor)
-}
-func (s *productionService) GetPlan(ctx context.Context, id string) (*ProductionPlanResponse, error) {
-	return s.operations.GetPlan(ctx, id)
-}
-func (s *productionService) GetActivePlan(ctx context.Context, dropID string) (*ProductionPlanResponse, error) {
-	return s.operations.GetActivePlan(ctx, dropID)
-}
-func (s *productionService) WritePlanCSV(ctx context.Context, id string, out io.Writer) error {
-	return s.operations.WritePlanCSV(ctx, id, out)
-}
-func (s *productionService) CreateVendor(ctx context.Context, cmd VendorCommand) (*VendorResponse, error) {
-	return s.operations.CreateVendor(ctx, cmd)
-}
-func (s *productionService) ListVendors(ctx context.Context) ([]VendorResponse, error) {
-	return s.operations.ListVendors(ctx)
-}
-func (s *productionService) UpdateVendor(ctx context.Context, id string, cmd VendorCommand) (*VendorResponse, error) {
-	return s.operations.UpdateVendor(ctx, id, cmd)
-}
-func (s *productionService) CreateBatch(ctx context.Context, id, key string, cmd CreateBatchCommand, actor LifecycleActor) (*ProductionBatchResponse, error) {
-	return s.operations.CreateBatch(ctx, id, key, cmd, actor)
-}
-func (s *productionService) StartBatch(ctx context.Context, id, key string, actor LifecycleActor) (*ProductionBatchResponse, error) {
-	return s.operations.StartBatch(ctx, id, key, actor)
-}
-func (s *productionService) CompleteBatch(ctx context.Context, id, key string, cmd CompleteBatchCommand, actor LifecycleActor) (*ProductionBatchResponse, error) {
-	return s.operations.CompleteBatch(ctx, id, key, cmd, actor)
-}
-func (s *productionService) CancelShortage(ctx context.Context, id, key string, cmd CancelShortageCommand, actor LifecycleActor) (*ProductionPlanResponse, error) {
-	return s.operations.CancelShortage(ctx, id, key, cmd, actor)
-}
-func (s *productionService) RevisePlan(ctx context.Context, id, key string, cmd RevisePlanCommand, actor LifecycleActor) (*ProductionPlanResponse, error) {
-	return s.operations.RevisePlan(ctx, id, key, cmd, actor)
-}
-func (s *productionService) FailBatch(ctx context.Context, id, key, reason string, actor LifecycleActor) (*ProductionBatchResponse, error) {
-	return s.operations.FailBatch(ctx, id, key, reason, actor)
-}
-func (s *productionService) ReplaceBatch(ctx context.Context, id, key string, cmd CreateBatchCommand, actor LifecycleActor) (*ProductionBatchResponse, error) {
-	return s.operations.ReplaceBatch(ctx, id, key, cmd, actor)
-}
-func (s *productionService) AdjustBatch(ctx context.Context, id, key string, cmd AdjustBatchCommand, actor LifecycleActor) (*ProductionBatchResponse, error) {
-	return s.operations.AdjustBatch(ctx, id, key, cmd, actor)
-}
-func (s *productionService) CreateSubstitution(ctx context.Context, id, key string, cmd SubstitutionCommand, actor LifecycleActor) (*SubstitutionResponse, error) {
-	return s.operations.CreateSubstitution(ctx, id, key, cmd, actor)
-}
-func (s *productionService) DecideSubstitution(ctx context.Context, id, key string, cmd SubstitutionDecisionCommand, actor LifecycleActor) (*SubstitutionResponse, error) {
-	return s.operations.DecideSubstitution(ctx, id, key, cmd, actor)
-}
-func (s *productionService) ListOrderSubstitutions(ctx context.Context, customerID, orderID string) ([]SubstitutionResponse, error) {
-	return s.operations.ListOrderSubstitutions(ctx, customerID, orderID)
-}
-func (s *productionService) ExpireSubstitutions(ctx context.Context, now time.Time) (int, error) {
-	return s.operations.ExpireSubstitutions(ctx, now)
-}
-func (s *productionService) GetBatch(ctx context.Context, id string) (*ProductionBatchResponse, error) {
-	return s.operations.GetBatch(ctx, id)
-}
-func (s *productionService) ListBatches(ctx context.Context, planID string) ([]ProductionBatchResponse, error) {
-	return s.operations.ListBatches(ctx, planID)
-}
-func (s *productionService) WriteBatchCSV(ctx context.Context, id string, out io.Writer) error {
-	return s.operations.WriteBatchCSV(ctx, id, out)
+	return &SQLProductionOperations{db: db}
 }
 
 type SQLProductionOperations struct{ db *gorm.DB }
@@ -339,10 +261,11 @@ func (s *SQLProductionOperations) WriteBatchCSV(ctx context.Context, id string, 
 }
 
 func (s *SQLProductionOperations) CreateSubstitution(ctx context.Context, allocationID, key string, cmd SubstitutionCommand, actor LifecycleActor) (*SubstitutionResponse, error) {
+	now := time.Now().UTC()
 	if strings.TrimSpace(key) == "" {
 		return nil, ErrIdempotencyKeyRequired
 	}
-	if cmd.Quantity <= 0 || strings.TrimSpace(cmd.ContactEvidence) == "" || strings.TrimSpace(cmd.Reason) == "" || !cmd.Deadline.After(time.Now().UTC()) {
+	if cmd.Quantity <= 0 || strings.TrimSpace(cmd.ContactEvidence) == "" || strings.TrimSpace(cmd.Reason) == "" || !cmd.Deadline.After(now) {
 		return nil, ErrInvalidBatchQuantity
 	}
 	hash := lifecycleHash("create_substitution", fmt.Sprintf("%s:%#v", allocationID, cmd), nil)
@@ -384,7 +307,7 @@ func (s *SQLProductionOperations) CreateSubstitution(ctx context.Context, alloca
 		if cmd.PriceAdjustment > 0 {
 			return ErrInvalidBatchQuantity
 		}
-		row := productionSubstitution{ID: id, ProductionAllocationID: allocationID, ReplacementVariantID: optionalString(cmd.ReplacementVariantID), Quantity: cmd.Quantity, PriceAdjustment: cmd.PriceAdjustment, Decision: "pending", ContactEvidence: strings.TrimSpace(cmd.ContactEvidence), Reason: strings.TrimSpace(cmd.Reason), Deadline: cmd.Deadline, IdempotencyKey: key, RequestHash: hash, CreatedAt: time.Now().UTC()}
+		row := productionSubstitution{ID: id, ProductionAllocationID: allocationID, ReplacementVariantID: optionalString(cmd.ReplacementVariantID), Quantity: cmd.Quantity, PriceAdjustment: cmd.PriceAdjustment, Decision: "pending", ContactEvidence: strings.TrimSpace(cmd.ContactEvidence), Reason: strings.TrimSpace(cmd.Reason), Deadline: cmd.Deadline, IdempotencyKey: key, RequestHash: hash, CreatedAt: now}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
@@ -392,7 +315,7 @@ func (s *SQLProductionOperations) CreateSubstitution(ctx context.Context, alloca
 		if err := tx.Table("production_allocations pa").Select("oi.order_id").Joins("JOIN order_items oi ON oi.id=pa.order_item_id").Where("pa.id=?", allocationID).Scan(&orderID).Error; err != nil {
 			return err
 		}
-		return tx.Create(&dropOutboxEvent{ID: uuid.NewString(), EventType: "ProductionSubstitutionRequested", AggregateType: "order", AggregateID: orderID, Payload: []byte(fmt.Sprintf(`{"order_id":%q,"substitution_id":%q,"deadline":%q}`, orderID, id, cmd.Deadline.Format(time.RFC3339))), OccurredAt: time.Now().UTC()}).Error
+		return tx.Create(&dropOutboxEvent{ID: uuid.NewString(), EventType: "ProductionSubstitutionRequested", AggregateType: "order", AggregateID: orderID, Payload: []byte(fmt.Sprintf(`{"order_id":%q,"substitution_id":%q,"deadline":%q}`, orderID, id, cmd.Deadline.Format(time.RFC3339))), OccurredAt: now}).Error
 	})
 	if err != nil {
 		return nil, err
@@ -453,7 +376,7 @@ func (s *SQLProductionOperations) DecideSubstitution(ctx context.Context, id, ke
 			return err
 		}
 		if cmd.Decision == "cancelled" {
-			_, planID, dropID, err := cancelSubstitutionQuantity(tx, &row, cmd.Reason, key, now)
+			_, planID, dropID, err := cancelSubstitutionQuantity(ctx, tx, &row, cmd.Reason, key, now)
 			if err != nil {
 				return err
 			}
@@ -491,7 +414,7 @@ func (s *SQLProductionOperations) DecideSubstitution(ctx context.Context, id, ke
 				if err := tx.Exec(`UPDATE orders SET substitution_adjustment=substitution_adjustment+?,updated_at=? WHERE id=?`, delta, now, meta.OrderID).Error; err != nil {
 					return err
 				}
-				if err := recalculateCancelledPreorder(tx, meta.OrderID, cmd.Reason, key+":price-adjustment", now); err != nil {
+				if err := recalculateCancelledPreorder(ctx, tx, meta.OrderID, cmd.Reason, key+":price-adjustment", now); err != nil {
 					return err
 				}
 			}
@@ -530,7 +453,7 @@ func (s *SQLProductionOperations) ExpireSubstitutions(ctx context.Context, now t
 			if err := tx.Save(&rows[i]).Error; err != nil {
 				return err
 			}
-			orderID, planID, dropID, err := cancelSubstitutionQuantity(tx, &rows[i], "substitution response deadline expired", "expire-substitution:"+rows[i].ID, now)
+			orderID, planID, dropID, err := cancelSubstitutionQuantity(ctx, tx, &rows[i], "substitution response deadline expired", "expire-substitution:"+rows[i].ID, now)
 			if err != nil {
 				return err
 			}
@@ -550,7 +473,7 @@ func (s *SQLProductionOperations) ExpireSubstitutions(ctx context.Context, now t
 	return count, err
 }
 
-func cancelSubstitutionQuantity(tx *gorm.DB, row *productionSubstitution, reason, key string, now time.Time) (string, string, string, error) {
+func cancelSubstitutionQuantity(ctx context.Context, tx *gorm.DB, row *productionSubstitution, reason, key string, now time.Time) (string, string, string, error) {
 	var allocation productionAllocation
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&allocation, "id=?", row.ProductionAllocationID).Error; err != nil {
 		return "", "", "", err
@@ -575,7 +498,7 @@ func cancelSubstitutionQuantity(tx *gorm.DB, row *productionSubstitution, reason
 	if err := tx.Create(&preorderLineCancellation{ID: uuid.NewString(), OrderItemID: allocation.OrderItemID, Quantity: row.Quantity, Reason: reason, ActorType: "system", IdempotencyKey: key + ":line", CreatedAt: now}).Error; err != nil {
 		return "", "", "", err
 	}
-	if err := recalculateCancelledPreorder(tx, meta.OrderID, reason, key, now); err != nil {
+	if err := recalculateCancelledPreorder(ctx, tx, meta.OrderID, reason, key, now); err != nil {
 		return "", "", "", err
 	}
 	return meta.OrderID, meta.PlanID, meta.DropID, nil
@@ -625,10 +548,9 @@ func (s *SQLProductionOperations) RevisePlan(ctx context.Context, id, key string
 		}
 		requested := map[string]int{}
 		for _, item := range cmd.Items {
-			if item.Quantity <= 0 || requested[item.ProductionPlanItemID] != 0 {
-				return ErrInvalidBatchQuantity
+			if err := recordProductionRevisionRequest(requested, item); err != nil {
+				return err
 			}
-			requested[item.ProductionPlanItemID] = item.Quantity
 		}
 		if len(requested) > 0 && len(requested) != len(oldItems) {
 			return ErrInvalidBatchQuantity
@@ -656,8 +578,8 @@ func (s *SQLProductionOperations) RevisePlan(ctx context.Context, id, key string
 			for _, allocation := range allocations {
 				committed += allocation.CommittedQuantity
 			}
-			if quantity != committed {
-				return ErrInvalidBatchQuantity
+			if err := validateProductionRevisionQuantity(quantity, committed); err != nil {
+				return err
 			}
 			newItemID := uuid.NewString()
 			oldItem.ID, oldItem.ProductionPlanID, oldItem.Quantity = newItemID, revisedID, quantity
@@ -677,6 +599,24 @@ func (s *SQLProductionOperations) RevisePlan(ctx context.Context, id, key string
 		return nil, err
 	}
 	return s.GetPlan(ctx, revisedID)
+}
+
+func validateProductionRevisionQuantity(quantity, committed int) error {
+	if quantity < committed {
+		return ErrInvalidBatchQuantity
+	}
+	return nil
+}
+
+func recordProductionRevisionRequest(requested map[string]int, item BatchItemCommand) error {
+	if item.Quantity < 0 || strings.TrimSpace(item.ProductionPlanItemID) == "" {
+		return ErrInvalidBatchQuantity
+	}
+	if _, exists := requested[item.ProductionPlanItemID]; exists {
+		return ErrInvalidBatchQuantity
+	}
+	requested[item.ProductionPlanItemID] = item.Quantity
+	return nil
 }
 
 func (s *SQLProductionOperations) FailBatch(ctx context.Context, id, key, reason string, actor LifecycleActor) (*ProductionBatchResponse, error) {
@@ -921,7 +861,7 @@ func (s *SQLProductionOperations) Finalize(ctx context.Context, dropID, key stri
 			eligibleProducts[p.ProductID] = decision
 		}
 		now := time.Now().UTC()
-		if err := expirePendingPreorders(tx, dropID, key, now); err != nil {
+		if err := expirePendingPreorders(ctx, tx, dropID, key, now); err != nil {
 			return err
 		}
 		planID = uuid.NewString()
@@ -939,7 +879,7 @@ func (s *SQLProductionOperations) Finalize(ctx context.Context, dropID, key stri
 		for _, variant := range termVariants {
 			decision, eligible := eligibleProducts[variant.ProductID]
 			if !eligible {
-				if err := cancelTermVariantLines(tx, variant.ID, "production_minimum_not_met", key, now); err != nil {
+				if err := cancelTermVariantLines(ctx, tx, variant.ID, "production_minimum_not_met", key, now); err != nil {
 					return err
 				}
 				continue
@@ -977,7 +917,7 @@ func (s *SQLProductionOperations) Finalize(ctx context.Context, dropID, key stri
 	return s.GetPlan(ctx, planID)
 }
 
-func cancelTermVariantLines(tx *gorm.DB, termVariantID, reason, key string, now time.Time) error {
+func cancelTermVariantLines(ctx context.Context, tx *gorm.DB, termVariantID, reason, key string, now time.Time) error {
 	var lines []struct {
 		ID, OrderID                 string
 		Quantity, CancelledQuantity int
@@ -1002,14 +942,14 @@ func cancelTermVariantLines(tx *gorm.DB, termVariantID, reason, key string, now 
 		orderIDs[line.OrderID] = true
 	}
 	for orderID := range orderIDs {
-		if err := recalculateCancelledPreorder(tx, orderID, reason, key, now); err != nil {
+		if err := recalculateCancelledPreorder(ctx, tx, orderID, reason, key, now); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func expirePendingPreorders(tx *gorm.DB, dropID, key string, now time.Time) error {
+func expirePendingPreorders(ctx context.Context, tx *gorm.DB, dropID, key string, now time.Time) error {
 	var ids []string
 	if err := tx.Raw(`SELECT DISTINCT o.id FROM orders o JOIN order_items oi ON oi.order_id=o.id WHERE oi.drop_id=? AND o.order_status='pending_confirmation'`, dropID).Scan(&ids).Error; err != nil {
 		return err
@@ -1018,14 +958,14 @@ func expirePendingPreorders(tx *gorm.DB, dropID, key string, now time.Time) erro
 		if err := tx.Table("order_items").Where("order_id=?", id).Update("cancelled_quantity", gorm.Expr("quantity")).Error; err != nil {
 			return err
 		}
-		if err := recalculateCancelledPreorder(tx, id, "drop_finalization_unpaid", key, now); err != nil {
+		if err := recalculateCancelledPreorder(ctx, tx, id, "drop_finalization_unpaid", key, now); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func recalculateCancelledPreorder(tx *gorm.DB, orderID, reason, key string, now time.Time) error {
+func recalculateCancelledPreorder(ctx context.Context, tx *gorm.DB, orderID, reason, key string, now time.Time) error {
 	var order struct {
 		ID                                                                                              string
 		OrderStatus                                                                                     string
@@ -1086,10 +1026,10 @@ func recalculateCancelledPreorder(tx *gorm.DB, orderID, reason, key string, now 
 		if err := tx.Where("order_id=?", orderID).Delete(&ordersCouponRedemption{}).Error; err != nil {
 			return err
 		}
-		return documents.NewService(tx).HandleCancellation(context.Background(), orderID, reason, key+":documents:"+orderID, actor)
+		return documents.NewService(tx).HandleCancellation(ctx, orderID, reason, key+":documents:"+orderID, actor)
 	}
 	if order.Total > total {
-		_, err := documents.NewService(tx).CreditInvoice(context.Background(), orderID, order.Total-total, reason, key+":credit:"+orderID, actor)
+		_, err := documents.NewService(tx).CreditInvoice(ctx, orderID, order.Total-total, reason, key+":credit:"+orderID, actor)
 		return err
 	}
 	return nil
@@ -1499,7 +1439,7 @@ func (s *SQLProductionOperations) CancelShortage(ctx context.Context, planItemID
 			return ErrInvalidBatchQuantity
 		}
 		for orderID := range orderIDs {
-			if err := recalculateCancelledPreorder(tx, orderID, cmd.Reason, key, now); err != nil {
+			if err := recalculateCancelledPreorder(ctx, tx, orderID, cmd.Reason, key, now); err != nil {
 				return err
 			}
 		}

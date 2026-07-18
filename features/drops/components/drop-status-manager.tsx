@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { dropLifecycleAction, extendDropAction } from "@/features/drops/actions/drops-actions"
 import type { DropStatus } from "@/lib/domain/drops"
 
-type Operation = "schedule" | "open_now" | "close_early" | "cancel" | "cancel_production" | "archive" | "revise_terms" | "reconcile_legacy"
+type Operation = "schedule" | "open_now" | "close_early" | "cancel" | "cancel_production" | "archive" | "revise_terms"
 
 type Choice = { operation: Operation; label: string; permission: string; reason?: boolean; destructive?: boolean }
 
@@ -34,7 +34,7 @@ const operations: Partial<Record<DropStatus, Choice[]>> = {
   production_complete: [{ operation: "archive", label: "Archive drop", permission: "drops.production.manage" }],
 }
 
-export function DropStatusManager({ dropId, currentStatus, permissions, legacyLifecycle = false }: { dropId: string; currentStatus: DropStatus; permissions: string[]; legacyLifecycle?: boolean }) {
+export function DropStatusManager({ dropId, currentStatus, permissions }: { dropId: string; currentStatus: DropStatus; permissions: string[] }) {
   const [pending, startTransition] = useTransition()
   const [reason, setReason] = useState("")
   const [closeAt, setCloseAt] = useState("")
@@ -42,7 +42,6 @@ export function DropStatusManager({ dropId, currentStatus, permissions, legacyLi
   const [deliveryEnd, setDeliveryEnd] = useState("")
   const allowed = new Set(permissions)
   const choices = (operations[currentStatus] ?? []).filter((choice) => allowed.has(choice.permission))
-  if (legacyLifecycle && allowed.has("drops.manage")) choices.unshift({ operation: "reconcile_legacy", label: "Reconcile legacy lifecycle", permission: "drops.manage", reason: true })
 
   function run(choice: (typeof choices)[number]) {
     if (choice.reason && !reason.trim()) {

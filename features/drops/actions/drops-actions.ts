@@ -12,7 +12,6 @@ import {
   cancelDrop,
   closeDropEarly,
   openDropNow,
-  reconcileLegacyDrop,
   reviseDropTerms,
   scheduleDrop,
   addDropProduct,
@@ -210,7 +209,7 @@ export async function updateDropAction(
 
 export async function dropLifecycleAction(
   dropId: string,
-  operation: "schedule" | "open_now" | "close_early" | "cancel" | "cancel_production" | "archive" | "revise_terms" | "reconcile_legacy",
+  operation: "schedule" | "open_now" | "close_early" | "cancel" | "cancel_production" | "archive" | "revise_terms",
   reason = "",
 ): Promise<{ ok: boolean; message: string }> {
   const token = await requireAdminToken()
@@ -223,7 +222,6 @@ export async function dropLifecycleAction(
     if (operation === "cancel_production") await cancelDrop(token, dropId, reason, true)
     if (operation === "archive") await archiveDrop(token, dropId)
     if (operation === "revise_terms") await reviseDropTerms(token, dropId, reason)
-    if (operation === "reconcile_legacy") await reconcileLegacyDrop(token, dropId, reason)
   } catch (error) {
     return { ok: false, message: apiMessage(error, "Could not complete lifecycle action.") }
   }

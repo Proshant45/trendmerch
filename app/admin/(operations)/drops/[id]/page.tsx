@@ -90,7 +90,6 @@ export default async function DropDetailPage({
                 dropId={dropDetail.id}
                 currentStatus={dropDetail.status}
                 permissions={permissions}
-                legacyLifecycle={dropDetail.legacy_lifecycle}
               />
             </CardContent>
           </Card>

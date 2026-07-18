@@ -44,7 +44,6 @@ export type Drop = {
   production_completed_at?: string | null
   cancelled_at?: string | null
   archived_at?: string | null
-  legacy_lifecycle: boolean
   created_at: string
   updated_at: string
 }

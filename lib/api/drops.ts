@@ -98,7 +98,6 @@ export const cancelDrop = (token: string, id: string, reason: string, production
 export const archiveDrop = (token: string, id: string) => dropCommand<Drop>(token, `/admin/drops/${id}/archive`)
 export const reviseDropTerms = (token: string, id: string, reason: string) => dropCommand<Drop>(token, `/admin/drops/${id}/revise-terms`, { reason })
 export const extendDrop = (token: string, id: string, input: { closes_at: string; estimated_delivery_start: string; estimated_delivery_end: string; reason: string }) => dropCommand<Drop>(token, `/admin/drops/${id}/extend`, input)
-export const reconcileLegacyDrop = (token: string, id: string, reason: string) => dropCommand<Drop>(token, `/admin/drops/${id}/reconcile-legacy`, { reason })
 export const restoreDropProductReadyStock = (token: string, id: string, productId: string) => dropCommand<void>(token, `/admin/drops/${id}/products/${productId}/restore-ready-stock`)
 
 export type ReconciliationProduct = { product_id: string; product_name: string; confirmed_quantity: number; production_minimum: number; decision: "met" | "below_minimum" | "approved_below_minimum" }

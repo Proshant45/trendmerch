@@ -898,7 +898,7 @@ function CheckoutForm() {
                   form.requestSubmit();
                 }
               }}
-              disabled={isSubmitting || (paymentMethod === "manual" && !manualPaymentAvailable) || (hasPreorders && !preorderQuote)}
+              disabled={isSubmitting || (paymentMethod === "manual" && (!manualPaymentAvailable || (!hasPreorders && !quote))) || (hasPreorders && !preorderQuote)}
               className="w-full min-h-11 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-sm transition-colors cursor-pointer flex items-center justify-center space-x-2 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Wallet className="h-4 w-4" aria-hidden />

@@ -115,7 +115,7 @@ export function MobileCategoryFilter({
           <SheetDescription className="sr-only">Choose a category to reveal its relevant subcategories.</SheetDescription>
         </SheetHeader>
 
-        <div className="overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4">
+        <div className="overflow-y-auto overscroll-contain px-4 pt-4" style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}>
           <form action="/shop" role="search" className="mb-5">
             <label htmlFor="mobile-shop-search" className="sr-only">Search products</label>
             <div className="flex gap-2">

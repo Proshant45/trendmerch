@@ -83,7 +83,10 @@ export async function apiFetch<T>(
       cache: init.cache ?? "no-store",
       headers: requestHeaders,
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error
+    }
     throw new ApiError(`Could not reach TrendMerch API at ${apiBaseUrl()}.`, 0)
   }
 

@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { notFound, permanentRedirect, redirect } from "next/navigation"
-import { ChevronRight, Search, X } from "lucide-react"
+import { ChevronRight, X } from "lucide-react"
 import type { Metadata } from "next"
 
 import { CartProvider } from "@/components/storefront/cart-context"
@@ -8,6 +8,7 @@ import CartDrawer from "@/components/storefront/cart-drawer"
 import Footer from "@/components/storefront/footer"
 import Navbar from "@/components/storefront/navbar"
 import ProductCard from "@/components/storefront/product-card"
+import { CatalogueSearch } from "@/components/storefront/catalogue-search"
 import { MobileCategoryFilter, ShopSortControl } from "@/components/storefront/shop-filters"
 import { type PublicProductSort } from "@/lib/api/public-catalog"
 import { getStorefrontCatalog } from "@/lib/storefront/catalog"
@@ -55,7 +56,7 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
   const search = single(query.q).trim()
   const category = categoryOverride ?? single(query.category)
   const requestedSort = single(query.sort) as PublicProductSort
-  const sort = SHOP_SORTS.some((item) => item.value === requestedSort) ? requestedSort : "newest"
+  const sort = SHOP_SORTS.some((item) => item.value === requestedSort) ? requestedSort : search ? "relevance" : "newest"
   const page = Math.max(1, Number.parseInt(single(query.page) || "1", 10) || 1)
 
   const { categories, products, total, available, isPreview } = await getStorefrontCatalog(
@@ -63,7 +64,7 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
     { includeCategories: true },
   )
   const pageCount = Math.max(1, Math.ceil(total / 12))
-  if (available && page > pageCount) notFound()
+  if (available && page > pageCount) redirect(shopHref({ search, category: category || undefined, sort, page: pageCount }))
   const activeCategory = categories.find((item) => item.slug === category)
   if (category && available && categories.length > 0 && !activeCategory) {
     if (categoryOverride) notFound()
@@ -92,21 +93,10 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
           <section className="mx-auto max-w-[1480px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
             <div className="flex gap-10 xl:gap-14">
               <aside className="hidden w-56 shrink-0 lg:block" aria-label="Shop filters">
-                <form action={category ? `/shop/category/${encodeURIComponent(category)}` : "/shop"} role="search">
-                  <label htmlFor="shop-search" className="text-xs font-bold uppercase">Search</label>
-                  <div className="relative mt-3">
-                    <input
-                      id="shop-search"
-                      name="q"
-                      defaultValue={search}
-                      placeholder="Search products"
-                      className="h-11 w-full rounded-md border border-border bg-background pl-3 pr-10 text-sm placeholder:text-muted-foreground focus:border-brand-accent-ink focus:outline-none focus:ring-1 focus:ring-brand-accent-ink"
-                    />
-                    <Search className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2" aria-hidden />
-                  </div>
-                  {category ? <input type="hidden" name="category" value={category} /> : null}
-                  {sort !== "newest" ? <input type="hidden" name="sort" value={sort} /> : null}
-                </form>
+                <div>
+                  <p className="mb-3 text-xs font-bold uppercase">Search</p>
+                  <CatalogueSearch source="shop" initialQuery={search} category={category || undefined} sort={sort} compact />
+                </div>
 
                 <div className="mt-8 border-t border-border pt-8">
                   <h2 className="text-sm font-semibold">Categories</h2>
@@ -127,6 +117,9 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
               </aside>
 
               <div className="min-w-0 flex-1">
+                <div className="relative z-10 mb-5 lg:hidden">
+                  <CatalogueSearch source="shop" initialQuery={search} category={category || undefined} sort={sort} compact />
+                </div>
                 <div className="mb-5 flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
                   <div>
                     <h2 className="text-xl font-semibold tracking-[-0.02em]">{resultTitle}</h2>
@@ -166,10 +159,10 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
                   <EmptyState title="The stock room is reconnecting" body="We paused purchasing rather than show outdated availability. Please try again shortly." />
                 ) : products.length ? (
                   <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3 xl:grid-cols-4">
-                    {products.map((product) => <ProductCard key={product.id} {...product} />)}
+                    {products.map((product) => <ProductCard key={product.id} {...product} searchQuery={search || undefined} searchResultCount={total} />)}
                   </div>
                 ) : (
-                  <EmptyState title="Nothing here yet" body="Try another category or clear your search to see the full catalogue." />
+                  <EmptyState title={search ? `No results for “${search}”` : "Nothing in this category yet"} body={search ? "Check the spelling, try a broader phrase, or clear the search to browse everything." : "Try another category or browse the full catalogue."} />
                 )}
 
                 {pageCount > 1 ? (

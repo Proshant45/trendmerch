@@ -107,6 +107,7 @@ export const PUBLIC_PRODUCT_SORTS = [
   "name_desc",
   "price_asc",
   "price_desc",
+  "relevance",
 ] as const
 export type PublicProductSort = (typeof PUBLIC_PRODUCT_SORTS)[number]
 

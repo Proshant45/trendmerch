@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ShoppingCart, Search, Menu, X } from "lucide-react";
+import { Dialog } from "@base-ui/react/dialog";
 import { useCart } from "./cart-context";
+import { CatalogueSearch } from "./catalogue-search";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
 import { useStorefrontConfiguration } from "./use-storefront-configuration";
 
@@ -15,10 +17,7 @@ export default function Navbar() {
   const [mounted, setMounted] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [announcementIndex, setAnnouncementIndex] = useState(0);
-  const searchTriggerRef = useRef<HTMLButtonElement>(null);
-  const searchDialogRef = useRef<HTMLDivElement>(null);
 
   const announcements = React.useMemo(
     () => configuration?.announcements ?? [],
@@ -42,47 +41,6 @@ export default function Navbar() {
     const timer = setInterval(() => setAnnouncementIndex((prev) => (prev + 1) % announcements.length), 4000);
     return () => clearInterval(timer);
   }, [announcements.length]);
-
-  useEffect(() => {
-    if (!isSearchOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    const searchTrigger = searchTriggerRef.current;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      searchTrigger?.focus();
-    };
-  }, [isSearchOpen]);
-
-  const closeSearch = () => {
-    setIsSearchOpen(false);
-    setSearchQuery("");
-  };
-
-  const handleSearchDialogKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeSearch();
-      return;
-    }
-
-    if (event.key !== "Tab") return;
-    const focusable = searchDialogRef.current?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-    );
-    if (!focusable?.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
 
   return (
     <>
@@ -140,15 +98,26 @@ export default function Navbar() {
             {/* Right Utilities */}
             <div className="flex items-center space-x-4">
               {/* Search */}
-              <button
-                ref={searchTriggerRef}
-                onClick={() => setIsSearchOpen(true)}
-                type="button"
-                className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
-                aria-label="Search"
-              >
-                <Search className="h-5 w-5" />
-              </button>
+              <Dialog.Root open={isSearchOpen} onOpenChange={setIsSearchOpen}>
+                <Dialog.Trigger
+                  render={<button type="button" className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label="Search" />}
+                >
+                  <Search className="h-5 w-5" aria-hidden />
+                </Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Backdrop className="fixed inset-0 z-50 bg-background/90 backdrop-blur-sm transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
+                  <Dialog.Popup className="fixed left-1/2 top-16 z-50 max-h-[calc(100svh-5rem)] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 overflow-y-auto rounded-xl bg-card p-4 outline-none ring-1 ring-foreground/10 shadow-[0_4px_8px_rgb(0_0_0/0.08)] sm:top-24 sm:max-h-[calc(100svh-7rem)] sm:p-6">
+                    <Dialog.Close className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink/30" aria-label="Close search">
+                      <X className="h-5 w-5" aria-hidden />
+                    </Dialog.Close>
+                    <div className="mb-5 pr-12">
+                      <Dialog.Title className="text-xl font-semibold tracking-[-0.02em] text-foreground">What are you looking for?</Dialog.Title>
+                      <Dialog.Description className="mt-1 text-sm text-muted-foreground text-pretty">Search merchandise, categories, and collections.</Dialog.Description>
+                    </div>
+                    <CatalogueSearch source="navbar" autoFocus onNavigate={() => setIsSearchOpen(false)} />
+                  </Dialog.Popup>
+                </Dialog.Portal>
+              </Dialog.Root>
 
               {/* Cart */}
               <button
@@ -212,76 +181,6 @@ export default function Navbar() {
         )}
       </header>
 
-      {/* Search Overlay Modal */}
-      {isSearchOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-background/95 backdrop-blur-md flex items-start justify-center pt-20 sm:pt-24 px-4 overflow-y-auto"
-          onKeyDown={handleSearchDialogKeyDown}
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeSearch();
-          }}
-        >
-          <div ref={searchDialogRef} role="dialog" aria-modal="true" aria-labelledby="storefront-search-title" className="relative my-8 w-full max-w-2xl rounded-xl border border-border bg-card p-6">
-            {/* Close Button */}
-            <button
-              onClick={closeSearch}
-                className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-brand-accent-ink active:scale-95 transition-all"
-              aria-label="Close search"
-            >
-              <X className="h-5 w-5" />
-            </button>
-
-{/* Title */}
-            <div className="mb-6">
-              <h2 id="storefront-search-title" className="text-lg font-semibold tracking-tight text-foreground">
-                Search products
-              </h2>
-              <p className="mt-1 text-xs text-muted-foreground text-pretty">
-                Find merchandise by product type, concept, collection, or name.
-              </p>
-            </div>
-
-            <form action="/shop" onSubmit={closeSearch}>
-            <div className="relative mb-6">
-              <Search className="absolute left-4 top-3.5 h-5 w-5 text-muted-foreground" />
-              <input
-                type="text"
-                name="q"
-                autoFocus
-                aria-label="Search products"
-                placeholder="Try hoodies, caps, bags, anime, memes, or Bangla type"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-xl bg-muted/50 border border-border pl-12 pr-4 py-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-brand-accent-ink focus:ring-1 focus:ring-brand-accent-ink transition-all"
-              />
-            </div>
-
-            {/* Popular Tags / Quick Filter Shortcuts */}
-            <div className="mb-6">
-              <span className="mb-2.5 block text-xs font-semibold text-muted-foreground">
-                Popular searches
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {["T-shirts", "Hoodies", "Caps", "Bags", "Anime", "Bangla type"].map((tag) => (
-                  <Link
-                    key={tag}
-                    href={"/shop?q=" + encodeURIComponent(tag)}
-                    onClick={closeSearch}
-                    className="inline-flex min-h-11 items-center rounded-lg border border-border bg-muted px-3 text-xs font-medium text-muted-foreground hover:border-brand-accent-ink/30 hover:text-foreground transition-all active:scale-95"
-                  >
-                    {tag}
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-            <button type="submit" className="flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
-              Search the catalogue
-            </button>
-            </form>
-          </div>
-        </div>
-      )}
     </>
   );
 }

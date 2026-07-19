@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useState } from "react"
 
 import type { StorefrontVariant } from "@/lib/api/public-catalog"
+import { recordSearchEvent } from "@/lib/api/search"
 
 interface ProductCardProps {
   id: string
@@ -20,6 +21,8 @@ interface ProductCardProps {
   unavailableLabel?: string
   href?: string
   showMerchandiseType?: boolean
+  searchQuery?: string
+  searchResultCount?: number
 }
 
 export default function ProductCard({
@@ -36,6 +39,8 @@ export default function ProductCard({
   unavailableLabel = "Unavailable",
   href,
   showMerchandiseType = false,
+  searchQuery,
+  searchResultCount = 0,
 }: ProductCardProps) {
   const [showAlternate, setShowAlternate] = useState(false)
   const availableVariants = (variants ?? []).filter(
@@ -58,6 +63,10 @@ export default function ProductCard({
       : type === "preorder"
         ? "Preorder"
         : "Ready stock"
+  const trackSearchSelection = () => {
+    if (!searchQuery) return
+    void recordSearchEvent({ event_type: "result_selected", query: searchQuery, source: "shop", result_count: searchResultCount, selected_type: "product", selected_slug: id })
+  }
 
   return (
     <article
@@ -67,6 +76,7 @@ export default function ProductCard({
     >
       <Link
         href={productHref}
+        onClick={trackSearchSelection}
         className="relative block aspect-[4/5] overflow-hidden bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2"
       >
         <Image
@@ -115,7 +125,7 @@ export default function ProductCard({
             {merchandiseType}
           </p>
         ) : null}
-        <Link href={productHref} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink">
+        <Link href={productHref} onClick={trackSearchSelection} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink">
           <h3 className="line-clamp-2 text-sm font-medium leading-5 text-foreground transition-colors group-hover:text-brand-accent-ink">
             {name}
           </h3>

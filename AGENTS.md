@@ -19,7 +19,7 @@ Before starting admin-panel work, read:
 
 ## Current Stack
 
-- Next.js `16.2.10`
+- Next.js `16.2.11`
 - React `19.2.4`
 - TypeScript
 - Tailwind CSS v4

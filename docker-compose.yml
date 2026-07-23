@@ -1,0 +1,44 @@
+# =============================================================================
+# TrendMerch Web — Docker Compose (Production)
+# =============================================================================
+# Joins the existing "trendmerch" network created by trendmerch-api's compose
+# so the frontend can reach the API container internally.
+#
+# Usage:
+#   cp .env.production.example .env.production
+#   docker compose --env-file .env.production up -d --build
+# =============================================================================
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # NEXT_PUBLIC_* must be available at build time (inlined into JS bundle)
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Runtime-only env vars (server-side)
+      API_BASE_URL: ${API_BASE_URL}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then((response) => { if (!response.ok) process.exit(1) }).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - trendmerch
+
+networks:
+  trendmerch:
+    external: true

@@ -57,7 +57,7 @@ The frontend is a fresh Next.js app.
 
 Current stack:
 
-- Next.js `16.2.10`
+- Next.js `16.2.11`
 - React `19.2.4`
 - TypeScript
 - Tailwind CSS v4

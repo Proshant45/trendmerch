@@ -899,6 +899,32 @@ func TestCreatePreorderCheckoutRejectsExpiredLiveDrop(t *testing.T) {
 	}
 }
 
+func TestCreatePreorderCheckoutRejectsClosedDropBeforeResolvingVariant(t *testing.T) {
+	repo := newFakeRepository()
+	cr := newFakeCatalogReader()
+	dr := newFakeDropReader()
+	cr.addProduct("prod-1", "Campaign Tee", 100000)
+	cr.addVariant("var-1", "prod-1", "M", "Black", nil, 0)
+	dr.addDrop("drop-1", "DROP-001", "closed", "advance_required", intPtr(50000))
+
+	_, err := testNewService(repo, cr, dr).CreatePreorderCheckout(
+		t.Context(), "cust-1", "closed-drop-checkout",
+		CreatePreorderCheckoutRequest{
+			DeliveryAddress: "Banani, Dhaka", DeliveryZone: DeliveryZoneInsideDhaka,
+			PrimaryPaymentMethod: PaymentMethodManualBKash,
+			Items: []CreateOrderItemRequest{{
+				ProductID: "prod-1", VariantID: "var-1", DropID: "drop-1", Quantity: 1,
+			}},
+		},
+	)
+	if !errors.Is(err, ErrDropNotLive) {
+		t.Fatalf("expected closed drop rejection before variant resolution, got %v", err)
+	}
+	if len(repo.orders) != 0 {
+		t.Fatalf("closed drop must not create an order")
+	}
+}
+
 func TestCreateOrderEnforcesDropPaymentRules(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()

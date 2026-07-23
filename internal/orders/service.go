@@ -405,6 +405,10 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		if err != nil {
 			return err
 		}
+		now := time.Now().UTC()
+		if err := validateLiveDrop(dropInfo, now); err != nil {
+			return err
+		}
 		paymentPlan, remainingPaymentMethod, err := preorderPaymentPlan(dropInfo.PaymentRule, req.PrimaryPaymentMethod)
 		if err != nil {
 			return err
@@ -417,7 +421,7 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 			RemainingPaymentMethod: remainingPaymentMethod, NotesCustomer: req.NotesCustomer,
 			CouponCode: req.CouponCode, Items: req.Items,
 		}
-		created, err := s.createOrder(ctx, orderRequest, repo, catalogReader, dropReader, time.Now().UTC())
+		created, err := s.createOrder(ctx, orderRequest, repo, catalogReader, dropReader, now)
 		if err != nil {
 			return err
 		}
@@ -506,6 +510,19 @@ func firstNonEmpty(value, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func validateLiveDrop(dropInfo *DropInfo, now time.Time) error {
+	if dropInfo.Status != "live" {
+		return ErrDropNotLive
+	}
+	if dropInfo.StartsAt != nil && now.Before(*dropInfo.StartsAt) {
+		return ErrDropNotLive
+	}
+	if dropInfo.ClosesAt != nil && !now.Before(*dropInfo.ClosesAt) {
+		return ErrDropNotLive
+	}
+	return nil
 }
 
 func preorderPaymentPlan(rule, primaryMethod string) (string, string, error) {

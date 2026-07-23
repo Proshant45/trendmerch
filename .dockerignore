@@ -1,0 +1,37 @@
+# dependencies & build cache
+vendor
+
+# version control
+.git
+.gitignore
+
+# IDE / editor
+.vscode
+.idea
+*.swp
+*.swo
+
+# build artifacts
+main
+tmp
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# env files (injected via compose, not baked into image)
+.env
+.env.*
+
+# docs & misc
+*.md
+plans
+docs
+.claude
+.codex
+.impeccable
+.agents
+.github
+scripts

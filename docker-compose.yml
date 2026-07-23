@@ -5,24 +5,57 @@ services:
       dockerfile: Dockerfile
       target: prod
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
-      - ${PORT}:${PORT}
+      - "127.0.0.1:${PORT}:${PORT}"
     environment:
-      APP_ENV: ${APP_ENV}
-      PORT: ${PORT}
       TRENDMERCH_DB_HOST: psql_trendmerch
       TRENDMERCH_DB_PORT: 5432
-      TRENDMERCH_DB_DATABASE: ${TRENDMERCH_DB_DATABASE}
-      TRENDMERCH_DB_USERNAME: ${TRENDMERCH_DB_USERNAME}
-      TRENDMERCH_DB_PASSWORD: ${TRENDMERCH_DB_PASSWORD}
-      TRENDMERCH_DB_SCHEMA: ${TRENDMERCH_DB_SCHEMA}
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_TTL: ${JWT_TTL}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${PORT}/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - trendmerch
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: prod
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: "host=psql_trendmerch port=5432 user=${TRENDMERCH_DB_USERNAME} password=${TRENDMERCH_DB_PASSWORD} dbname=${TRENDMERCH_DB_DATABASE} sslmode=${TRENDMERCH_DB_SSLMODE:-disable}"
+      GOOSE_MIGRATION_DIR: /app/db/migrations
+      GOOSE_TABLE: "${TRENDMERCH_DB_SCHEMA:-public}.goose_db_version"
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        attempt=1
+        until goose up; do
+          if [ "$$attempt" -ge 30 ]; then
+            exit 1
+          fi
+
+          attempt=$$((attempt + 1))
+          sleep 2
+        done
     depends_on:
       psql_trendmerch:
         condition: service_healthy
     networks:
       - trendmerch
+
   psql_trendmerch:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -30,8 +63,6 @@ services:
       POSTGRES_DB: ${TRENDMERCH_DB_DATABASE}
       POSTGRES_USER: ${TRENDMERCH_DB_USERNAME}
       POSTGRES_PASSWORD: ${TRENDMERCH_DB_PASSWORD}
-    ports:
-      - "${TRENDMERCH_DB_PORT}:5432"
     volumes:
       - psql_volume_trendmerch:/var/lib/postgresql/data
     healthcheck:
@@ -45,5 +76,7 @@ services:
 
 volumes:
   psql_volume_trendmerch:
+
 networks:
   trendmerch:
+    name: trendmerch

@@ -507,8 +507,9 @@ func (r *SQLRepository) ListPublicProducts(ctx context.Context, filter PublicPro
 		query = query.Where("products.is_featured = ?", *filter.Featured)
 	}
 	if filter.Search != "" {
-		search := "%" + strings.ToLower(strings.TrimSpace(filter.Search)) + "%"
-		query = query.Where("lower(products.name) LIKE ? OR lower(products.description) LIKE ?", search, search)
+		normalized := strings.ToLower(strings.Join(strings.Fields(filter.Search), " "))
+		search := "%" + normalized + "%"
+		query = query.Where(`lower(products.name) LIKE ? OR lower(COALESCE(products.product_code,'')) LIKE ? OR lower(COALESCE(products.description,'')) LIKE ? OR similarity(lower(products.name), ?) >= 0.2 OR EXISTS (SELECT 1 FROM categories search_category WHERE search_category.id=products.category_id AND (lower(search_category.name) LIKE ? OR similarity(lower(search_category.name), ?) >= 0.2)) OR EXISTS (SELECT 1 FROM storefront_collection_products scp JOIN storefront_collections sc ON sc.id=scp.collection_id WHERE scp.product_id=products.id AND sc.status='active' AND (lower(sc.name) LIKE ? OR lower(sc.description) LIKE ? OR similarity(lower(sc.name), ?) >= 0.2))`, search, search, search, normalized, search, normalized, search, search, normalized)
 	}
 
 	if err := query.Count(&total).Error; err != nil {
@@ -516,10 +517,16 @@ func (r *SQLRepository) ListPublicProducts(ctx context.Context, filter PublicPro
 	}
 
 	order := publicProductSortOrder(filter.Sort)
+	if filter.Sort == PublicProductSortRelevance && filter.Search != "" {
+		normalized := strings.ToLower(strings.Join(strings.Fields(filter.Search), " "))
+		query = query.Order(clause.Expr{SQL: `CASE WHEN lower(products.name)=? THEN 0 WHEN lower(products.name) LIKE ? THEN 1 WHEN lower(COALESCE(products.product_code,''))=? THEN 2 ELSE 3 END`, Vars: []any{normalized, normalized + "%", normalized}})
+		query = query.Order(clause.Expr{SQL: `similarity(lower(products.name), ?) DESC`, Vars: []any{normalized}})
+	} else {
+		query = query.Order(order)
+	}
 
 	offset := (filter.Page - 1) * filter.Limit
 	if err := preloadProductRelations(query).
-		Order(order).
 		Offset(offset).
 		Limit(filter.Limit).
 		Find(&products).Error; err != nil {

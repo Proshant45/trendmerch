@@ -1078,7 +1078,7 @@ func normalizePublicProductFilter(filter PublicProductFilter) PublicProductFilte
 		filter.Limit = 100
 	}
 	switch filter.Sort {
-	case PublicProductSortNameAsc, PublicProductSortNameDesc, PublicProductSortPriceAsc, PublicProductSortPriceDesc, PublicProductSortNewest:
+	case PublicProductSortNameAsc, PublicProductSortNameDesc, PublicProductSortPriceAsc, PublicProductSortPriceDesc, PublicProductSortNewest, PublicProductSortRelevance:
 		// supported
 	default:
 		filter.Sort = PublicProductSortNewest

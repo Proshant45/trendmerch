@@ -40,6 +40,7 @@ const (
 	PublicProductSortNameDesc  = "name_desc"
 	PublicProductSortPriceAsc  = "price_asc"
 	PublicProductSortPriceDesc = "price_desc"
+	PublicProductSortRelevance = "relevance"
 
 	PublicProductSellingModeReadyStock = "ready_stock"
 )

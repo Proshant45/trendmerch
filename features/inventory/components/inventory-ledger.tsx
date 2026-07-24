@@ -87,8 +87,9 @@ export function LedgerUnavailable({ resource }: { resource: "movements" | "reser
   )
 }
 
-export function InventoryMovements({ movements }: { movements: InventoryMovement[] }) {
-  if (movements.length === 0) {
+export function InventoryMovements({ movements }: { movements?: InventoryMovement[] | null }) {
+  const items = movements ?? []
+  if (items.length === 0) {
     return (
       <section className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center">
         <ClipboardListIcon className="mb-3 size-5 text-muted-foreground" aria-hidden="true" />
@@ -101,7 +102,7 @@ export function InventoryMovements({ movements }: { movements: InventoryMovement
   return (
     <>
       <div className="grid gap-3 md:hidden">
-        {movements.map((movement) => (
+        {items.map((movement) => (
           <article key={movement.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -137,7 +138,7 @@ export function InventoryMovements({ movements }: { movements: InventoryMovement
             </TableRow>
           </TableHeader>
           <TableBody>
-            {movements.map((movement) => (
+            {items.map((movement) => (
               <TableRow key={movement.id}>
                 <TableCell><time className="text-xs text-muted-foreground" dateTime={movement.created_at}>{formatDateTime(movement.created_at)}</time></TableCell>
                 <TableCell>
@@ -170,8 +171,9 @@ function ReservationStateBadge({ state }: { state: InventoryReservationState }) 
   )
 }
 
-export function InventoryReservations({ reservations }: { reservations: InventoryReservation[] }) {
-  if (reservations.length === 0) {
+export function InventoryReservations({ reservations }: { reservations?: InventoryReservation[] | null }) {
+  const items = reservations ?? []
+  if (items.length === 0) {
     return (
       <section className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center">
         <BoxesIcon className="mb-3 size-5 text-muted-foreground" aria-hidden="true" />
@@ -196,7 +198,7 @@ export function InventoryReservations({ reservations }: { reservations: Inventor
           </TableRow>
         </TableHeader>
         <TableBody>
-          {reservations.map((reservation) => (
+          {items.map((reservation) => (
             <TableRow key={reservation.id}>
               <TableCell><Link className="font-mono text-xs font-semibold text-brand-accent-ink hover:underline" href={`/admin/orders/${reservation.order_id}`}>{reservation.order_number}</Link></TableCell>
               <TableCell>
@@ -221,9 +223,10 @@ export function InventoryReconciliation({
   discrepancies,
   available,
 }: {
-  discrepancies: InventoryDiscrepancy[]
+  discrepancies?: InventoryDiscrepancy[] | null
   available: boolean
 }) {
+  const items = discrepancies ?? []
   if (!available) {
     return (
       <section className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-amber-300 bg-amber-50/50 px-6 py-12 text-center">
@@ -234,7 +237,7 @@ export function InventoryReconciliation({
     )
   }
 
-  if (discrepancies.length === 0) {
+  if (items.length === 0) {
     return (
       <section className="flex min-h-64 flex-col items-center justify-center rounded-xl bg-emerald-50/50 px-6 py-12 text-center ring-1 ring-emerald-200">
         <CheckCircle2Icon className="mb-3 size-6 text-emerald-700" aria-hidden="true" />
@@ -248,7 +251,7 @@ export function InventoryReconciliation({
     <div className="overflow-hidden rounded-xl bg-background ring-1 ring-foreground/10">
       <div className="flex items-start gap-3 border-b bg-amber-50/50 px-4 py-3">
         <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
-        <div><p className="font-semibold text-amber-950">{discrepancies.length} ledger mismatch{discrepancies.length === 1 ? "" : "es"} require review</p><p className="text-xs text-amber-800">Reconciliation reports discrepancies and never silently repairs them.</p></div>
+        <div><p className="font-semibold text-amber-950">{items.length} ledger mismatch{items.length === 1 ? "" : "es"} require review</p><p className="text-xs text-amber-800">Reconciliation reports discrepancies and never silently repairs them.</p></div>
       </div>
       <Table>
         <TableHeader>
@@ -261,7 +264,7 @@ export function InventoryReconciliation({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {discrepancies.map((row) => (
+          {items.map((row) => (
             <TableRow key={`${row.variant_id}-${row.location_id}`}>
               <TableCell><span className="block font-medium">{row.product_name}</span><span className="font-mono text-xs text-muted-foreground" translate="no">{row.sku || row.variant_id}</span><span className="block text-xs text-muted-foreground">{row.combination}</span></TableCell>
               <TableCell>{row.location_id === "00000000-0000-0000-0000-000000000001" ? "Main" : row.location_id}</TableCell>

@@ -52,10 +52,12 @@ export function InventoryManager({
   discrepancies,
   reconciliationAvailable,
 }: {
-  variants: InventoryVariant[]
-  discrepancies: InventoryDiscrepancy[]
+  variants?: InventoryVariant[] | null
+  discrepancies?: InventoryDiscrepancy[] | null
   reconciliationAvailable: boolean
 }) {
+  const variantList = variants ?? []
+  const discrepancyList = discrepancies ?? []
   const router = useRouter()
   const [selected, setSelected] = useState<InventoryVariant | null>(null)
   const [quantity, setQuantity] = useState("")
@@ -97,14 +99,14 @@ export function InventoryManager({
 
   return (
     <div className="grid gap-4">
-      {(!reconciliationAvailable || discrepancies.length > 0) && (
+      {(!reconciliationAvailable || discrepancyList.length > 0) && (
         <Card className="rounded-md border-amber-300 bg-amber-50/50">
           <CardContent className="flex items-start gap-3 py-4 text-sm">
             <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
             <div>
               <p className="font-semibold text-amber-950">
                 {reconciliationAvailable
-                  ? `${discrepancies.length} ledger mismatch${discrepancies.length === 1 ? "" : "es"} require review.`
+                  ? `${discrepancyList.length} ledger mismatch${discrepancyList.length === 1 ? "" : "es"} require review.`
                   : "Ledger reconciliation is unavailable."}
               </p>
               <p className="text-amber-800">Do not assume balances are healthy until this check succeeds.</p>
@@ -113,7 +115,7 @@ export function InventoryManager({
         </Card>
       )}
 
-      {reconciliationAvailable && discrepancies.length === 0 && (
+      {reconciliationAvailable && discrepancyList.length === 0 && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <CheckCircle2Icon className="size-4 text-emerald-600" aria-hidden="true" />
           Ledger reconciliation passed.
@@ -121,7 +123,7 @@ export function InventoryManager({
       )}
 
       <div className="grid gap-3 md:hidden">
-        {variants.map((variant) => {
+        {variantList.map((variant) => {
           const state = stockState(variant)
           return (
             <article key={variant.variant_id} className="grid gap-3 rounded-md border bg-card p-4">
@@ -142,7 +144,7 @@ export function InventoryManager({
             </article>
           )
         })}
-        {variants.length === 0 && <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">No variants match these filters.</div>}
+        {variantList.length === 0 && <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">No variants match these filters.</div>}
       </div>
 
       <div className="hidden overflow-x-auto rounded-md border bg-background md:block">
@@ -159,7 +161,7 @@ export function InventoryManager({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {variants.map((variant) => {
+            {variantList.map((variant) => {
               const state = stockState(variant)
               return (
                 <TableRow key={variant.variant_id}>
@@ -187,7 +189,7 @@ export function InventoryManager({
                 </TableRow>
               )
             })}
-            {variants.length === 0 && (
+            {variantList.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="h-28 text-center text-muted-foreground">
                   No generated variants are available for inventory.

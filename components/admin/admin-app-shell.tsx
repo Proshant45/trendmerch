@@ -3,9 +3,6 @@
 import { useMemo, useState } from "react"
 import Image from "next/image"
 import {
-  BellIcon,
-  ChevronDownIcon,
-  InboxIcon,
   LogOutIcon,
   MenuIcon,
   PanelLeftCloseIcon,
@@ -17,13 +14,6 @@ import {
   type AdminNavSection,
 } from "@/components/admin/admin-nav"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import {
   Sheet,
   SheetContent,
@@ -150,111 +140,14 @@ function SidebarBody({
   )
 }
 
-function NotificationMenu() {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className="relative rounded-md"
-            aria-label="Notifications"
-          />
-        }
-      >
-        <BellIcon aria-hidden />
-        <span
-          className="absolute top-2 right-2 size-2 rounded-full bg-orange-500 ring-2 ring-background"
-          aria-hidden
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 p-2">
-        <DropdownMenuLabel className="flex items-center justify-between px-2 py-2">
-          <span className="text-sm text-foreground">Notifications</span>
-          <span className="text-xs font-normal text-muted-foreground">
-            In app
-          </span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <div className="flex items-start gap-3 rounded-md px-2 py-3">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-            <InboxIcon className="size-4" aria-hidden />
-          </div>
-          <div className="grid gap-0.5">
-            <p className="text-sm font-medium">No new notifications</p>
-            <p className="text-xs text-muted-foreground">
-              Operational alerts will appear here.
-            </p>
-          </div>
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function UserMenu({
-  logoutAction,
-  user,
-}: {
-  logoutAction: LogoutAction
-  user: AdminUser
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            className="h-9 gap-2 rounded-md px-2"
-            aria-label="User menu"
-          />
-        }
-      >
-        <span className="flex size-7 items-center justify-center rounded-md bg-secondary text-[0.7rem] font-bold text-foreground border border-border/60">
-          {initials(user.name)}
-        </span>
-        <span className="hidden max-w-28 truncate text-sm font-medium sm:block">
-          {user.name}
-        </span>
-        <ChevronDownIcon className="size-3.5 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60 p-2">
-        <DropdownMenuLabel className="grid gap-0.5 px-2 py-2">
-          <span className="truncate text-sm text-foreground">{user.name}</span>
-          <span className="truncate text-xs font-normal text-muted-foreground">
-            {user.email}
-          </span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <form action={logoutAction}>
-          <Button
-            type="submit"
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start text-muted-foreground"
-          >
-            <LogOutIcon aria-hidden />
-            Sign out
-          </Button>
-        </form>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 function Topbar({
   collapsed,
   onMobileOpen,
   onToggleSidebar,
-  logoutAction,
-  user,
 }: {
   collapsed: boolean
   onMobileOpen: () => void
   onToggleSidebar: () => void
-  logoutAction: LogoutAction
-  user: AdminUser
 }) {
   const SidebarToggleIcon = collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon
 
@@ -287,10 +180,6 @@ function Topbar({
           className="lg:hidden"
           priority
         />
-        <div className="ml-auto flex items-center gap-1.5">
-          <NotificationMenu />
-          <UserMenu logoutAction={logoutAction} user={user} />
-        </div>
       </div>
     </header>
   )
@@ -368,10 +257,8 @@ export function AdminAppShell({
       >
         <Topbar
           collapsed={collapsed}
-          logoutAction={logoutAction}
           onMobileOpen={() => setMobileOpen(true)}
           onToggleSidebar={() => setCollapsed((value) => !value)}
-          user={user}
         />
         <main className="min-h-[calc(100svh-4rem)]">{children}</main>
       </div>

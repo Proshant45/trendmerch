@@ -84,11 +84,11 @@ export function GeneratedVariantsTable({ productId, variants }: { productId: str
             </div>
             <div className="mt-3 flex items-center justify-between border-y py-2 text-sm">
               <span className="text-muted-foreground">Selling price</span>
-              <strong>{formatBDT(variant.resolved_price)}{variant.price_override !== null && <span className="ml-1 text-xs font-normal text-orange-700">Override</span>}</strong>
+              <strong>{formatBDT(variant.resolved_price)}{variant.price_override !== null && <span className="ml-1 text-xs font-normal text-amber-700 dark:text-amber-400">Override</span>}</strong>
             </div>
             <div className="flex items-center justify-between border-b py-2 text-sm">
               <span className="text-muted-foreground">Shipping weight</span>
-              <strong className={variant.shipping_weight_grams ? "" : "text-orange-700"}>{variant.shipping_weight_grams ? `${variant.shipping_weight_grams} g` : "Not set"}</strong>
+              <strong className={variant.shipping_weight_grams ? "" : "text-amber-700 dark:text-amber-400"}>{variant.shipping_weight_grams ? `${variant.shipping_weight_grams} g` : "Not set"}</strong>
             </div>
             <dl className="mt-3 grid grid-cols-3 gap-2 bg-muted/50 p-2 text-center">
               <div><dt className="text-[10px] uppercase text-muted-foreground">On Hand</dt><dd className="font-semibold tabular-nums">{variant.on_hand_quantity}</dd></div>
@@ -107,10 +107,10 @@ export function GeneratedVariantsTable({ productId, variants }: { productId: str
               <TableRow key={variant.variant_id}>
                 <TableCell className="font-mono text-xs" translate="no">{variant.sku}</TableCell>
                 <TableCell>{variant.combination}</TableCell>
-                <TableCell className={variant.shipping_weight_grams ? "text-right tabular-nums" : "text-right text-orange-700"}>{variant.shipping_weight_grams ? `${variant.shipping_weight_grams} g` : "Not set"}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatBDT(variant.resolved_price)}{variant.price_override !== null && <span className="block text-[10px] text-orange-700">Override</span>}</TableCell>
+                <TableCell className={variant.shipping_weight_grams ? "text-right tabular-nums" : "text-right text-amber-700 dark:text-amber-400 font-medium"}>{variant.shipping_weight_grams ? `${variant.shipping_weight_grams} g` : "Not set"}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatBDT(variant.resolved_price)}{variant.price_override !== null && <span className="block text-[10px] text-amber-700 dark:text-amber-400 font-medium">Override</span>}</TableCell>
                 <TableCell className="text-right tabular-nums">{variant.on_hand_quantity}</TableCell><TableCell className="text-right tabular-nums">{variant.reserved_quantity}</TableCell><TableCell className="text-right font-semibold tabular-nums">{variant.available_quantity}</TableCell>
-                <TableCell><span className={variant.variant_active ? "text-sm text-emerald-700" : "text-sm text-muted-foreground"}>{variant.variant_active ? "Active" : "Inactive"}</span></TableCell>
+                <TableCell><span className={variant.variant_active ? "text-sm text-emerald-700 dark:text-emerald-400 font-medium" : "text-sm text-muted-foreground"}>{variant.variant_active ? "Active" : "Inactive"}</span></TableCell>
                 <TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => openEditor(variant)}><PencilIcon aria-hidden="true" /> {variant.shipping_weight_grams ? "Edit" : "Set weight"}</Button></TableCell>
               </TableRow>
             ))}
@@ -127,7 +127,7 @@ export function GeneratedVariantsTable({ productId, variants }: { productId: str
             <form onSubmit={submit} className="grid gap-5 p-5">
               <Field><FieldLabel htmlFor="variant-price">Price override (BDT)</FieldLabel><Input id="variant-price" type="number" min="0" step="1" inputMode="numeric" value={priceOverride} onChange={(event) => setPriceOverride(event.target.value)} placeholder={editing ? String(poishaToTaka(editing.resolved_price)) : ""} /><FieldDescription>Leave blank to inherit the product base price. Customer-facing prices are rounded to whole taka.</FieldDescription></Field>
               <Field><FieldLabel htmlFor="variant-weight">Shipping weight (grams)</FieldLabel><Input id="variant-weight" type="number" min="1" step="1" inputMode="numeric" value={shippingWeight} onChange={(event) => setShippingWeight(event.target.value)} placeholder="Required for Pathao booking" /><FieldDescription>Required for Pathao. New orders snapshot this value; missing snapshots on existing unbooked orders are filled when you calculate a quote.</FieldDescription></Field>
-              <label className="flex items-start gap-3 rounded-md border p-3"><input type="checkbox" className="mt-1 size-4 accent-orange-600" checked={active} onChange={(event) => setActive(event.target.checked)} /><span><span className="block text-sm font-medium">Available for sale</span><span className="text-xs text-muted-foreground">Inactive variants remain in inventory history but cannot be ordered.</span></span></label>
+              <label className="flex items-start gap-3 rounded-md border p-3"><input type="checkbox" className="mt-1 size-4 accent-brand-accent-ink" checked={active} onChange={(event) => setActive(event.target.checked)} /><span><span className="block text-sm font-medium">Available for sale</span><span className="text-xs text-muted-foreground">Inactive variants remain in inventory history but cannot be ordered.</span></span></label>
               <div className="flex justify-end gap-2 border-t pt-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" disabled={isPending}>{isPending ? "Saving…" : "Save Variant"}</Button></div>
             </form>
           </DialogPrimitive.Popup>

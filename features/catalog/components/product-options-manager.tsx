@@ -232,7 +232,7 @@ export function ProductOptionsManager({
             </Button>
           </div>
 
-          <div className="mt-4 grid gap-2 border-l-2 border-orange-200 pl-4">
+          <div className="mt-4 grid gap-2 rounded-lg border border-border/70 bg-muted/30 p-3">
             <div className="grid gap-2 text-xs font-semibold uppercase text-muted-foreground md:grid-cols-[minmax(200px,1fr)_220px_36px]">
               <span>Value</span>
               <span>{option.presentation_type === "color" ? "Swatch Color" : option.presentation_type === "image" ? "Image URL" : ""}</span>

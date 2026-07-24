@@ -503,29 +503,29 @@ export function OrderForm({
               </div>
               <div className="flex justify-between items-center text-sm">
                 <span className="text-muted-foreground">Delivery Charge:</span>
-                <span className="font-semibold text-blue-600">+ ৳{deliveryCharge}</span>
+                <span className="font-semibold text-brand-accent-ink">+ ৳{deliveryCharge}</span>
               </div>
               <div className="flex justify-between items-center text-sm">
                 <span className="text-muted-foreground">Discount Applied:</span>
-                <span className="font-semibold text-rose-600">- ৳{discount}</span>
+                <span className="font-semibold text-destructive">- ৳{discount}</span>
               </div>
-              <hr className="border-muted" />
+              <hr className="border-border" />
               <div className="flex justify-between items-center text-base font-bold">
                 <span>Grand Total:</span>
-                <span className="text-emerald-700 text-lg">{formatBDT(total)}</span>
+                <span className="text-success text-lg">{formatBDT(total)}</span>
               </div>
-              <div className="grid grid-cols-2 gap-4 pt-3 border-t border-muted/50">
-                <div className="bg-amber-50 border border-amber-200 rounded-md p-3">
-                  <span className="block text-xs font-semibold text-amber-700 uppercase tracking-wider">
+              <div className="grid grid-cols-2 gap-4 pt-3 border-t border-border/50">
+                <div className="bg-amber-50/80 border border-amber-200/80 dark:bg-amber-950/40 dark:border-amber-900/50 rounded-md p-3">
+                  <span className="block text-xs font-semibold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
                     Advance Required
                   </span>
-                  <span className="text-xl font-bold text-amber-800">{formatBDT(advanceRequired)}</span>
+                  <span className="text-xl font-bold text-amber-900 dark:text-amber-200">{formatBDT(advanceRequired)}</span>
                 </div>
-                <div className="bg-zinc-50 border border-zinc-200 rounded-md p-3">
-                  <span className="block text-xs font-semibold text-zinc-700 uppercase tracking-wider">
+                <div className="bg-muted/50 border border-border rounded-md p-3">
+                  <span className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Amount Due at Delivery
                   </span>
-                  <span className="text-xl font-bold text-zinc-800">{formatBDT(amountDue)}</span>
+                  <span className="text-xl font-bold text-foreground">{formatBDT(amountDue)}</span>
                 </div>
               </div>
             </CardContent>

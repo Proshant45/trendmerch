@@ -15,11 +15,11 @@ import { cn } from "@/lib/utils"
 type BadgeTone = "green" | "red" | "blue" | "gray" | "amber"
 
 const toneClasses: Record<BadgeTone, string> = {
-  green: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  red: "border-rose-200 bg-rose-50 text-rose-700",
-  blue: "border-sky-200 bg-sky-50 text-sky-700",
-  gray: "border-zinc-200 bg-zinc-50 text-zinc-700",
-  amber: "border-amber-200 bg-amber-50 text-amber-800",
+  green: "border-emerald-200/80 bg-emerald-50/80 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300",
+  red: "border-destructive/30 bg-destructive/10 text-destructive dark:border-destructive/40 dark:bg-destructive/15",
+  blue: "border-brand-accent/30 bg-trust-surface text-trust-foreground dark:border-brand-accent/40 dark:bg-brand-accent/10 dark:text-sky-300",
+  gray: "border-border bg-muted/60 text-muted-foreground",
+  amber: "border-amber-200/80 bg-amber-50/80 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300",
 }
 
 export function StatusBadge({
@@ -30,7 +30,7 @@ export function StatusBadge({
   tone?: BadgeTone
 }) {
   return (
-    <span className={cn("inline-flex items-center font-mono text-[9.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border", toneClasses[tone])}>
+    <span className={cn("inline-flex items-center font-mono text-[9.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border", toneClasses[tone])}>
       {label}
     </span>
   )

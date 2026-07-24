@@ -96,9 +96,9 @@ export default async function AdminCustomersPage({
                     )}
                   </TableCell>
                   <TableCell className="text-center font-mono font-medium">
-                    <span className="text-emerald-600">{cust.successful_order_count}</span>
+                    <span className="text-success">{cust.successful_order_count}</span>
                     <span className="text-muted-foreground mx-1">/</span>
-                    <span className="text-red-600">{cust.failed_delivery_count}</span>
+                    <span className="text-destructive">{cust.failed_delivery_count}</span>
                   </TableCell>
                   <TableCell>{formatDateTime(cust.created_at)}</TableCell>
                   <TableCell>

@@ -111,7 +111,7 @@ export function AdminNav({
                 "hover:bg-muted/75 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
                 collapsed && "justify-center px-0",
                 active &&
-                  "bg-muted text-foreground hover:bg-muted hover:text-foreground font-semibold",
+                  "bg-accent text-foreground font-semibold",
                 item.disabled &&
                   "pointer-events-none text-muted-foreground/45 hover:bg-transparent hover:text-muted-foreground/45"
               )
@@ -122,15 +122,6 @@ export function AdminNav({
                   <span className={cn("truncate", collapsed && "sr-only")}>
                     {item.label}
                   </span>
-                  {active && (
-                    <span
-                      className={cn(
-                        "absolute inset-y-2.5 left-0 w-0.5 rounded-r bg-orange-500",
-                        collapsed && "left-1"
-                      )}
-                      aria-hidden
-                    />
-                  )}
                 </>
               )
 

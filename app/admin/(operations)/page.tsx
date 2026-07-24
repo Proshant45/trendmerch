@@ -58,7 +58,7 @@ function QueueLink({ item }: { item: QueueItem }) {
       <span
         className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
           item.priority === "attention" && !unavailable
-            ? "bg-amber-50 text-amber-800"
+            ? "bg-amber-500/10 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
             : "bg-muted text-foreground/70"
         }`}
       >
@@ -72,7 +72,7 @@ function QueueLink({ item }: { item: QueueItem }) {
           {item.priority === "attention" &&
             item.value !== null &&
             item.value > 0 && (
-            <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+            <span className="size-1.5 rounded-full bg-amber-600 dark:bg-amber-400" aria-hidden />
           )}
         </span>
         <span className="mt-0.5 block text-sm font-semibold text-foreground">

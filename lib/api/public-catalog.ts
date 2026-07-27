@@ -73,9 +73,16 @@ export type PublicProductImage = {
   is_primary: boolean
 }
 
+export type PublicProductCategoryLink = {
+  id?: string
+  name: string
+  slug: string
+}
+
 export type PublicProduct = {
   name: string
   slug: string
+  product_code?: string
   description?: string
   short_description?: string
   long_description?: string
@@ -84,10 +91,13 @@ export type PublicProduct = {
   base_price: number
   is_featured: boolean
   selling_mode: "ready_stock" | "preorder" | "unavailable"
-  /** Optional vNext merchandising fields. The current backend may omit these. */
+  /** Optional future merchandising dimensions, independent from category and fulfilment mode. */
   merchandise_type?: string
   inspiration?: string
-  /** Optional vNext definitions used to give generic variant values semantic names. */
+  category?: PublicProductCategoryLink & {
+    ancestors?: PublicProductCategoryLink[]
+  }
+  /** Kept optional so storefront deployments remain compatible during API rollouts. */
   options?: PublicProductOption[]
   availability: PublicAvailabilitySummary
   variants?: PublicVariant[]
@@ -151,6 +161,7 @@ const PLACEHOLDER_IMAGE = "/images/chaos_dhaka_tee.jpg"
 // Flattened variant the storefront components consume (size/color/price/stock).
 export type StorefrontVariant = {
   id: string
+  sku?: string
   label: string
   options: StorefrontOptionValue[]
   price: number
@@ -179,6 +190,8 @@ export type StorefrontProduct = Product & {
   offerKind: "ready_stock" | "drop_preorder" | "preorder_context_required" | "unavailable"
   variants: StorefrontVariant[]
   contentSections: PublicProductContentSection[]
+  imageAlt?: string
+  hoverImageAlt?: string
 }
 
 export function toStorefrontVariant(
@@ -188,6 +201,7 @@ export function toStorefrontVariant(
   const options = normalizeVariantOptions(variant, productOptions)
   return {
     id: variant.id,
+    sku: variant.sku,
     label: options.map((option) => option.label).join(" / ") || variant.sku || "Default",
     options,
     price: poishaToTaka(variant.offer?.price ?? variant.resolved_price),
@@ -230,14 +244,16 @@ function normalizeVariantOptions(
  * sort_order. Used for both the card and the detail gallery.
  */
 export function orderedImageUrls(product: PublicProduct): string[] {
-  const images = [...(product.images ?? [])].sort((a, b) => {
+  return orderedProductImages(product).map((image) => image.url)
+}
+
+export function orderedProductImages(product: PublicProduct): PublicProductImage[] {
+  return [...(product.images ?? [])].sort((a, b) => {
     if (a.is_primary !== b.is_primary) {
       return a.is_primary ? -1 : 1
     }
     return a.sort_order - b.sort_order
   })
-
-  return images.map((image) => image.url)
 }
 
 function publicBadge(product: PublicProduct): string {
@@ -256,7 +272,7 @@ function publicBadge(product: PublicProduct): string {
  * ready-stock; drops are handled separately.
  */
 export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
-  const images = orderedImageUrls(product)
+  const images = orderedProductImages(product)
   const variants = (product.variants ?? []).map((variant) =>
     toStorefrontVariant(variant, product.options),
   )
@@ -279,8 +295,10 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
     id: product.slug,
     name: product.name,
     price: minVariantPrice ?? poishaToTaka(product.base_price),
-    image: images[0] ?? PLACEHOLDER_IMAGE,
-    hoverImage: images[1],
+    image: images[0]?.url ?? PLACEHOLDER_IMAGE,
+    imageAlt: images[0]?.alt_text,
+    hoverImage: images[1]?.url,
+    hoverImageAlt: images[1]?.alt_text,
     type: "ready_stock",
     offerKind:
       product.selling_mode === "ready_stock"
@@ -290,7 +308,7 @@ export function toStorefrontProduct(product: PublicProduct): StorefrontProduct {
           : "unavailable",
     badgeText: promotedOffer?.saleLabel || (promotedOffer ? `${promotedOffer.discountPercentage}% off` : publicBadge(product)),
     description: product.short_description ?? product.description,
-    category: "",
+    category: product.category?.name ?? "",
     merchandiseType: product.merchandise_type ?? "Merchandise",
     inspiration: product.inspiration,
     specifications,

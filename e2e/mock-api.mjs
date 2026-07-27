@@ -5,12 +5,40 @@ let expiringPreorderQuoteAttempts = 0
 const product = (mode = "ready_stock") => ({
   name: mode === "ready_stock" ? "Lifecycle Ready Tee" : "Lifecycle Drop Tee",
   slug: mode === "ready_stock" ? "lifecycle-ready-tee" : "lifecycle-drop-tee",
+  product_code: mode === "ready_stock" ? "LIFE-READY" : "LIFE-DROP",
   short_description: "Deterministic commerce lifecycle fixture.", base_price: 50000,
   is_featured: false, selling_mode: mode, merchandise_type: "T-shirt",
+  category: { id: "category-tshirts", name: "T-shirts", slug: "t-shirts", ancestors: [] },
   availability: { available: true, available_stock_total: 5, variant_count: 1, available_variant_count: 1 },
   variants: [{ id: mode === "ready_stock" ? "variant-ready" : "variant-drop", sku: "LIFE-M", size: "M", resolved_price: 50000, available_stock: 5, offer: { price: 50000, on_sale: false, discount_amount: 0, discount_percentage: 0 } }],
-  images: [{ url: "/icon.svg", image_type: "mockup", sort_order: 0, is_primary: true }],
+  images: [{ url: "/icon.svg", alt_text: "Lifecycle T-shirt front view", image_type: "mockup", sort_order: 0, is_primary: true }],
 })
+const variantProduct = {
+  ...product("ready_stock"),
+  name: "Lifecycle Variant Tee",
+  slug: "lifecycle-variant-tee",
+  product_code: "LIFE-VARIANT",
+  options: [{ id: "size", name: "Size", presentation_type: "text", sort_order: 0 }],
+  availability: { available: true, available_stock_total: 5, variant_count: 2, available_variant_count: 1 },
+  variants: [
+    {
+      id: "variant-small",
+      sku: "LIFE-S",
+      resolved_price: 50000,
+      available_stock: 5,
+      offer: { price: 50000, on_sale: false, discount_amount: 0, discount_percentage: 0 },
+      option_values: [{ id: "size-small", product_option_id: "size", option_name: "Size", label: "S", sort_order: 0 }],
+    },
+    {
+      id: "variant-large",
+      sku: "LIFE-L",
+      resolved_price: 55000,
+      available_stock: 0,
+      offer: { price: 55000, on_sale: false, discount_amount: 0, discount_percentage: 0 },
+      option_values: [{ id: "size-large", product_option_id: "size", option_name: "Size", label: "L", sort_order: 0 }],
+    },
+  ],
+}
 const liveDrop = { id: "drop-live", code: "LIFE-001", name: "Lifecycle Drop", slug: "lifecycle-drop", status: "live", starts_at: new Date(now - 3600000).toISOString(), closes_at: new Date(now + 86400000).toISOString(), estimated_production_start: new Date(now + 172800000).toISOString(), estimated_delivery_start: new Date(now + 604800000).toISOString(), estimated_delivery_end: new Date(now + 864000000).toISOString(), payment_rule: "advance_required", products: [{ product_id: "product-drop", product_name: "Lifecycle Drop Tee", product_slug: "lifecycle-drop-tee", sort_order: 0, featured: true, variants: [{ variant_id: "variant-drop", preorder_price: 55000, required_advance: 25000 }] }] }
 const closedDrop = { ...liveDrop, id: "drop-closed", slug: "closed-drop", status: "closed", closes_at: new Date(now - 1000).toISOString() }
 
@@ -47,6 +75,7 @@ http.createServer(async (req, res) => {
   if (path === "/hero-slides") return send(res, 200, [])
   if (path === "/collections/lifecycle-collection") return send(res, 200, { id: "collection-1", name: "Lifecycle Collection", slug: "lifecycle-collection", description: "A deterministic collection fixture.", products: [product("ready_stock")] })
   if (path === "/products/lifecycle-ready-tee") return send(res, 200, product("ready_stock"))
+  if (path === "/products/lifecycle-variant-tee") return send(res, 200, variantProduct)
   if (path === "/products/lifecycle-drop-tee") return send(res, 200, product("preorder"))
   if (path === "/products/sold-out-tee") return send(res, 200, { ...product("ready_stock"), name: "Sold Out Tee", slug: "sold-out-tee", availability: { available: false, available_stock_total: 0, variant_count: 1, available_variant_count: 0 }, variants: product("ready_stock").variants.map((variant) => ({ ...variant, available_stock: 0 })) })
   if (path === "/products") return send(res, 200, { total: 1, page: 1, limit: 20, data: [product("ready_stock")] })

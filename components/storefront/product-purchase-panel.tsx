@@ -30,6 +30,7 @@ type ProductPurchasePanelProps = {
   longDescription?: string
   dropContext: DropContext | null
   campaignSlug: string | null
+  initialVariantId?: string
 }
 
 type OptionGroup = {
@@ -45,11 +46,16 @@ export function ProductPurchasePanel({
   longDescription,
   dropContext,
   campaignSlug,
+  initialVariantId,
 }: ProductPurchasePanelProps) {
   const { addToCart } = useCart()
   const variants = product.variants
   const [selectedVariantId, setSelectedVariantId] = useState(
-    () => (variants.find((variant) => variant.availableStock > 0) ?? variants[0])?.id ?? "",
+    () => (
+      variants.find((variant) => variant.id === initialVariantId)
+      ?? variants.find((variant) => variant.availableStock > 0)
+      ?? variants[0]
+    )?.id ?? "",
   )
   const [quantity, setQuantity] = useState(1)
   const [campaignNow, setCampaignNow] = useState(() => new Date())

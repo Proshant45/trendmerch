@@ -6,11 +6,13 @@ import type { Metadata } from "next"
 import { CartProvider } from "@/components/storefront/cart-context"
 import CartDrawer from "@/components/storefront/cart-drawer"
 import Footer from "@/components/storefront/footer"
+import { JsonLd } from "@/components/storefront/json-ld"
 import Navbar from "@/components/storefront/navbar"
 import ProductCard from "@/components/storefront/product-card"
 import { CatalogueSearch } from "@/components/storefront/catalogue-search"
 import { MobileCategoryFilter, ShopSortControl } from "@/components/storefront/shop-filters"
-import { type PublicProductSort } from "@/lib/api/public-catalog"
+import { type PublicCategory, type PublicProductSort } from "@/lib/api/public-catalog"
+import { absoluteUrl } from "@/lib/seo/site"
 import { getStorefrontCatalog } from "@/lib/storefront/catalog"
 import { buildPublicCategoryTree, getCategoryTrail, type PublicCategoryNode } from "@/lib/storefront/categories"
 import { SHOP_SORTS, shopHref } from "@/lib/storefront/shop-query"
@@ -28,11 +30,28 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const sort = single(query.sort)
   const page = Math.max(1, Number.parseInt(single(query.page) || "1", 10) || 1)
   const canonical = page > 1 ? `/shop?page=${page}` : "/shop"
+  const title = page > 1 ? `Shop Bangladesh-inspired merchandise — Page ${page}` : "Shop Bangladesh-inspired merchandise"
+  const description = "Browse ready-stock TrendMerch products across apparel, headwear, bags, accessories, and collectible formats."
   return {
-    title: page > 1 ? `Shop merchandise — Page ${page}` : "Shop merchandise",
-    description: "Browse ready-stock TrendMerch products across apparel, headwear, bags, accessories, and collectible formats.",
+    title,
+    description,
     alternates: { canonical },
     robots: search || (sort && sort !== "newest") ? { index: false, follow: true } : undefined,
+    openGraph: {
+      title,
+      description,
+      url: canonical,
+      siteName: "TrendMerch",
+      locale: "en_BD",
+      type: "website",
+      images: [{ url: "/brand/social/trendmerch-facebook-cover-abstract-v2.png", width: 1640, height: 624, alt: "TrendMerch merchandise catalogue" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/brand/social/trendmerch-facebook-cover-abstract-v2.png"],
+    },
   }
 }
 
@@ -74,20 +93,71 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
   const categoryTree = buildPublicCategoryTree(categories)
   const activeTrail = getCategoryTrail(activeCategory, categories)
   const activeTrailIds = activeTrail.map((item) => item.id)
-  const resultTitle = activeCategory?.name ?? (search ? `Results for “${search}”` : "All merchandise")
+  const pageTitle = activeCategory?.name ?? (search ? `Search results for “${search}”` : "Shop Bangladesh-inspired merchandise")
+  const pageDescription = activeCategory?.description
+    ?? (!search ? "Browse ready-stock apparel, headwear, bags, accessories, and collectible formats made for culture-aware shoppers in Bangladesh." : undefined)
+  const resultTitle = search
+    ? `Results for “${search}”`
+    : activeCategory
+      ? `${activeCategory.name} products`
+      : "All merchandise"
+  const breadcrumbItems = [
+    { name: "Home", url: absoluteUrl("/") },
+    { name: "Shop", url: absoluteUrl("/shop") },
+    ...activeTrail.map((item) => ({
+      name: item.name,
+      url: absoluteUrl(`/shop/category/${encodeURIComponent(item.slug)}`),
+    })),
+  ]
+  const itemList = {
+    "@type": "ItemList",
+    numberOfItems: total,
+    itemListElement: products.map((product, index) => ({
+      "@type": "ListItem",
+      position: (page - 1) * 12 + index + 1,
+      name: product.name,
+      url: absoluteUrl(`/products/${encodeURIComponent(product.id)}`),
+    })),
+  }
+  const structuredData = [
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: breadcrumbItems.map((item, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: item.name,
+        item: item.url,
+      })),
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: pageTitle,
+      description: pageDescription,
+      url: activeCategory
+        ? absoluteUrl(`/shop/category/${encodeURIComponent(activeCategory.slug)}${page > 1 ? `?page=${page}` : ""}`)
+        : absoluteUrl(page > 1 ? `/shop?page=${page}` : "/shop"),
+      mainEntity: itemList,
+    },
+  ]
 
   return (
     <CartProvider>
+      {!search && sort === "newest" ? <JsonLd data={structuredData} /> : null}
       <div className="min-h-screen bg-background text-foreground">
         <Navbar />
         <main>
-          <header className="border-b border-border px-4 py-12 text-center sm:px-6 sm:py-16">
-            <p className="text-xs text-muted-foreground">
-              <Link href="/" className="hover:text-foreground">Home</Link>
-              <span className="mx-2" aria-hidden>/</span>
-              Shop
-            </p>
-            <h1 className="mt-3 text-4xl font-bold tracking-[-0.035em] sm:text-5xl">Shop</h1>
+          <header className="border-b border-border px-4 py-12 sm:px-6 sm:py-16">
+            <div className="mx-auto max-w-4xl text-center">
+              <ShopBreadcrumbs trail={activeTrail} />
+              <h1 className="mt-4 text-balance text-4xl font-bold tracking-[-0.035em] sm:text-5xl">{pageTitle}</h1>
+              {pageDescription ? (
+                <p className="mx-auto mt-4 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">
+                  {pageDescription}
+                </p>
+              ) : null}
+            </div>
           </header>
 
           <section className="mx-auto max-w-[1480px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
@@ -185,6 +255,33 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
 
 function single(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] ?? "" : value ?? ""
+}
+
+function ShopBreadcrumbs({ trail }: { trail: PublicCategory[] }) {
+  return (
+    <nav aria-label="Breadcrumb">
+      <ol className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <li><Link href="/" className="hover:text-foreground">Home</Link></li>
+        <li aria-hidden>/</li>
+        <li>
+          {trail.length ? <Link href="/shop" className="hover:text-foreground">Shop</Link> : <span aria-current="page">Shop</span>}
+        </li>
+        {trail.map((item, index) => {
+          const current = index === trail.length - 1
+          return (
+            <li key={item.id} className="contents">
+              <span aria-hidden>/</span>
+              {current ? (
+                <span className="text-foreground" aria-current="page">{item.name}</span>
+              ) : (
+                <Link href={`/shop/category/${encodeURIComponent(item.slug)}`} className="hover:text-foreground">{item.name}</Link>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
 }
 
 function SidebarCategory({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {

@@ -1,7 +1,6 @@
 import { apiFetch } from "@/lib/api/client"
 import {
   getPublicProductBySlug,
-  orderedImageUrls,
   toStorefrontProduct,
   toStorefrontVariant,
   type StorefrontProduct,
@@ -76,7 +75,6 @@ async function loadStorefrontDrop(path: string): Promise<StorefrontDrop> {
               requiredAdvance: poishaToTaka(terms.required_advance),
             }
           })
-        const images = orderedImageUrls(catalogProduct)
         const catalogStorefrontProduct = toStorefrontProduct(catalogProduct)
         const startingPrice = variants.reduce<number | null>(
           (minimum, variant) =>
@@ -91,8 +89,10 @@ async function loadStorefrontDrop(path: string): Promise<StorefrontDrop> {
           paymentRule: drop.payment_rule,
           name: catalogProduct.name,
           price: startingPrice ?? poishaToTaka(catalogProduct.base_price),
-          image: images[0] ?? PLACEHOLDER_IMAGE,
-          hoverImage: images[1],
+          image: catalogStorefrontProduct.image ?? PLACEHOLDER_IMAGE,
+          imageAlt: catalogStorefrontProduct.imageAlt,
+          hoverImage: catalogStorefrontProduct.hoverImage,
+          hoverImageAlt: catalogStorefrontProduct.hoverImageAlt,
           type: "preorder",
           offerKind: "drop_preorder",
           badgeText: `Preorder · ${drop.code}`,

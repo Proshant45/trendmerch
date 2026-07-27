@@ -12,7 +12,9 @@ interface ProductCardProps {
   name: string
   price: number
   image: string
+  imageAlt?: string
   hoverImage?: string
+  hoverImageAlt?: string
   type: "preorder" | "ready_stock"
   badgeText?: string
   merchandiseType?: string
@@ -30,7 +32,9 @@ export default function ProductCard({
   name,
   price,
   image,
+  imageAlt,
   hoverImage,
+  hoverImageAlt,
   type,
   badgeText,
   merchandiseType = "Merchandise",
@@ -77,11 +81,12 @@ export default function ProductCard({
       <Link
         href={productHref}
         onClick={trackSearchSelection}
+        aria-label={`View ${name}`}
         className="relative block aspect-[4/5] overflow-hidden bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2"
       >
         <Image
           src={image}
-          alt={`${name}, ${merchandiseType}`}
+          alt={imageAlt?.trim() || `${name}, ${merchandiseType}`}
           fill
           sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw"
           className={`object-cover transition-[transform,opacity] duration-500 ease-out ${
@@ -91,7 +96,7 @@ export default function ProductCard({
         {hoverImage ? (
           <Image
             src={hoverImage}
-            alt=""
+            alt={hoverImageAlt?.trim() || `${name}, alternate view`}
             fill
             sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw"
             className={`object-cover transition-[transform,opacity] duration-500 ease-out ${

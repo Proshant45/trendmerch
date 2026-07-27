@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { toStorefrontProduct, toStorefrontVariant, type PublicProduct } from "@/lib/api/public-catalog"
+import { orderedProductImages, toStorefrontProduct, toStorefrontVariant, type PublicProduct } from "@/lib/api/public-catalog"
 
 function product(sellingMode: PublicProduct["selling_mode"]): PublicProduct {
   return {
@@ -43,8 +43,30 @@ describe("canonical public variant contract", () => {
       ],
     })
 
+    expect(variant.sku).toBe("TEE-BLACK-M")
     expect(variant.label).toBe("Black / M")
     expect(variant.options.map((option) => option.name)).toEqual(["Color", "Size"])
     expect(variant.availableStock).toBe(7)
+  })
+})
+
+describe("public product image metadata", () => {
+  it("preserves authored alt text while ordering product images", () => {
+    const publicProduct = product("ready_stock")
+    publicProduct.images = [
+      { url: "/back.jpg", alt_text: "Product back print", image_type: "photo", sort_order: 1, is_primary: false },
+      { url: "/front.jpg", alt_text: "Product front view", image_type: "photo", sort_order: 0, is_primary: true },
+    ]
+
+    expect(orderedProductImages(publicProduct)).toEqual([
+      expect.objectContaining({ url: "/front.jpg", alt_text: "Product front view" }),
+      expect.objectContaining({ url: "/back.jpg", alt_text: "Product back print" }),
+    ])
+    expect(toStorefrontProduct(publicProduct)).toMatchObject({
+      image: "/front.jpg",
+      imageAlt: "Product front view",
+      hoverImage: "/back.jpg",
+      hoverImageAlt: "Product back print",
+    })
   })
 })

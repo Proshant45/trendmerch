@@ -474,6 +474,9 @@ func (r *SQLRepository) FindPublicProductBySlug(ctx context.Context, slug string
 	if err := hydrateInventoryBalances(r.db.WithContext(ctx), products); err != nil {
 		return nil, err
 	}
+	if err := hydratePublicProductCategories(r.db.WithContext(ctx), products); err != nil {
+		return nil, err
+	}
 	p = products[0]
 	return &p, nil
 }
@@ -535,8 +538,55 @@ func (r *SQLRepository) ListPublicProducts(ctx context.Context, filter PublicPro
 	if err := hydrateInventoryBalances(r.db.WithContext(ctx), products); err != nil {
 		return 0, nil, err
 	}
+	if err := hydratePublicProductCategories(r.db.WithContext(ctx), products); err != nil {
+		return 0, nil, err
+	}
 
 	return total, products, nil
+}
+
+func hydratePublicProductCategories(db *gorm.DB, products []Product) error {
+	if len(products) == 0 {
+		return nil
+	}
+
+	var categories []Category
+	const query = `WITH RECURSIVE visible_categories AS (
+		SELECT * FROM categories WHERE parent_category_id IS NULL AND status = ? AND deleted_at IS NULL
+		UNION ALL
+		SELECT child.* FROM categories child
+		JOIN visible_categories parent ON parent.id = child.parent_category_id
+		WHERE child.status = ? AND child.deleted_at IS NULL
+	) SELECT * FROM visible_categories`
+	if err := db.Raw(query, CategoryStatusActive, CategoryStatusActive).Scan(&categories).Error; err != nil {
+		return err
+	}
+
+	byID := make(map[string]Category, len(categories))
+	for i := range categories {
+		byID[categories[i].ID] = categories[i]
+	}
+	for i := range products {
+		category, ok := byID[products[i].CategoryID]
+		if !ok {
+			continue
+		}
+		products[i].Category = &category
+		var reversed []Category
+		parentID := category.ParentCategoryID
+		for parentID != nil {
+			parent, found := byID[*parentID]
+			if !found {
+				break
+			}
+			reversed = append(reversed, parent)
+			parentID = parent.ParentCategoryID
+		}
+		for j := len(reversed) - 1; j >= 0; j-- {
+			products[i].CategoryAncestors = append(products[i].CategoryAncestors, reversed[j])
+		}
+	}
+	return nil
 }
 
 func hydrateInventoryBalances(db *gorm.DB, products []Product) error {

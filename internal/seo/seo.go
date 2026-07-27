@@ -36,11 +36,11 @@ func (r *SQLRepository) PublicIndex(ctx context.Context, now time.Time) (*IndexR
 
 	productQuery := `
 		WITH RECURSIVE public_categories AS (
-			SELECT c.id
+			SELECT c.id, c.updated_at AS path_updated_at
 			FROM categories c
 			WHERE c.parent_category_id IS NULL AND c.status = 'active' AND c.deleted_at IS NULL
 			UNION ALL
-			SELECT child.id
+			SELECT child.id, GREATEST(parent.path_updated_at, child.updated_at) AS path_updated_at
 			FROM categories child
 			JOIN public_categories parent ON parent.id = child.parent_category_id
 			WHERE child.status = 'active' AND child.deleted_at IS NULL
@@ -48,6 +48,7 @@ func (r *SQLRepository) PublicIndex(ctx context.Context, now time.Time) (*IndexR
 		SELECT p.slug,
 		       GREATEST(
 		           p.updated_at,
+		           c.path_updated_at,
 		           COALESCE((SELECT MAX(pi.updated_at) FROM product_images pi WHERE pi.product_id = p.id AND pi.deleted_at IS NULL), p.updated_at),
 		           COALESCE((SELECT MAX(pv.updated_at) FROM product_variants pv WHERE pv.product_id = p.id AND pv.active = true), p.updated_at),
 		           COALESCE((SELECT MAX(pcs.updated_at) FROM product_content_sections pcs WHERE pcs.product_id = p.id), p.updated_at),
@@ -59,13 +60,15 @@ func (r *SQLRepository) PublicIndex(ctx context.Context, now time.Time) (*IndexR
 		       COALESCE((
 		           SELECT pi.url
 		           FROM product_images pi
-		           WHERE pi.product_id = p.id AND pi.deleted_at IS NULL
-		           ORDER BY pi.is_primary DESC, pi.sort_order ASC
+		           WHERE pi.product_id = p.id AND pi.is_primary = true AND pi.deleted_at IS NULL
+		           ORDER BY pi.sort_order ASC
 		           LIMIT 1
 		       ), '') AS image_url
 		FROM products p
 		JOIN public_categories c ON c.id = p.category_id
 		WHERE p.status = 'active'
+		  AND EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id AND pi.is_primary = true AND pi.deleted_at IS NULL)
+		  AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = p.id AND pv.active = true)
 		ORDER BY p.slug`
 	if err := r.db.WithContext(ctx).Raw(productQuery).Scan(&response.Products).Error; err != nil {
 		return nil, err

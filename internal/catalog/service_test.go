@@ -844,6 +844,24 @@ func (r *fakeRepository) UnsetPrimaryProductImages(ctx context.Context, productI
 }
 
 func (r *fakeRepository) populateProductRelations(p *Product) {
+	if category, ok := r.categories[p.CategoryID]; ok {
+		copy := *category
+		p.Category = &copy
+		var reversed []Category
+		parentID := copy.ParentCategoryID
+		for parentID != nil {
+			parent, found := r.categories[*parentID]
+			if !found {
+				break
+			}
+			reversed = append(reversed, *parent)
+			parentID = parent.ParentCategoryID
+		}
+		p.CategoryAncestors = nil
+		for i := len(reversed) - 1; i >= 0; i-- {
+			p.CategoryAncestors = append(p.CategoryAncestors, reversed[i])
+		}
+	}
 	var pVariants []ProductVariant
 	for _, v := range r.variants {
 		if v.ProductID == p.ID {

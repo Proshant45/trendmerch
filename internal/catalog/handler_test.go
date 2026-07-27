@@ -125,6 +125,12 @@ func TestPublicListProductsReturnsActiveProductsWithAvailabilitySummary(t *testi
 	if resp.Data[0].Slug != "active-tee" {
 		t.Fatalf("expected active product slug, got %s", resp.Data[0].Slug)
 	}
+	if resp.Data[0].ProductCode == "" {
+		t.Fatal("expected public product code")
+	}
+	if resp.Data[0].Category == nil || resp.Data[0].Category.Slug != "gents" {
+		t.Fatalf("expected public category context, got %+v", resp.Data[0].Category)
+	}
 	if !resp.Data[0].Availability.Available {
 		t.Error("expected product to be available")
 	}

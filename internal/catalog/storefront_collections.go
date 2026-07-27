@@ -576,5 +576,8 @@ func (r *SQLRepository) ListPublicProductsByIDs(ctx context.Context, ids []strin
 	if err == nil {
 		err = hydrateInventoryBalances(r.db.WithContext(ctx), products)
 	}
+	if err == nil {
+		err = hydratePublicProductCategories(r.db.WithContext(ctx), products)
+	}
 	return products, err
 }

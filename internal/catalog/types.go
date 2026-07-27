@@ -127,13 +127,14 @@ type Product struct {
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 
-	Category        *Category               `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
-	Variants        []ProductVariant        `gorm:"foreignKey:ProductID" json:"variants,omitempty"`
-	Images          []ProductImage          `gorm:"foreignKey:ProductID" json:"images,omitempty"`
-	Options         []ProductOption         `gorm:"foreignKey:ProductID" json:"options,omitempty"`
-	ContentSections []ProductContentSection `gorm:"foreignKey:ProductID" json:"content_sections,omitempty"`
-	Specifications  []ProductSpecification  `gorm:"-" json:"specifications,omitempty"`
-	Sales           []ProductSale           `gorm:"foreignKey:ProductID" json:"sales,omitempty"`
+	Category          *Category               `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
+	CategoryAncestors []Category              `gorm:"-" json:"-"`
+	Variants          []ProductVariant        `gorm:"foreignKey:ProductID" json:"variants,omitempty"`
+	Images            []ProductImage          `gorm:"foreignKey:ProductID" json:"images,omitempty"`
+	Options           []ProductOption         `gorm:"foreignKey:ProductID" json:"options,omitempty"`
+	ContentSections   []ProductContentSection `gorm:"foreignKey:ProductID" json:"content_sections,omitempty"`
+	Specifications    []ProductSpecification  `gorm:"-" json:"specifications,omitempty"`
+	Sales             []ProductSale           `gorm:"foreignKey:ProductID" json:"sales,omitempty"`
 }
 
 func (Product) TableName() string { return "products" }
@@ -590,6 +591,7 @@ type AvailabilitySummary struct {
 }
 
 type PublicProductResponse struct {
+	ProductCode      string                          `json:"product_code"`
 	Name             string                          `json:"name"`
 	Slug             string                          `json:"slug"`
 	Description      string                          `json:"description,omitempty"`
@@ -600,19 +602,53 @@ type PublicProductResponse struct {
 	BasePrice        int                             `json:"base_price"`
 	IsFeatured       bool                            `json:"is_featured"`
 	SellingMode      string                          `json:"selling_mode"`
+	Category         *PublicProductCategoryResponse  `json:"category,omitempty"`
+	Options          []PublicProductOptionResponse   `json:"options,omitempty"`
 	Availability     AvailabilitySummary             `json:"availability"`
 	Variants         []PublicVariantResponse         `json:"variants,omitempty"`
 	Images           []PublicProductImageResponse    `json:"images,omitempty"`
 }
 
 type PublicVariantResponse struct {
-	ID             string               `json:"id"`
-	SKU            string               `json:"sku"`
-	CombinationKey string               `json:"combination_key"`
-	ResolvedPrice  int                  `json:"resolved_price"`
-	Offer          ProductOffer         `json:"offer"`
-	AvailableStock int                  `json:"available_stock"`
-	OptionValues   []ProductOptionValue `json:"option_values,omitempty"`
+	ID             string                             `json:"id"`
+	SKU            string                             `json:"sku"`
+	CombinationKey string                             `json:"combination_key"`
+	ResolvedPrice  int                                `json:"resolved_price"`
+	Offer          ProductOffer                       `json:"offer"`
+	AvailableStock int                                `json:"available_stock"`
+	OptionValues   []PublicProductOptionValueResponse `json:"option_values,omitempty"`
+}
+
+type PublicCategoryLinkResponse struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+type PublicProductCategoryResponse struct {
+	ID        string                       `json:"id"`
+	Name      string                       `json:"name"`
+	Slug      string                       `json:"slug"`
+	Ancestors []PublicCategoryLinkResponse `json:"ancestors,omitempty"`
+}
+
+type PublicProductOptionResponse struct {
+	ID               string                             `json:"id"`
+	Name             string                             `json:"name"`
+	PresentationType string                             `json:"presentation_type"`
+	SortOrder        int                                `json:"sort_order"`
+	Values           []PublicProductOptionValueResponse `json:"values,omitempty"`
+}
+
+type PublicProductOptionValueResponse struct {
+	ID               string `json:"id"`
+	ProductOptionID  string `json:"product_option_id"`
+	Label            string `json:"label"`
+	OptionName       string `json:"option_name,omitempty"`
+	PresentationType string `json:"presentation_type,omitempty"`
+	SwatchHex        string `json:"swatch_hex,omitempty"`
+	ImageURL         string `json:"image_url,omitempty"`
+	SortOrder        int    `json:"sort_order"`
 }
 
 type PublicProductImageResponse struct {
@@ -719,7 +755,9 @@ func ToVariantResponse(v *ProductVariant, basePrice int) VariantResponse {
 }
 
 func ToPublicProductResponse(p *Product) PublicProductResponse {
+	optionDefinitions := make(map[string]ProductOption, len(p.Options))
 	resp := PublicProductResponse{
+		ProductCode:      p.ProductCode,
 		Name:             p.Name,
 		Slug:             p.Slug,
 		Description:      p.Description,
@@ -731,17 +769,52 @@ func ToPublicProductResponse(p *Product) PublicProductResponse {
 		SellingMode:     p.SellingMode,
 		Availability:    availabilitySummary(p.Variants),
 	}
+	if p.Category != nil {
+		category := PublicProductCategoryResponse{ID: p.Category.ID, Name: p.Category.Name, Slug: p.Category.Slug}
+		for i := range p.CategoryAncestors {
+			ancestor := &p.CategoryAncestors[i]
+			category.Ancestors = append(category.Ancestors, PublicCategoryLinkResponse{
+				ID: ancestor.ID, Name: ancestor.Name, Slug: ancestor.Slug,
+			})
+		}
+		resp.Category = &category
+	}
+	for i := range p.Options {
+		option := p.Options[i]
+		optionDefinitions[option.ID] = option
+		publicOption := PublicProductOptionResponse{
+			ID: option.ID, Name: option.Name, PresentationType: option.PresentationType, SortOrder: option.SortOrder,
+		}
+		for j := range option.Values {
+			publicOption.Values = append(publicOption.Values, toPublicProductOptionValueResponse(&option.Values[j], option.Name, option.PresentationType))
+		}
+		resp.Options = append(resp.Options, publicOption)
+	}
 	for i := range p.Variants {
 		if !p.Variants[i].Active {
 			continue
 		}
 		variant := &p.Variants[i]
-		resp.Variants = append(resp.Variants, ToPublicVariantResponse(variant, p.BasePrice, p.Sales, time.Now().UTC()))
+		publicVariant := ToPublicVariantResponse(variant, p.BasePrice, p.Sales, time.Now().UTC())
+		for j := range variant.OptionValues {
+			value := &variant.OptionValues[j]
+			option := optionDefinitions[value.ProductOptionID]
+			publicVariant.OptionValues = append(publicVariant.OptionValues, toPublicProductOptionValueResponse(value, option.Name, option.PresentationType))
+		}
+		resp.Variants = append(resp.Variants, publicVariant)
 	}
 	for i := range p.Images {
 		resp.Images = append(resp.Images, ToPublicProductImageResponse(&p.Images[i]))
 	}
 	return resp
+}
+
+func toPublicProductOptionValueResponse(value *ProductOptionValue, optionName, presentationType string) PublicProductOptionValueResponse {
+	return PublicProductOptionValueResponse{
+		ID: value.ID, ProductOptionID: value.ProductOptionID, Label: value.Label,
+		OptionName: optionName, PresentationType: presentationType,
+		SwatchHex: value.SwatchHex, ImageURL: value.ImageURL, SortOrder: value.SortOrder,
+	}
 }
 
 func ToProductContentSectionResponse(section *ProductContentSection) ProductContentSectionResponse {
@@ -780,7 +853,6 @@ func ToPublicVariantResponse(v *ProductVariant, basePrice int, sales []ProductSa
 		ResolvedPrice:  resolved,
 		Offer:          ResolveProductOffer(basePrice, v.PriceOverride, v.ID, at, sales),
 		AvailableStock: v.AvailableStock,
-		OptionValues:   v.OptionValues,
 	}
 }
 

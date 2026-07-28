@@ -63,7 +63,7 @@ export default function Navbar() {
 
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
         <div className="mx-auto max-w-[1800px] px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center md:h-[4.5rem]">
+          <div className="relative flex h-16 items-center justify-between md:h-[4.5rem]">
             {/* Logo */}
             <div className="flex shrink-0 items-center">
               <Link
@@ -83,7 +83,7 @@ export default function Navbar() {
             </div>
 
             {/* Desktop Navigation */}
-            <nav className="ml-10 hidden flex-1 items-stretch gap-1 self-stretch md:flex" aria-label="Primary navigation">
+            <nav className="absolute left-1/2 top-0 bottom-0 -translate-x-1/2 hidden items-stretch gap-1 md:flex" aria-label="Primary navigation">
               <Link
                 href="/shop"
                 aria-current={isShopPath(pathname) ? "page" : undefined}

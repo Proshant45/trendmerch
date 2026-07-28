@@ -133,8 +133,8 @@ export function CatalogueSearch({ source, initialQuery = "", category, sort, aut
               autoFocus={autoFocus}
               maxLength={100}
               aria-label="Search the catalogue"
-              placeholder="Search products, categories, or collections"
-              className={`${compact ? "h-11" : "h-12"} w-full rounded-lg border border-input bg-background pl-10 pr-10 text-base text-foreground outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:border-brand-accent-ink focus:ring-2 focus:ring-brand-accent-ink/15`}
+              placeholder={compact ? "Search catalogue…" : "Search products, categories, or collections"}
+              className={`${compact ? "h-11 pl-9 pr-8 text-sm" : "h-12 pl-10 pr-10 text-base"} w-full rounded-lg border border-input bg-background text-foreground outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:border-brand-accent-ink focus:ring-2 focus:ring-brand-accent-ink/15`}
             />
             {loading ? <LoaderCircle className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden /> : null}
             {!loading && query ? (
@@ -143,7 +143,7 @@ export function CatalogueSearch({ source, initialQuery = "", category, sort, aut
               </button>
             ) : null}
           </div>
-          <button type="submit" aria-label="Submit search" className={`${compact ? "h-11" : "h-12"} shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2 sm:px-5`}>
+          <button type="submit" aria-label="Submit search" className={`${compact ? "h-11 px-3.5 text-xs font-semibold" : "h-12 px-4 sm:px-5 text-sm font-semibold"} shrink-0 rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-primary/90 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2`}>
             Search
           </button>
         </div>

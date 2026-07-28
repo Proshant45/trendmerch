@@ -163,8 +163,8 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
           </header>
 
           <section className="mx-auto max-w-[1800px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-            <div className="flex gap-10 xl:gap-14">
-              <aside className="hidden w-56 shrink-0 lg:block" aria-label="Shop filters">
+            <div className="flex gap-8 lg:gap-10 xl:gap-14">
+              <aside className="hidden w-64 shrink-0 lg:block xl:w-72" aria-label="Shop filters">
                 <div>
                   <p className="mb-3 text-xs font-bold uppercase">Search</p>
                   <CatalogueSearch source="shop" initialQuery={search} category={category || undefined} sort={sort} compact />

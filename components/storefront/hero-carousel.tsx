@@ -172,8 +172,8 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
             <ChevronRight className="size-5" aria-hidden />
           </button>
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-2 flex min-h-11 justify-center" aria-label="Choose campaign position">
-            <div className="flex items-center rounded-full bg-black/40 px-1 backdrop-blur-sm">
+          <div className="mt-3 flex min-h-8 justify-center" aria-label="Choose campaign position">
+            <div className="flex items-center rounded-full bg-foreground/10 px-2 py-1 backdrop-blur-sm dark:bg-black/40">
               {Array.from({ length: positionCount }, (_, index) => (
                 <button
                   key={index}
@@ -181,9 +181,9 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                   onClick={() => goTo(index)}
                   aria-label={`Show campaigns ${index + 1} to ${Math.min(index + visibleCount, slides.length)}`}
                   aria-pressed={activePosition === index}
-                  className="pointer-events-auto flex size-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="flex size-8 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink"
                 >
-                  <span className={`block h-1.5 rounded-full transition-[width,background-color] duration-200 ${activePosition === index ? "w-5 bg-white" : "w-1.5 bg-white/60 hover:bg-white/80"}`} />
+                  <span className={`block h-1.5 rounded-full transition-[width,background-color] duration-200 ${activePosition === index ? "w-5 bg-foreground dark:bg-white" : "w-1.5 bg-foreground/40 dark:bg-white/60 hover:bg-foreground/70 dark:hover:bg-white/80"}`} />
                 </button>
               ))}
             </div>
@@ -219,16 +219,28 @@ function CampaignImage({ slide, eager }: { slide: HeroSlide; eager: boolean }) {
   });
 
   return (
-    <picture>
-      <source media="(min-width: 640px)" srcSet={desktopSrcSet} />
-      <source media="(max-width: 639px)" srcSet={mobileSrcSet} />
-      <img
-        {...imageProps}
-        alt={slide.alt}
-        loading={eager ? "eager" : "lazy"}
-        fetchPriority={eager ? "high" : "auto"}
-        className="absolute inset-0 size-full object-cover transition-transform duration-700 ease-out group-hover/slide:scale-[1.015]"
-      />
-    </picture>
+    <div className="relative size-full overflow-hidden bg-muted/40">
+      <picture>
+        <source media="(min-width: 640px)" srcSet={desktopSrcSet} />
+        <source media="(max-width: 639px)" srcSet={mobileSrcSet} />
+        <img
+          {...imageProps}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 size-full object-cover blur-2xl scale-110 opacity-35 select-none pointer-events-none"
+        />
+      </picture>
+      <picture>
+        <source media="(min-width: 640px)" srcSet={desktopSrcSet} />
+        <source media="(max-width: 639px)" srcSet={mobileSrcSet} />
+        <img
+          {...imageProps}
+          alt={slide.alt}
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : "auto"}
+          className="relative z-10 size-full object-contain transition-transform duration-500 ease-out group-hover/slide:scale-[1.01]"
+        />
+      </picture>
+    </div>
   );
 }

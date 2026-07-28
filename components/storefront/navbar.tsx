@@ -3,15 +3,19 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ShoppingCart, Search, Menu, X } from "lucide-react";
+import { ShoppingCart, Search, Menu, X, UserRound } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
 import { useCart } from "./cart-context";
 import { CatalogueSearch } from "./catalogue-search";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
 import { useStorefrontConfiguration } from "./use-storefront-configuration";
+import { useActiveDrop } from "./use-active-drop";
 
 export default function Navbar() {
+  const pathname = usePathname();
   const configuration = useStorefrontConfiguration();
+  const hasActiveDrop = useActiveDrop();
   const { setIsCartOpen, cartCount } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -20,8 +24,13 @@ export default function Navbar() {
   const [announcementIndex, setAnnouncementIndex] = useState(0);
 
   const announcements = React.useMemo(
-    () => configuration?.announcements ?? [],
-    [configuration?.announcements],
+    () => (configuration?.announcements ?? []).filter(
+      (announcement) =>
+        hasActiveDrop ||
+        !announcement.action_url ||
+        !/^\/drops?(?:\/|$)/.test(announcement.action_url),
+    ),
+    [configuration?.announcements, hasActiveDrop],
   );
 
   useEffect(() => {
@@ -52,14 +61,14 @@ export default function Navbar() {
         </div>
       </div> : null}
 
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
+      <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
+        <div className="mx-auto max-w-[1800px] px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 items-center md:h-[4.5rem]">
             {/* Logo */}
-            <div className="flex items-center">
+            <div className="flex shrink-0 items-center">
               <Link
                 href="/"
-                className="flex items-center h-8"
+                className="flex items-center"
                 aria-label="TrendMerch"
               >
                 <Image
@@ -67,36 +76,34 @@ export default function Navbar() {
                   alt="TrendMerch"
                   width={1350}
                   height={320}
-                  className="h-8 w-auto"
+                  className="h-8 w-auto md:h-9"
                   priority
                 />
               </Link>
             </div>
 
             {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center gap-8">
+            <nav className="ml-10 hidden flex-1 items-stretch gap-1 self-stretch md:flex" aria-label="Primary navigation">
               <Link
                 href="/shop"
-                className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                aria-current={isShopPath(pathname) ? "page" : undefined}
+                className={navLinkClass(isShopPath(pathname))}
               >
                 Shop
               </Link>
-              <Link
-                href="/drop"
-                className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Drops
-              </Link>
-              <Link
-                href={isAuthenticated ? "/account" : "/login"}
-                className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {isAuthenticated ? "Account" : "Login"}
-              </Link>
+              {hasActiveDrop ? (
+                <Link
+                  href="/drop"
+                  aria-current={isDropPath(pathname) ? "page" : undefined}
+                  className={navLinkClass(isDropPath(pathname))}
+                >
+                  Drops
+                </Link>
+              ) : null}
             </nav>
 
             {/* Right Utilities */}
-            <div className="flex items-center space-x-4">
+            <div className="ml-auto flex items-center gap-1">
               {/* Search */}
               <Dialog.Root open={isSearchOpen} onOpenChange={setIsSearchOpen}>
                 <Dialog.Trigger
@@ -119,6 +126,16 @@ export default function Navbar() {
                 </Dialog.Portal>
               </Dialog.Root>
 
+              {/* Account */}
+              <Link
+                href={isAuthenticated ? "/account" : "/login"}
+                className="hidden min-h-11 items-center gap-2 rounded-md px-3 text-base font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:inline-flex"
+                aria-current={pathname === "/account" || pathname === "/login" ? "page" : undefined}
+              >
+                <UserRound className="size-5" aria-hidden />
+                {isAuthenticated ? "Account" : "Login"}
+              </Link>
+
               {/* Cart */}
               <button
                 onClick={() => setIsCartOpen(true)}
@@ -128,7 +145,7 @@ export default function Navbar() {
               >
                 <ShoppingCart className="h-5 w-5" />
                 {mounted && cartCount > 0 && (
-                  <span className="absolute right-0 top-0 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-brand-accent px-1 text-xs font-bold text-white ring-2 ring-background">
+                  <span className="absolute right-1 top-1 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-brand-accent px-1 text-xs font-bold text-white ring-2 ring-background">
                     {cartCount}
                   </span>
                 )}
@@ -163,13 +180,15 @@ export default function Navbar() {
             >
               Shop
             </Link>
-            <Link
-              href="/drop"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
-            >
-              Drops
-            </Link>
+            {hasActiveDrop ? (
+              <Link
+                href="/drop"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
+              >
+                Drops
+              </Link>
+            ) : null}
             <Link
               href={isAuthenticated ? "/account" : "/login"}
               onClick={() => setIsMobileMenuOpen(false)}
@@ -183,4 +202,20 @@ export default function Navbar() {
 
     </>
   );
+}
+
+function isShopPath(pathname: string) {
+  return pathname === "/shop" || pathname.startsWith("/shop/") || pathname.startsWith("/products/") || pathname.startsWith("/collections/")
+}
+
+function isDropPath(pathname: string) {
+  return pathname === "/drop" || pathname.startsWith("/drops/")
+}
+
+function navLinkClass(active: boolean) {
+  return `relative inline-flex items-center px-3.5 text-base font-semibold transition-colors after:absolute after:inset-x-3.5 after:bottom-0 after:h-0.5 after:bg-foreground after:transition-transform ${
+    active
+      ? "text-foreground after:scale-x-100"
+      : "text-muted-foreground hover:text-foreground after:scale-x-0"
+  }`
 }

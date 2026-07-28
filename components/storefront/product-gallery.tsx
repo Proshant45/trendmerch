@@ -17,7 +17,7 @@ export function ProductGallery({ images, name, merchandiseType, badgeText }: Pro
 
   return (
     <div>
-      <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-muted">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-muted lg:aspect-square">
         <Image
           src={activeImage.url}
           alt={activeAlt}

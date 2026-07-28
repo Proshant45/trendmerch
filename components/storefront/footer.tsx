@@ -7,15 +7,17 @@ import { CheckCircle2, MapPin } from "lucide-react";
 import { subscribeEmail } from "@/lib/api/site-operations";
 import { SocialIcon, socialIconLinkClass } from "./social-icon";
 import { useStorefrontConfiguration } from "./use-storefront-configuration";
+import { useActiveDrop } from "./use-active-drop";
 
 export default function Footer() {
   const configuration = useStorefrontConfiguration();
+  const hasActiveDrop = useActiveDrop();
   const profile = configuration?.business_profile;
   const [signupState, setSignupState] = useState<{ status: "success" | "error"; message: string } | null>(null);
 
   return (
     <footer className="border-t border-border bg-secondary/40 py-12 mt-auto">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1800px] px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 pb-8 border-b border-border">
           {/* Branding column */}
           <div className="md:col-span-5 flex flex-col space-y-4">
@@ -61,9 +63,11 @@ export default function Footer() {
             <Link href="/shop" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
               Ready Stock Shop
             </Link>
-            <Link href="/drop" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
-              Drop Campaign
-            </Link>
+            {hasActiveDrop ? (
+              <Link href="/drop" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
+                Drop Campaign
+              </Link>
+            ) : null}
             <Link href="/about" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
               About Us
             </Link>

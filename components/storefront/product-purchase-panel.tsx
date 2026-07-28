@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { Minus, Plus, ShoppingCart } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import type { ReactNode } from "react"
 
 import { useCart } from "@/components/storefront/cart-context"
 import type {
@@ -31,6 +32,7 @@ type ProductPurchasePanelProps = {
   dropContext: DropContext | null
   campaignSlug: string | null
   initialVariantId?: string
+  breadcrumb?: ReactNode
 }
 
 type OptionGroup = {
@@ -47,6 +49,7 @@ export function ProductPurchasePanel({
   dropContext,
   campaignSlug,
   initialVariantId,
+  breadcrumb,
 }: ProductPurchasePanelProps) {
   const { addToCart } = useCart()
   const variants = product.variants
@@ -145,6 +148,7 @@ export function ProductPurchasePanel({
 
   return (
     <section className="lg:sticky lg:top-28 lg:col-span-5">
+      {breadcrumb ? <div className="mb-6">{breadcrumb}</div> : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
         <span>{product.merchandiseType}</span>
         {product.inspiration ? (

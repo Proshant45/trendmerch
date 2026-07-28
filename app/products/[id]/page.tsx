@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
 import { cache } from "react"
 import { notFound } from "next/navigation"
 
@@ -155,18 +154,9 @@ export default async function ProductDetailsPage({ params, searchParams }: Detai
       <div className="flex min-h-screen flex-col bg-background text-foreground">
         <Navbar />
         <main className="flex-1">
-          <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-            <ProductBreadcrumbs productName={publicProduct.name} categories={categoryTrail} />
-            <Link
-              href={dropSlug ? `/drops/${encodeURIComponent(dropSlug)}` : "/shop"}
-              className="mb-8 mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground transition-colors hover:text-brand-accent-ink"
-            >
-              <ArrowLeft className="mr-2 size-4" aria-hidden />
-              {dropSlug ? `Back to ${drop?.name ?? "the drop"}` : "Back to all merchandise"}
-            </Link>
-
+          <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
             <div className="grid items-start gap-10 lg:grid-cols-12 lg:gap-16">
-              <div className="lg:col-span-7">
+              <div className="lg:col-span-7 lg:max-w-[640px]">
                 <ProductGallery
                   images={productImages.length
                     ? productImages.map((image) => ({ url: image.url, altText: image.alt_text }))
@@ -183,6 +173,7 @@ export default async function ProductDetailsPage({ params, searchParams }: Detai
                 dropContext={dropContext}
                 campaignSlug={campaignSlug}
                 initialVariantId={selectedVariantId}
+                breadcrumb={<ProductBreadcrumbs productName={publicProduct.name} categories={categoryTrail} />}
               />
             </div>
 

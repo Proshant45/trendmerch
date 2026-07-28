@@ -149,18 +149,20 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
         <Navbar />
         <main>
           <header className="border-b border-border px-4 py-12 sm:px-6 sm:py-16">
-            <div className="mx-auto max-w-4xl text-center">
-              <ShopBreadcrumbs trail={activeTrail} />
-              <h1 className="mt-4 text-balance text-4xl font-bold tracking-[-0.035em] sm:text-5xl">{pageTitle}</h1>
-              {pageDescription ? (
-                <p className="mx-auto mt-4 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">
-                  {pageDescription}
-                </p>
-              ) : null}
+            <div className="mx-auto max-w-[1800px]">
+              <div className="mx-auto max-w-4xl text-center">
+                <ShopBreadcrumbs trail={activeTrail} />
+                <h1 className="mt-4 text-balance text-4xl font-bold tracking-[-0.035em] sm:text-5xl">{pageTitle}</h1>
+                {pageDescription ? (
+                  <p className="mx-auto mt-4 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">
+                    {pageDescription}
+                  </p>
+                ) : null}
+              </div>
             </div>
           </header>
 
-          <section className="mx-auto max-w-[1480px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+          <section className="mx-auto max-w-[1800px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
             <div className="flex gap-10 xl:gap-14">
               <aside className="hidden w-56 shrink-0 lg:block" aria-label="Shop filters">
                 <div>

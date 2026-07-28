@@ -7,6 +7,7 @@ import {
   type StorefrontVariant,
 } from "@/lib/api/public-catalog"
 import type { DropStatus, PaymentRule } from "@/lib/domain/drops"
+import { campaignPurchasability } from "@/lib/domain/campaign-window"
 import { poishaToTaka } from "@/lib/format/money"
 
 type PublicDropVariant = {
@@ -112,6 +113,22 @@ async function loadStorefrontDrop(path: string): Promise<StorefrontDrop> {
 
 export function getCurrentStorefrontDrop() {
   return loadStorefrontDrop("/drops/current")
+}
+
+export async function hasActiveStorefrontDrop() {
+  try {
+    const drop = await apiFetch<Pick<CurrentDropResponse, "status" | "starts_at" | "closes_at">>("/drops/current")
+    return campaignPurchasability(
+      {
+        status: drop.status,
+        startsAt: drop.starts_at,
+        closesAt: drop.closes_at,
+      },
+      new Date(),
+    ).purchasable
+  } catch {
+    return false
+  }
 }
 
 export function getStorefrontDropBySlug(slug: string) {

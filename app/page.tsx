@@ -72,7 +72,7 @@ const fallbackSections: PublicHomepageSection[] = [
 ]
 
 function CategorySection({ section, categories }: { section: PublicHomepageSection; categories: PublicCategory[] }) {
-  return <section className="border-b border-border" aria-labelledby={`section-${section.id}`}><div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><h2 id={`section-${section.id}`} className="text-balance text-3xl font-bold tracking-[-0.025em]">{section.title}</h2><Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground">{section.action_label} <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div>{section.description ? <p className="mt-3 max-w-xl text-muted-foreground">{section.description}</p> : null}<div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{categories.map((category) => <FormatLink key={category.id} category={category} />)}</div></div></section>
+  return <section className="border-b border-border" aria-labelledby={`section-${section.id}`}><div className="mx-auto max-w-[1800px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><h2 id={`section-${section.id}`} className="text-balance text-3xl font-bold tracking-[-0.025em]">{section.title}</h2><Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground">{section.action_label} <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div>{section.description ? <p className="mt-3 max-w-xl text-muted-foreground">{section.description}</p> : null}<div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{categories.map((category) => <FormatLink key={category.id} category={category} />)}</div></div></section>
 }
 
 
@@ -90,7 +90,7 @@ function FormatLink({ category }: { category: PublicCategory }) {
 function ProductCollection({ title, body, products, href, actionLabel, muted = false }: { title: string; body: string; products: StorefrontProduct[]; href: string; actionLabel: string; muted?: boolean }) {
   return (
     <section className={`py-16 sm:py-20 lg:py-24 ${muted ? "bg-muted/40" : ""}`}>
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1800px] px-4 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-col justify-between gap-5 sm:mb-10 sm:flex-row sm:items-end">
           <div><h2 className="max-w-2xl text-balance text-3xl font-bold tracking-[-0.025em] sm:text-4xl">{title}</h2><p className="mt-3 max-w-xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">{body}</p></div>
           {actionLabel ? <Link href={href} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-brand-accent-ink sm:self-auto">{actionLabel} <ArrowRight className="ml-2 size-4" aria-hidden /></Link> : null}
@@ -102,5 +102,5 @@ function ProductCollection({ title, body, products, href, actionLabel, muted = f
 }
 
 function CatalogUnavailable() {
-  return <section className="border-b border-border py-16 sm:py-20"><div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div role="status" className="max-w-xl"><h2 className="text-2xl font-bold tracking-[-0.02em]">The stock room is reconnecting</h2><p className="mt-3 text-sm leading-6 text-muted-foreground">We have paused product availability rather than show outdated stock. Visit the shop to try the live catalogue again.</p><Link href="/shop" className="mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-brand-accent-ink">Try the shop <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div></div></section>;
+  return <section className="border-b border-border py-16 sm:py-20"><div className="mx-auto max-w-[1800px] px-4 sm:px-6 lg:px-8"><div role="status" className="max-w-xl"><h2 className="text-2xl font-bold tracking-[-0.02em]">The stock room is reconnecting</h2><p className="mt-3 text-sm leading-6 text-muted-foreground">We have paused product availability rather than show outdated stock. Visit the shop to try the live catalogue again.</p><Link href="/shop" className="mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-brand-accent-ink">Try the shop <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div></div></section>;
 }

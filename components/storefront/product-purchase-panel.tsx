@@ -13,6 +13,11 @@ import type {
 } from "@/lib/api/public-catalog"
 import { campaignPurchasability } from "@/lib/domain/campaign-window"
 import type { DropStatus, PaymentRule } from "@/lib/domain/drops"
+import {
+  initialStorefrontVariantId,
+  storefrontOptionValueAvailable,
+  storefrontVariantForOptionValue,
+} from "@/lib/storefront/variant-selection"
 
 export type DropContext = {
   name: string
@@ -54,11 +59,7 @@ export function ProductPurchasePanel({
   const { addToCart } = useCart()
   const variants = product.variants
   const [selectedVariantId, setSelectedVariantId] = useState(
-    () => (
-      variants.find((variant) => variant.id === initialVariantId)
-      ?? variants.find((variant) => variant.availableStock > 0)
-      ?? variants[0]
-    )?.id ?? "",
+    () => initialStorefrontVariantId(variants, product.type, initialVariantId),
   )
   const [quantity, setQuantity] = useState(1)
   const [campaignNow, setCampaignNow] = useState(() => new Date())
@@ -98,27 +99,27 @@ export function ProductPurchasePanel({
     ? Boolean(dropContext && campaignEligibility?.purchasable)
     : product.offerKind === "ready_stock"
   const canPurchase = variants.length > 0 && hasExplicitOffer && (isPreorder || inStock)
+  const maximumQuantity = isPreorder
+    ? Number.POSITIVE_INFINITY
+    : selectedVariant?.availableStock ?? 0
   const specifications = Object.entries(product.specifications ?? {})
 
   function selectOption(value: StorefrontOptionValue) {
-    const currentSelections = new Map(
-      selectedVariant?.options.map((option) => [option.optionId, option.id]) ?? [],
+    const compatible = storefrontVariantForOptionValue(
+      variants,
+      product.type,
+      selectedVariant,
+      value,
     )
-    currentSelections.set(value.optionId, value.id)
-    const compatible = variants.find(
-      (variant) => variant.availableStock > 0 && variantMatchesSelections(variant, currentSelections),
-    )
-    if (compatible) setSelectedVariantId(compatible.id)
+    if (!compatible) return
+    setSelectedVariantId(compatible.id)
+    if (!isPreorder) {
+      setQuantity((current) => Math.min(current, compatible.availableStock))
+    }
   }
 
   function optionValueAvailable(value: StorefrontOptionValue) {
-    const currentSelections = new Map(
-      selectedVariant?.options.map((option) => [option.optionId, option.id]) ?? [],
-    )
-    currentSelections.set(value.optionId, value.id)
-    return variants.some(
-      (variant) => variant.availableStock > 0 && variantMatchesSelections(variant, currentSelections),
-    )
+    return storefrontOptionValueAvailable(variants, product.type, value)
   }
 
   function addSelectedToCart() {
@@ -141,6 +142,7 @@ export function ProductPurchasePanel({
         productId: dropContext?.productId,
         paymentRule: dropContext?.paymentRule,
         requiredAdvance: selectedVariant.requiredAdvance,
+        availableStock: selectedVariant.availableStock,
       },
       quantity,
     )
@@ -186,7 +188,7 @@ export function ProductPurchasePanel({
                       key={value.id}
                       type="button"
                       onClick={() => selectOption(value)}
-                      disabled={!canPurchase || !available}
+                      disabled={!hasExplicitOffer || !available}
                       aria-pressed={selected}
                       className={`relative inline-flex min-h-10 min-w-12 items-center justify-center rounded-md border px-4 text-sm font-medium transition-[background-color,border-color,color,transform] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-35 ${
                         selected
@@ -238,8 +240,8 @@ export function ProductPurchasePanel({
           <button
             type="button"
             onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-            disabled={!canPurchase}
-            className="grid size-11 place-items-center text-muted-foreground hover:text-foreground"
+            disabled={!canPurchase || quantity <= 1}
+            className="grid size-11 place-items-center text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:text-muted-foreground"
             aria-label="Decrease quantity"
           >
             <Minus className="size-4" aria-hidden />
@@ -247,9 +249,9 @@ export function ProductPurchasePanel({
           <span className="min-w-8 text-center font-mono text-sm font-bold">{quantity}</span>
           <button
             type="button"
-            onClick={() => setQuantity((current) => current + 1)}
-            disabled={!canPurchase}
-            className="grid size-11 place-items-center text-muted-foreground hover:text-foreground"
+            onClick={() => setQuantity((current) => Math.min(maximumQuantity, current + 1))}
+            disabled={!canPurchase || quantity >= maximumQuantity}
+            className="grid size-11 place-items-center text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:text-muted-foreground"
             aria-label="Increase quantity"
           >
             <Plus className="size-4" aria-hidden />
@@ -264,6 +266,13 @@ export function ProductPurchasePanel({
           <ShoppingCart className="mr-2 size-4" aria-hidden /> Add to cart
         </button>
       </div>
+      {canPurchase && !isPreorder && selectedVariant ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {selectedVariant.availableStock === 1
+            ? "Only 1 available"
+            : `${selectedVariant.availableStock.toLocaleString("en-BD")} available`}
+        </p>
+      ) : null}
 
       <div className="mt-8 border-y border-border py-5">
         <h2 className="text-sm font-semibold">Product details</h2>
@@ -304,15 +313,4 @@ function buildOptionGroups(variants: StorefrontVariant[]): OptionGroup[] {
     }
   }
   return Array.from(groups.values())
-}
-
-function variantMatchesSelections(
-  variant: StorefrontVariant,
-  selections: Map<string, string>,
-) {
-  return Array.from(selections).every(([optionId, valueId]) =>
-    variant.options.some(
-      (option) => option.optionId === optionId && option.id === valueId,
-    ),
-  )
 }

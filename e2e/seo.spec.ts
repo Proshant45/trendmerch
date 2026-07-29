@@ -51,7 +51,7 @@ test("category pages expose category-led content and catalogue structured data",
   })
 })
 
-test("multi-option products expose ProductGroup variant data", async ({ page }) => {
+test("multi-option products expose ProductGroup data and recover from unavailable variant links", async ({ page }) => {
   const response = await page.goto("/products/lifecycle-variant-tee")
   expect(response?.status()).toBe(200)
   const scripts = await page.locator('script[type="application/ld+json"]').allTextContents()
@@ -79,8 +79,10 @@ test("multi-option products expose ProductGroup variant data", async ({ page }) 
   })
 
   await page.goto("/products/lifecycle-variant-tee?variant=variant-large")
-  await expect(page.getByRole("button", { name: "L", exact: true })).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByText("550 BDT", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "S", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: "L", exact: true })).toBeDisabled()
+  const purchasePanel = page.getByRole("heading", { name: "Lifecycle Variant Tee", level: 1 }).locator("..")
+  await expect(purchasePanel.getByText("500 BDT", { exact: true })).toBeVisible()
 })
 
 test("private workflows emit noindex", async ({ page }) => {

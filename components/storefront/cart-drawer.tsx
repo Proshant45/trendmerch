@@ -1,44 +1,23 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React from "react";
 import Image from "next/image";
+import { Dialog } from "@base-ui/react/dialog";
 import { X, Plus, Minus, Trash2, ShoppingCart, AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { cartItemVariantLabel, cartKey, useCart } from "./cart-context";
-import { readyStock } from "@/lib/mock-data";
 
 export default function CartDrawer() {
   const router = useRouter();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
   const {
     cart,
     isCartOpen,
     setIsCartOpen,
     updateQuantity,
     removeFromCart,
-    addToCart,
     cartTotal,
   } = useCart();
-
-  useEffect(() => {
-    if (!isCartOpen) return;
-
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsCartOpen(false);
-    };
-
-    document.addEventListener("keydown", closeOnEscape);
-    requestAnimationFrame(() => closeButtonRef.current?.focus());
-
-    return () => {
-      document.removeEventListener("keydown", closeOnEscape);
-      previouslyFocused?.focus();
-    };
-  }, [isCartOpen, setIsCartOpen]);
-
-  if (!isCartOpen) return null;
 
   const hasPreorders = cart.some((item) => item.type === "preorder");
 
@@ -48,101 +27,40 @@ export default function CartDrawer() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden font-sans">
-      {/* Backdrop */}
-      <button
-        type="button"
-        aria-label="Close shopping cart"
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in"
-        onClick={() => setIsCartOpen(false)}
-      />
-
-      {/* Drawer panel */}
-      <div className="absolute inset-y-0 right-0 pl-10 max-w-full flex">
-        <div
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cart-drawer-title"
-          className="w-screen max-w-md animate-slide-in-right bg-card border-l border-border text-foreground flex flex-col shadow-2xl h-full"
-        >
+    <Dialog.Root open={isCartOpen} onOpenChange={setIsCartOpen}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 min-h-dvh bg-black/70 backdrop-blur-sm transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none supports-[-webkit-touch-callout:none]:absolute" />
+        <Dialog.Popup className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-md flex-col border-l border-border bg-card font-sans text-foreground shadow-2xl outline-none transition-[transform,opacity] duration-200 ease-out data-ending-style:translate-x-full data-ending-style:opacity-0 data-starting-style:translate-x-full data-starting-style:opacity-0 motion-reduce:transition-none">
           {/* Header */}
           <div className="px-6 py-5 border-b border-border flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
               <ShoppingCart className="h-5 w-5 text-brand-accent-ink" aria-hidden />
-              <h2 id="cart-drawer-title" className="text-base font-semibold tracking-tight text-foreground">
+              <Dialog.Title className="text-base font-semibold tracking-tight text-foreground">
                 Your cart
-              </h2>
+              </Dialog.Title>
             </div>
-            <button
-              ref={closeButtonRef}
-              onClick={() => setIsCartOpen(false)}
+            <Dialog.Close
               aria-label="Close shopping cart"
               className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <X className="h-5 w-5" />
-            </button>
+            </Dialog.Close>
           </div>
 
           {/* Cart Items List */}
           <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 scrollbar-thin scrollbar-thumb-zinc-200 scrollbar-track-transparent">
             {cart.length === 0 ? (
-              <div className="h-full flex flex-col justify-between py-6">
-                <div className="flex flex-col items-center justify-center text-center py-12">
-                  <ShoppingCart className="h-16 w-16 text-muted-foreground/30 stroke-[1] mb-4" aria-hidden />
-                  <p className="text-sm font-medium text-muted-foreground">
-                    Your cart is empty.
-                  </p>
-                  <button
-                    onClick={() => setIsCartOpen(false)}
-                    className="mt-4 text-sm font-semibold text-brand-accent-ink hover:underline cursor-pointer"
-                  >
-                    Start shopping
-                  </button>
-                </div>
-
-                {/* Trending picks suggestions */}
-                <div className="border-t border-border pt-6 mt-auto">
-                  <span className="mb-4 block text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground">
-                    Popular now
-                  </span>
-                  <div className="space-y-3">
-                    {readyStock.slice(0, 2).map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 hover:border-brand-accent-ink/25 transition-all"
-                      >
-                        <div className="flex items-center space-x-3">
-                          <div className="relative h-12 w-9 bg-secondary rounded overflow-hidden flex-shrink-0">
-                            <Image src={item.image} alt={item.name} fill className="object-cover" />
-                          </div>
-                          <div className="min-w-0">
-                            <span className="block max-w-36 truncate text-xs font-semibold text-foreground">
-                              {item.name}
-                            </span>
-                            <span className="mt-0.5 block font-mono text-xs tabular-nums text-foreground">
-                              {item.price.toLocaleString()} BDT
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            addToCart({
-                              id: item.id,
-                              name: item.name,
-                              price: item.price,
-                              image: item.image,
-                              type: item.type,
-                            });
-                          }}
-                          className="min-h-11 rounded bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-                        >
-                          Add to cart
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              <div className="flex h-full flex-col items-center justify-center py-12 text-center">
+                <ShoppingCart className="mb-4 h-16 w-16 stroke-[1] text-muted-foreground/30" aria-hidden />
+                <p className="text-sm font-medium text-muted-foreground">
+                  Your cart is empty.
+                </p>
+                <button
+                  onClick={() => setIsCartOpen(false)}
+                  className="mt-4 cursor-pointer text-sm font-semibold text-brand-accent-ink hover:underline"
+                >
+                  Start shopping
+                </button>
               </div>
             ) : (
               cart.map((item) => (
@@ -156,6 +74,7 @@ export default function CartDrawer() {
                       src={item.image}
                       alt={item.name}
                       fill
+                      sizes="60px"
                       className="object-cover"
                     />
                   </div>
@@ -192,7 +111,8 @@ export default function CartDrawer() {
                           onClick={() =>
                             updateQuantity(cartKey(item), item.quantity - 1)
                           }
-                          className="flex min-h-11 min-w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                          disabled={item.quantity <= 1}
+                          className="flex min-h-11 min-w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:text-muted-foreground"
                           aria-label={`Decrease quantity of ${item.name}`}
                         >
                           <Minus className="h-3 w-3" />
@@ -204,7 +124,8 @@ export default function CartDrawer() {
                           onClick={() =>
                             updateQuantity(cartKey(item), item.quantity + 1)
                           }
-                          className="flex min-h-11 min-w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                          disabled={item.type === "ready_stock" && item.availableStock !== undefined && item.quantity >= item.availableStock}
+                          className="flex min-h-11 min-w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:text-muted-foreground"
                           aria-label={`Increase quantity of ${item.name}`}
                         >
                           <Plus className="h-3 w-3" />
@@ -254,7 +175,7 @@ export default function CartDrawer() {
               {/* Checkout Button */}
               <button
                 onClick={handleCheckout}
-                className="w-full min-h-11 bg-primary text-primary-foreground font-semibold text-sm rounded-lg hover:bg-primary/90 active:scale-[0.98] transition-all flex items-center justify-center space-x-2"
+                className="flex min-h-11 w-full items-center justify-center space-x-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,transform] hover:bg-primary/90 active:scale-[0.98] motion-reduce:transition-none"
               >
                 <span>Proceed to checkout</span>
               </button>
@@ -264,8 +185,8 @@ export default function CartDrawer() {
               </p>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

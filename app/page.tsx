@@ -72,14 +72,14 @@ const fallbackSections: PublicHomepageSection[] = [
 ]
 
 function CategorySection({ section, categories }: { section: PublicHomepageSection; categories: PublicCategory[] }) {
-  return <section className="border-b border-border" aria-labelledby={`section-${section.id}`}><div className="mx-auto max-w-[1800px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><h2 id={`section-${section.id}`} className="text-balance text-3xl font-bold tracking-[-0.025em]">{section.title}</h2><Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground">{section.action_label} <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div>{section.description ? <p className="mt-3 max-w-xl text-muted-foreground">{section.description}</p> : null}<div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{categories.map((category) => <FormatLink key={category.id} category={category} />)}</div></div></section>
+  return <section className="border-b border-border" aria-labelledby={`section-${section.id}`}><div className="mx-auto max-w-[1600px] px-4 py-10 sm:px-6 sm:py-12 lg:px-8 lg:py-14"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><h2 id={`section-${section.id}`} className="text-balance text-2xl font-bold tracking-[-0.025em] sm:text-3xl">{section.title}</h2><Link href="/shop" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground">{section.action_label} <ArrowRight className="ml-2 size-4" aria-hidden /></Link></div>{section.description ? <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">{section.description}</p> : null}<div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">{categories.map((category) => <FormatLink key={category.id} category={category} />)}</div></div></section>
 }
 
 
 function FormatLink({ category }: { category: PublicCategory }) {
   return <Link href={`/shop/category/${encodeURIComponent(category.slug)}`} className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2">
     <div className="relative aspect-square overflow-hidden bg-muted">
-      {category.image_url ? <Image src={category.image_url} alt={category.image_alt_text ?? category.name} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 25vw" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025]" /> : <div className="absolute inset-0 bg-secondary" />}
+      {category.image_url ? <Image src={category.image_url} alt="" fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 25vw" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025] motion-reduce:transition-none motion-reduce:group-hover:scale-100" /> : <div className="absolute inset-0 bg-secondary" />}
       <div className="absolute inset-x-0 bottom-0 bg-black/75 px-4 py-3 text-white">
         <div className="flex items-center justify-between gap-3"><h3 className="text-lg font-semibold">{category.name}</h3><ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden /></div>
       </div>
@@ -89,13 +89,13 @@ function FormatLink({ category }: { category: PublicCategory }) {
 
 function ProductCollection({ title, body, products, href, actionLabel, muted = false }: { title: string; body: string; products: StorefrontProduct[]; href: string; actionLabel: string; muted?: boolean }) {
   return (
-    <section className={`py-16 sm:py-20 lg:py-24 ${muted ? "bg-muted/40" : ""}`}>
-      <div className="mx-auto max-w-[1800px] px-4 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-col justify-between gap-5 sm:mb-10 sm:flex-row sm:items-end">
-          <div><h2 className="max-w-2xl text-balance text-3xl font-bold tracking-[-0.025em] sm:text-4xl">{title}</h2><p className="mt-3 max-w-xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">{body}</p></div>
+    <section className={`py-10 sm:py-12 lg:py-16 ${muted ? "bg-muted/40" : ""}`}>
+      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
+        <div className="mb-6 flex flex-col justify-between gap-3 sm:mb-8 sm:flex-row sm:items-end">
+          <div><h2 className="max-w-2xl text-balance text-2xl font-bold tracking-[-0.025em] sm:text-3xl">{title}</h2><p className="mt-2 max-w-xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">{body}</p></div>
           {actionLabel ? <Link href={href} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-brand-accent-ink sm:self-auto">{actionLabel} <ArrowRight className="ml-2 size-4" aria-hidden /></Link> : null}
         </div>
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">{products.map((product) => <ProductCard key={product.id} {...product} />)}</div>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 lg:grid-cols-4 xl:gap-x-6 2xl:grid-cols-5">{products.map((product) => <ProductCard key={product.id} {...product} />)}</div>
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import {
@@ -133,7 +133,7 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
           </section>
 
           <section id="drop-products" className="scroll-mt-24 py-16 sm:py-20 lg:py-28">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
               <div className="mb-10 grid gap-5 border-b border-border pb-8 lg:grid-cols-12 lg:items-end">
                 <h2 className="text-balance text-3xl font-bold tracking-[-0.025em] sm:text-4xl lg:col-span-7">
                   Made for this run
@@ -144,7 +144,7 @@ export function DropExperience({ drop }: { drop: StorefrontDrop | null }) {
                 </p>
               </div>
               {drop.products.length > 0 ? (
-                <div className="grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-6 lg:grid-cols-3 lg:gap-x-8">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 lg:grid-cols-4 xl:gap-x-6 2xl:grid-cols-5">
                   {drop.products.map((product) => (
                     <ProductCard
                       key={product.id}
@@ -335,7 +335,8 @@ function Promise({ icon: Icon, title, body }: { icon: typeof Truck; title: strin
 
 function Faq({ question, answer }: { question: string; answer: string }) {
   const [open, setOpen] = useState(false)
-  return <div className="border-b border-border"><button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="flex min-h-14 w-full items-center justify-between gap-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink"><span className="font-semibold">{question}</span><ChevronDown className={`size-5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden /></button>{open && <p className="max-w-2xl pb-5 text-sm leading-6 text-muted-foreground">{answer}</p>}</div>
+  const answerId = useId()
+  return <div className="border-b border-border"><button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={answerId} className="flex min-h-14 w-full items-center justify-between gap-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink"><span className="font-semibold">{question}</span><ChevronDown className={`size-5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden /></button><div id={answerId} aria-hidden={!open} inert={!open} className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}><div className="overflow-hidden"><p className="max-w-2xl pb-5 text-sm leading-6 text-muted-foreground">{answer}</p></div></div></div>
 }
 
 function paymentLabel(rule: StorefrontDrop["payment_rule"]) {

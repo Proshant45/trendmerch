@@ -22,6 +22,7 @@ export default function Navbar() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [announcementIndex, setAnnouncementIndex] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   const announcements = React.useMemo(
     () => (configuration?.announcements ?? []).filter(
@@ -46,10 +47,21 @@ export default function Navbar() {
     }
     checkAuth();
 
-    if (announcements.length === 0) return;
+  }, []);
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (announcements.length <= 1 || reducedMotion) return;
     const timer = setInterval(() => setAnnouncementIndex((prev) => (prev + 1) % announcements.length), 4000);
     return () => clearInterval(timer);
-  }, [announcements.length]);
+  }, [announcements.length, reducedMotion]);
 
   return (
     <>
@@ -61,6 +73,7 @@ export default function Navbar() {
         </div>
       </div> : null}
 
+      <Dialog.Root open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
         <div className="mx-auto max-w-[1800px] px-4 sm:px-6 lg:px-8">
           <div className="relative flex h-16 items-center justify-between md:h-[4.5rem]">
@@ -77,7 +90,7 @@ export default function Navbar() {
                   width={1350}
                   height={320}
                   className="h-8 w-auto md:h-9"
-                  priority
+                  preload
                 />
               </Link>
             </div>
@@ -113,7 +126,7 @@ export default function Navbar() {
                 </Dialog.Trigger>
                 <Dialog.Portal>
                   <Dialog.Backdrop className="fixed inset-0 z-50 bg-background/90 backdrop-blur-sm transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
-                  <Dialog.Popup className="fixed left-1/2 top-16 z-50 max-h-[calc(100svh-5rem)] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 overflow-y-auto rounded-xl bg-card p-4 outline-none ring-1 ring-foreground/10 shadow-[0_4px_8px_rgb(0_0_0/0.08)] sm:top-24 sm:max-h-[calc(100svh-7rem)] sm:p-6">
+                  <Dialog.Popup className="fixed left-1/2 top-16 z-50 max-h-[calc(100svh-5rem)] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 overflow-y-auto rounded-xl bg-card p-4 outline-none ring-1 ring-foreground/10 shadow-[0_4px_8px_rgb(0_0_0/0.08)] transition-[transform,opacity] duration-150 data-ending-style:-translate-y-2 data-ending-style:opacity-0 data-starting-style:-translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none sm:top-24 sm:max-h-[calc(100svh-7rem)] sm:p-6">
                     <Dialog.Close className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink/30" aria-label="Close search">
                       <X className="h-5 w-5" aria-hidden />
                     </Dialog.Close>
@@ -140,7 +153,7 @@ export default function Navbar() {
               <button
                 onClick={() => setIsCartOpen(true)}
                 type="button"
-                className="relative flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
+                className="relative flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 aria-label="Cart"
               >
                 <ShoppingCart className="h-5 w-5" />
@@ -152,31 +165,30 @@ export default function Navbar() {
               </button>
 
               {/* Mobile Menu Button */}
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                type="button"
-                className="md:hidden flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-all"
-                aria-label={isMobileMenuOpen ? "Close navigation" : "Open navigation"}
-                aria-expanded={isMobileMenuOpen}
-                aria-controls="mobile-navigation"
+              <Dialog.Trigger
+                render={<button type="button" className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:hidden" aria-label="Open navigation" />}
               >
-                {isMobileMenuOpen ? (
-                  <X className="h-5 w-5" />
-                ) : (
-                  <Menu className="h-5 w-5" />
-                )}
-              </button>
+                <Menu className="h-5 w-5" aria-hidden />
+              </Dialog.Trigger>
             </div>
           </div>
         </div>
+      </header>
 
-        {/* Mobile Navigation Drawer */}
-        {isMobileMenuOpen && (
-          <div id="mobile-navigation" className="md:hidden border-t border-border bg-card px-4 py-4 space-y-3">
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/55 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none md:hidden" />
+          <Dialog.Popup className="fixed inset-y-0 right-0 z-50 flex h-dvh w-[min(22rem,88vw)] flex-col border-l border-border bg-card p-5 shadow-2xl outline-none transition-[transform,opacity] duration-200 ease-out data-ending-style:translate-x-full data-ending-style:opacity-0 data-starting-style:translate-x-full data-starting-style:opacity-0 motion-reduce:transition-none md:hidden">
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <Dialog.Title className="text-lg font-semibold">Navigation</Dialog.Title>
+              <Dialog.Close className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label="Close navigation">
+                <X className="size-5" aria-hidden />
+              </Dialog.Close>
+            </div>
+            <nav aria-label="Mobile navigation" className="mt-5 space-y-2">
             <Link
               href="/shop"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
+              className="flex min-h-12 items-center rounded-lg px-3 text-base font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               Shop
             </Link>
@@ -184,7 +196,7 @@ export default function Navbar() {
               <Link
                 href="/drop"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
+                className="flex min-h-12 items-center rounded-lg px-3 text-base font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 Drops
               </Link>
@@ -192,13 +204,14 @@ export default function Navbar() {
             <Link
               href={isAuthenticated ? "/account" : "/login"}
               onClick={() => setIsMobileMenuOpen(false)}
-              className="block rounded-lg px-3 py-2 text-base font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
+              className="flex min-h-12 items-center rounded-lg px-3 text-base font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               {isAuthenticated ? "Account" : "Login"}
             </Link>
-          </div>
-        )}
-      </header>
+            </nav>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
 
     </>
   );

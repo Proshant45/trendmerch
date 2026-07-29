@@ -188,7 +188,7 @@ export default async function ProductDetailsPage({ params, searchParams }: Detai
                     View all
                   </Link>
                 </div>
-                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 lg:grid-cols-4 xl:gap-x-6">
                   {relatedProducts.map((related) => (
                     <ProductCard key={related.id} {...related} />
                   ))}

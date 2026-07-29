@@ -154,15 +154,6 @@
   }
 }
 
-@keyframes slideInRight {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -172,12 +163,21 @@
   }
 }
 
-.animate-slide-in-right {
-  animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 .animate-fade-in {
   animation: fadeIn 0.25s ease-out forwards;
+}
+
+.animate-fade-out {
+  animation: fadeOut 0.25s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -196,9 +196,9 @@
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
-  padding-inline: 0.75rem;
+  padding-inline: 0.5rem;
   scroll-behavior: smooth;
-  scroll-padding-inline: 0.75rem;
+  scroll-padding-inline: 0.5rem;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   touch-action: pan-x pan-y;
@@ -210,25 +210,26 @@
 }
 
 .hero-carousel-slide {
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 4 / 5;
   flex-basis: calc(100% - 2.75rem);
   scroll-snap-stop: always;
 }
 
 @media (min-width: 640px) {
   .hero-carousel-rail {
-    gap: 0.75rem;
+    padding-inline: 0.125rem;
+    scroll-padding-inline: 0.125rem;
   }
 
   .hero-carousel-slide {
     aspect-ratio: 4 / 5;
-    flex-basis: calc((100% - 0.75rem) / 2);
+    flex-basis: calc((100% - 0.5rem) / 2);
   }
 }
 
 @media (min-width: 1024px) {
   .hero-carousel-slide {
-    flex-basis: calc((100% - 1.5rem) / 3);
+    flex-basis: calc((100% - 1rem) / 3);
   }
 }
 

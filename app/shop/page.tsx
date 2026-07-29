@@ -148,8 +148,8 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
       <div className="min-h-screen bg-background text-foreground">
         <Navbar />
         <main>
-          <header className="border-b border-border px-4 py-12 sm:px-6 sm:py-16">
-            <div className="mx-auto max-w-[1800px]">
+          <header className="border-b border-border px-4 py-9 sm:px-6 sm:py-12">
+            <div className="mx-auto max-w-[1600px]">
               <div className="mx-auto max-w-4xl text-center">
                 <ShopBreadcrumbs trail={activeTrail} />
                 <h1 className="mt-4 text-balance text-4xl font-bold tracking-[-0.035em] sm:text-5xl">{pageTitle}</h1>
@@ -162,7 +162,7 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
             </div>
           </header>
 
-          <section className="mx-auto max-w-[1800px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+          <section className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
             <div className="flex gap-8 lg:gap-10 xl:gap-14">
               <aside className="hidden w-64 shrink-0 lg:block xl:w-72" aria-label="Shop filters">
                 <div>
@@ -230,7 +230,7 @@ export async function ShopResults({ query, categoryOverride }: { query: ShopQuer
                 {!available ? (
                   <EmptyState title="The stock room is reconnecting" body="We paused purchasing rather than show outdated availability. Please try again shortly." />
                 ) : products.length ? (
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                     {products.map((product) => <ProductCard key={product.id} {...product} searchQuery={search || undefined} searchResultCount={total} />)}
                   </div>
                 ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -21,6 +21,10 @@ import { listPublicManualPaymentMethods, type ManualPaymentMethodCode, type Publ
 
 const CHECKOUT_IDEMPOTENCY_STORAGE_KEY = "trendmerch_checkout_idempotency";
 const PAYMENT_IDEMPOTENCY_STORAGE_KEY = "trendmerch_payment_idempotency";
+const ESTIMATED_DELIVERY_FEES = {
+  inside_dhaka: 80,
+  outside_dhaka: 130,
+} as const;
 
 const labelClass =
   "text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground";
@@ -59,6 +63,8 @@ function CheckoutForm() {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
+  const formErrorRef = useRef<HTMLDivElement>(null);
   const [quote, setQuote] = useState<Awaited<ReturnType<typeof quoteReadyStockAction>> | null>(null);
   const [preorderQuote, setPreorderQuote] = useState<Awaited<ReturnType<typeof quotePreorderAction>> | null>(null);
   const [preorderQuoteError, setPreorderQuoteError] = useState("");
@@ -183,7 +189,9 @@ function CheckoutForm() {
   // Calculate dynamic shipping cost
   const shippingFee = useMemo(() => {
     if (cart.length === 0) return 0;
-    return shippingInfo.zone === "inside_dhaka" ? 80 : 130;
+    return ESTIMATED_DELIVERY_FEES[
+      shippingInfo.zone as keyof typeof ESTIMATED_DELIVERY_FEES
+    ];
   }, [shippingInfo.zone, cart.length]);
 
   const discountAmount = useMemo(() => {
@@ -275,56 +283,62 @@ function CheckoutForm() {
     }));
   };
 
+  const showFormError = (message: string) => {
+    setFormError(message);
+    window.requestAnimationFrame(() => formErrorRef.current?.focus());
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError("");
 
     // Standard fields verification
     if (!shippingInfo.name || !shippingInfo.phone || !shippingInfo.address) {
-      toast.error("Missing Required Fields", {
-        description: "Please fill in all shipping details.",
-      });
+      showFormError("Please complete your name, mobile number, and delivery address.");
+      return;
+    }
+
+    if (shippingInfo.zone === "outside_dhaka" && !shippingInfo.district.trim()) {
+      showFormError("Enter the destination district for delivery outside Dhaka.");
+      return;
+    }
+
+    if (shippingInfo.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shippingInfo.email.trim())) {
+      showFormError("Enter a valid email address or leave the email field empty.");
       return;
     }
 
     // Phone format verification
     const bdPhoneRegex = /^(?:\+?88)?01[3-9]\d{8}$/;
     if (!bdPhoneRegex.test(shippingInfo.phone.replace(/\s+/g, ""))) {
-      toast.error("Invalid Mobile Phone", {
-        description: "Please enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678).",
-      });
+      showFormError("Enter a valid 11-digit Bangladeshi mobile number, such as 01712345678.");
       return;
     }
 
     // Payment validation
     if (paymentMethod === "manual") {
       if (!manualPaymentMethods?.some((method) => method.method === manualPaymentMethod)) {
-        toast.error("Manual payment is temporarily unavailable.");
+        showFormError("Manual payment is temporarily unavailable. Choose another method or try again shortly.");
         return;
       }
       if (!quote && !hasPreorders) {
-        toast.error("Pricing quote is still loading. Please try again.");
+        showFormError("Your pricing quote is still loading. Please try again shortly.");
         return;
       }
       if (hasPreorders && (!preorderQuote || new Date(preorderQuote.expires_at).getTime() <= Date.now())) {
-        toast.error(preorderQuoteError || "The preorder quote is still loading. Please try again.");
+        showFormError(preorderQuoteError || "The preorder quote is still loading. Please try again shortly.");
         return;
       }
       if (!paymentInfo.senderNumber || !paymentInfo.txId) {
-        toast.error("Payment Verification Required", {
-          description: "Please enter bKash/Nagad sender wallet number and Transaction ID.",
-        });
+        showFormError("Enter the bKash or Nagad sender wallet number and transaction ID.");
         return;
       }
       if (!bdPhoneRegex.test(paymentInfo.senderNumber.replace(/\s+/g, ""))) {
-        toast.error("Invalid Sender Number", {
-          description: "Please enter a valid 11-digit sender phone number.",
-        });
+        showFormError("Enter a valid 11-digit sender wallet number.");
         return;
       }
       if (paymentInfo.txId.trim().length < 8) {
-        toast.error("Invalid Transaction ID", {
-          description: "Transaction ID (txID) must be at least 8 alphanumeric characters.",
-        });
+        showFormError("Transaction ID must contain at least 8 characters.");
         return;
       }
     }
@@ -473,9 +487,9 @@ function CheckoutForm() {
     return (
       <div className="mx-auto max-w-xl text-center py-20 px-4">
         <div className="rounded-xl border border-border bg-card p-8 space-y-5">
-          <h2 className="text-2xl font-bold tracking-[-0.025em] text-foreground">
+          <h1 className="text-2xl font-bold tracking-[-0.025em] text-foreground">
             Your shopping bag is empty
-          </h2>
+          </h1>
           <p className="text-sm leading-6 text-muted-foreground">
             You cannot proceed to checkout without adding products to your cart. Check our latest ready stock or preorder drop collections.
           </p>
@@ -500,9 +514,21 @@ function CheckoutForm() {
         <span>Continue shopping</span>
       </Link>
 
+      <h1 className="mb-8 text-balance text-3xl font-bold tracking-[-0.03em] sm:text-4xl">Checkout</h1>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Left Column: Shipping & Payment Form */}
-        <form id="checkout-form" onSubmit={handleSubmit} className="lg:col-span-7 space-y-8">
+        <form id="checkout-form" noValidate onSubmit={handleSubmit} className="lg:col-span-7 space-y-8">
+          {formError ? (
+            <div
+              ref={formErrorRef}
+              tabIndex={-1}
+              role="alert"
+              className="rounded-lg border border-destructive/35 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
+            >
+              {formError}
+            </div>
+          ) : null}
           {/* Shipping Form Card */}
           <div className="p-6 rounded-xl border border-border bg-card space-y-5">
             <div>
@@ -585,38 +611,40 @@ function CheckoutForm() {
             </div>
 
             {/* Delivery Zone Toggle */}
-            <div className="space-y-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground block">
+            <fieldset className="space-y-2">
+              <legend className="block text-xs font-semibold uppercase tracking-[0.02em] text-muted-foreground">
                 Delivery zone (courier rates)
-              </span>
+              </legend>
               <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleZoneChange("inside_dhaka")}
-                  className={`p-3 rounded-lg border text-left flex flex-col justify-between transition-all ${
+                <label
+                  className={`relative flex min-h-20 cursor-pointer flex-col justify-between rounded-lg border p-3 text-left transition-[border-color,background-color,color] focus-within:ring-2 focus-within:ring-brand-accent-ink focus-within:ring-offset-2 ${
                     shippingInfo.zone === "inside_dhaka"
                       ? "border-brand-accent-ink bg-brand-accent-ink/5 text-foreground"
                       : "border-border bg-muted text-muted-foreground hover:border-brand-accent-ink/30"
                   }`}
                 >
+                  <input className="sr-only" type="radio" name="deliveryZone" value="inside_dhaka" checked={shippingInfo.zone === "inside_dhaka"} onChange={() => handleZoneChange("inside_dhaka")} />
                   <span className="text-sm font-semibold block">Inside Dhaka</span>
-                  <span className="font-mono text-xs font-semibold mt-2 text-foreground">80 BDT</span>
-                </button>
+                  <span className="font-mono text-xs font-semibold mt-2 text-foreground">
+                    {ESTIMATED_DELIVERY_FEES.inside_dhaka} BDT
+                  </span>
+                </label>
 
-                <button
-                  type="button"
-                  onClick={() => handleZoneChange("outside_dhaka")}
-                  className={`p-3 rounded-lg border text-left flex flex-col justify-between transition-all ${
+                <label
+                  className={`relative flex min-h-20 cursor-pointer flex-col justify-between rounded-lg border p-3 text-left transition-[border-color,background-color,color] focus-within:ring-2 focus-within:ring-brand-accent-ink focus-within:ring-offset-2 ${
                     shippingInfo.zone === "outside_dhaka"
                       ? "border-brand-accent-ink bg-brand-accent-ink/5 text-foreground"
                       : "border-border bg-muted text-muted-foreground hover:border-brand-accent-ink/30"
                   }`}
                 >
+                  <input className="sr-only" type="radio" name="deliveryZone" value="outside_dhaka" checked={shippingInfo.zone === "outside_dhaka"} onChange={() => handleZoneChange("outside_dhaka")} />
                   <span className="text-sm font-semibold block">Outside Dhaka</span>
-                  <span className="font-mono text-xs font-semibold mt-2 text-foreground">150 BDT</span>
-                </button>
+                  <span className="font-mono text-xs font-semibold mt-2 text-foreground">
+                    {ESTIMATED_DELIVERY_FEES.outside_dhaka} BDT
+                  </span>
+                </label>
               </div>
-            </div>
+            </fieldset>
 
             {/* Address */}
             <div className="flex flex-col space-y-1.5">
@@ -672,10 +700,12 @@ function CheckoutForm() {
             ) : null}
 
             {/* Payment Method Selector */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <fieldset>
+              <legend className="sr-only">Payment method</legend>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {/* bKash/Mobile option */}
               <label
-                className={`p-4 rounded-lg border flex items-start space-x-3 transition-all ${
+                className={`rounded-lg border p-4 flex items-start space-x-3 transition-[border-color,background-color,color,opacity] focus-within:ring-2 focus-within:ring-brand-accent-ink focus-within:ring-offset-2 ${
                   !manualPaymentAvailable
                     ? "opacity-40 cursor-not-allowed border-border bg-muted/40 text-muted-foreground/60"
                     : paymentMethod === "manual"
@@ -689,7 +719,7 @@ function CheckoutForm() {
                   disabled={!manualPaymentAvailable}
                   checked={paymentMethod === "manual"}
                   onChange={() => setPaymentMethod("manual")}
-                  className="hidden"
+                  className="sr-only"
                 />
                 <Landmark className={`h-5 w-5 flex-shrink-0 ${paymentMethod === "manual" ? "text-brand-accent-ink" : "text-muted-foreground"}`} />
                 <div>
@@ -702,7 +732,7 @@ function CheckoutForm() {
 
               {/* COD option */}
               <label
-                className={`p-4 rounded-lg border flex items-start space-x-3 transition-all ${
+                className={`rounded-lg border p-4 flex items-start space-x-3 transition-[border-color,background-color,color,opacity] focus-within:ring-2 focus-within:ring-brand-accent-ink focus-within:ring-offset-2 ${
                   hasPreorders
                     ? "opacity-40 cursor-not-allowed border-border bg-muted/40 text-muted-foreground/60"
                     : paymentMethod === "cod"
@@ -716,7 +746,7 @@ function CheckoutForm() {
                   disabled={hasPreorders}
                   checked={paymentMethod === "cod"}
                   onChange={() => setPaymentMethod("cod")}
-                  className="hidden"
+                  className="sr-only"
                 />
                 <Truck className={`h-5 w-5 flex-shrink-0 ${paymentMethod === "cod" ? "text-brand-accent-ink" : "text-muted-foreground"}`} />
                 <div>
@@ -726,7 +756,8 @@ function CheckoutForm() {
                   </span>
                 </div>
               </label>
-            </div>
+              </div>
+            </fieldset>
 
             {/* bKash Payment Instructions and input fields */}
             {paymentMethod === "manual" && (
@@ -784,7 +815,7 @@ function CheckoutForm() {
         </form>
 
         {/* Right Column: Cart / Summary sidebar */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="space-y-6 lg:sticky lg:top-28 lg:col-span-5">
           <div className="p-6 rounded-xl border border-border bg-card space-y-6">
             <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground">
               Order summary
@@ -796,7 +827,7 @@ function CheckoutForm() {
                 <div key={cartKey(item)} className="flex justify-between items-start text-xs border-b border-border pb-3">
                   <div className="flex space-x-3">
                     <div className="relative h-12 w-9 bg-secondary border border-border rounded overflow-hidden flex-shrink-0">
-                      <Image src={item.image} alt={item.name} fill className="object-cover" />
+                      <Image src={item.image} alt={item.name} fill sizes="36px" className="object-cover" />
                     </div>
                     <div>
                       <span className="font-semibold text-foreground block leading-tight line-clamp-1">
@@ -899,6 +930,7 @@ function CheckoutForm() {
                 }
               }}
               disabled={isSubmitting || (paymentMethod === "manual" && (!manualPaymentAvailable || (!hasPreorders && !quote))) || (hasPreorders && !preorderQuote)}
+              aria-busy={isSubmitting}
               className="w-full min-h-11 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-sm transition-colors cursor-pointer flex items-center justify-center space-x-2 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Wallet className="h-4 w-4" aria-hidden />
@@ -907,9 +939,14 @@ function CheckoutForm() {
                   ? "Processing order…"
                   : hasPreorders
                   ? "Lock in preorder slot"
+                  : paymentMethod === "manual"
+                  ? "Submit payment for verification"
                   : "Place cash order"}
               </span>
             </button>
+            <span className="sr-only" role="status" aria-live="polite">
+              {isSubmitting ? "Processing your order. Please wait." : ""}
+            </span>
           </div>
         </div>
       </div>

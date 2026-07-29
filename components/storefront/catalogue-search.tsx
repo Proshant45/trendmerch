@@ -37,7 +37,9 @@ export function CatalogueSearch({ source, initialQuery = "", category, sort, aut
   const [popular, setPopular] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [dismissedQuery, setDismissedQuery] = useState<string | null>(null)
   const normalized = query.trim().replace(/\s+/g, " ")
+  const suggestionsOpen = normalized.length >= 2 && dismissedQuery !== normalized
 
   useEffect(() => {
     const controller = new AbortController()
@@ -105,8 +107,13 @@ export function CatalogueSearch({ source, initialQuery = "", category, sort, aut
 
   function clear() {
     setQuery("")
+    setDismissedQuery(null)
     setResponse(null)
     setFailed(false)
+  }
+
+  function updateQuery(value: string) {
+    setQuery(value)
   }
 
   const resultsPosition = source === "navbar"
@@ -118,13 +125,30 @@ export function CatalogueSearch({ source, initialQuery = "", category, sort, aut
       items={items}
       mode="none"
       inline
-      open={normalized.length >= 2}
+      open={suggestionsOpen}
+      onOpenChange={(open, details) => {
+        if (open) {
+          setDismissedQuery(null)
+          return
+        }
+        if (!open && ["escape-key", "outside-press", "focus-out", "item-press", "close-press"].includes(details.reason)) {
+          setDismissedQuery(normalized)
+        }
+      }}
       value={query}
-      onValueChange={setQuery}
+      onValueChange={updateQuery}
       itemToStringValue={(item) => item.name}
       openOnInputClick
     >
-      <form action="/shop" role="search" onSubmit={submit} className="relative">
+      <form
+        action="/shop"
+        role="search"
+        onSubmit={submit}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDismissedQuery(normalized)
+        }}
+        className="relative"
+      >
         <div className="flex items-stretch gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -132,6 +156,9 @@ export function CatalogueSearch({ source, initialQuery = "", category, sort, aut
               name="q"
               autoFocus={autoFocus}
               maxLength={100}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setDismissedQuery(normalized)
+              }}
               aria-label="Search the catalogue"
               placeholder={compact ? "Search catalogue…" : "Search products, categories, or collections"}
               className={`${compact ? "h-11 pl-9 pr-8 text-sm" : "h-12 pl-10 pr-10 text-base"} w-full rounded-lg border border-input bg-background text-foreground outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:border-brand-accent-ink focus:ring-2 focus:ring-brand-accent-ink/15`}
@@ -150,7 +177,7 @@ export function CatalogueSearch({ source, initialQuery = "", category, sort, aut
         {category ? <input type="hidden" name="category" value={category} /> : null}
         {sort && sort !== "newest" && sort !== "relevance" ? <input type="hidden" name="sort" value={sort} /> : null}
 
-        {normalized.length >= 2 ? (
+        {suggestionsOpen ? (
           <div className={`${resultsPosition} max-h-[min(28rem,60svh)] overflow-y-auto rounded-xl bg-popover p-2 text-popover-foreground ring-1 ring-foreground/10 shadow-[0_4px_8px_rgb(0_0_0/0.08)]`}>
               <div className="flex items-center justify-between px-3 pb-1 pt-2">
                 <p className="text-xs font-semibold text-muted-foreground">Suggestions</p>
@@ -196,7 +223,7 @@ export function CatalogueSearch({ source, initialQuery = "", category, sort, aut
         <div className="mt-4">
           <p className="text-xs font-semibold text-muted-foreground">Popular right now</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {popular.map((value) => <button key={value} type="button" onClick={() => setQuery(value)} className="min-h-10 rounded-full bg-secondary px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink/30">{value}</button>)}
+            {popular.map((value) => <button key={value} type="button" onClick={() => updateQuery(value)} className="min-h-10 rounded-full bg-secondary px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink/30">{value}</button>)}
           </div>
         </div>
       ) : null}

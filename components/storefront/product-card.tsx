@@ -6,6 +6,7 @@ import { useState } from "react"
 
 import type { StorefrontVariant } from "@/lib/api/public-catalog"
 import { recordSearchEvent } from "@/lib/api/search"
+import { isStorefrontVariantAvailable } from "@/lib/storefront/variant-selection"
 
 interface ProductCardProps {
   id: string
@@ -34,7 +35,6 @@ export default function ProductCard({
   image,
   imageAlt,
   hoverImage,
-  hoverImageAlt,
   type,
   badgeText,
   merchandiseType = "Merchandise",
@@ -47,8 +47,8 @@ export default function ProductCard({
   searchResultCount = 0,
 }: ProductCardProps) {
   const [showAlternate, setShowAlternate] = useState(false)
-  const availableVariants = (variants ?? []).filter(
-    (variant) => type === "preorder" || variant.availableStock > 0,
+  const availableVariants = (variants ?? []).filter((variant) =>
+    isStorefrontVariantAvailable(variant, type),
   )
   const hasVariants = Boolean(variants?.length)
   const soldOut = hasVariants && availableVariants.length === 0
@@ -81,25 +81,26 @@ export default function ProductCard({
       <Link
         href={productHref}
         onClick={trackSearchSelection}
-        aria-label={`View ${name}`}
-        className="relative block aspect-[4/5] overflow-hidden bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2"
+        aria-label={`View ${name}${imageAlt?.trim() ? `. ${imageAlt.trim()}` : ""}`}
+        className="block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2"
       >
+        <div className="relative aspect-[4/5] overflow-hidden bg-secondary">
         <Image
           src={image}
-          alt={imageAlt?.trim() || `${name}, ${merchandiseType}`}
+          alt=""
           fill
           sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw"
-          className={`object-cover transition-[transform,opacity] duration-500 ease-out ${
+          className={`object-cover transition-[transform,opacity] duration-500 ease-out motion-reduce:transition-none ${
             hoverImage && showAlternate ? "scale-[1.015] opacity-0" : "scale-100 opacity-100"
           }`}
         />
         {hoverImage ? (
           <Image
             src={hoverImage}
-            alt={hoverImageAlt?.trim() || `${name}, alternate view`}
+            alt=""
             fill
             sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw"
-            className={`object-cover transition-[transform,opacity] duration-500 ease-out ${
+            className={`object-cover transition-[transform,opacity] duration-500 ease-out motion-reduce:transition-none ${
               showAlternate ? "scale-100 opacity-100" : "scale-[0.985] opacity-0"
             }`}
           />
@@ -122,24 +123,23 @@ export default function ProductCard({
         >
           {availabilityLabel}
         </span>
-      </Link>
+        </div>
 
-      <div className="pt-3">
+        <div className="pt-3">
         {showMerchandiseType ? (
           <p className="mb-1 text-xs font-medium text-muted-foreground">
             {merchandiseType}
           </p>
         ) : null}
-        <Link href={productHref} onClick={trackSearchSelection} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink">
-          <h3 className="line-clamp-2 text-sm font-medium leading-5 text-foreground transition-colors group-hover:text-brand-accent-ink">
-            {name}
-          </h3>
-        </Link>
+        <h3 className="line-clamp-2 text-sm font-medium leading-5 text-foreground transition-colors group-hover:text-brand-accent-ink">
+          {name}
+        </h3>
         <div className="mt-1 flex flex-wrap items-baseline gap-2 text-sm tabular-nums">
           <span className="font-semibold text-foreground">{displayPrice.toLocaleString("en-BD")} BDT</span>
           {displayOffer?.compareAtPrice ? <span className="text-xs text-muted-foreground line-through">{displayOffer.compareAtPrice.toLocaleString("en-BD")} BDT</span> : null}
         </div>
-      </div>
+        </div>
+      </Link>
     </article>
   )
 }

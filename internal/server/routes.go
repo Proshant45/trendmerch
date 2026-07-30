@@ -96,6 +96,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	// --- Admin Routes (admin JWT required) ---
 	adminRoutes := v1.Group("/admin", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeAdmin))
 	adminRoutes.GET("/me", s.adminHandler.Me)
+	adminRoutes.GET("/dashboard", s.dashboardHandler.Get)
 	businessProfileRoutes := adminRoutes.Group("/business-profile", auth.RequireRoles(admin.UserRoleAdmin))
 	businessProfileRoutes.GET("", s.documentsHandler.GetBusinessProfile)
 	businessProfileRoutes.PUT("", s.documentsHandler.UpdateBusinessProfile)

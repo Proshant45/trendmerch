@@ -280,6 +280,18 @@ _Avoid_: Mockup, artwork file
 A BDT amount stored and calculated as integer poisha; customer payment and refund settlement is rounded to whole taka.
 _Avoid_: Float amount, integer taka
 
+**Confirmed Order Value**:
+The total commercial value of accepted Orders, excluding Orders that are pending acceptance or cancelled. It is attributed to the Order's confirmation time using Asia/Dhaka calendar boundaries.
+_Avoid_: Revenue, cash received, gross sales
+
+**Net Settled Receipts**:
+Money settled to TrendMerch through verified non-COD payments and received courier payouts, minus completed refunds; COD collection before courier payout is excluded. It is attributed to the settlement ledger event's time using Asia/Dhaka calendar boundaries.
+_Avoid_: Revenue, order value, customer collections
+
+**Operational Queue**:
+A live group of records that require or may soon require staff action, organized across orders and payments, fulfilment and delivery, drops and production, inventory and catalog, or customers and support. Healthy zero-count work is collapsed so active risk remains prominent.
+_Avoid_: Analytics metric, navigation list, report
+
 **Rounding Adjustment**:
 The explicit difference between a poisha-precise calculated amount and its nearest-taka, half-up settlement amount.
 _Avoid_: Hidden rounding, decimal remainder

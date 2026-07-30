@@ -30,6 +30,7 @@ const (
 	PermissionRefundsManage          = "refunds.manage"
 	PermissionSubscribersManage      = "subscribers.manage"
 	PermissionSupportManage          = "support.manage"
+	PermissionDashboardFinanceView   = "dashboard.finance.view"
 )
 
 type User struct {

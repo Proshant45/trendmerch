@@ -77,3 +77,19 @@ _Avoid_: Social lead, custom request, bulk request
 **Support Contact Event**:
 A timestamped record of a manual support contact attempt or completed interaction through a stated channel.
 _Avoid_: Automated reply, internal note, notification delivery
+
+**Admin Dashboard**:
+The staff-facing overview that gives operational workload and business performance equal prominence, helping staff see both what needs action and how the business is performing.
+_Avoid_: Work queue, analytics report
+
+**Confirmed Order Value**:
+The total commercial value of accepted Orders, excluding Orders that are pending acceptance or cancelled. It is attributed to the Order's confirmation time using Asia/Dhaka calendar boundaries.
+_Avoid_: Revenue, cash received, gross sales
+
+**Net Settled Receipts**:
+Money settled to TrendMerch through verified non-COD payments and received courier payouts, minus completed refunds; COD collection before courier payout is excluded. It is attributed to the settlement ledger event's time using Asia/Dhaka calendar boundaries.
+_Avoid_: Revenue, order value, customer collections
+
+**Operational Queue**:
+A live group of records that require or may soon require staff action, organized across orders and payments, fulfilment and delivery, drops and production, inventory and catalog, or customers and support. Healthy zero-count work is collapsed so active risk remains prominent.
+_Avoid_: Analytics metric, navigation list, report

@@ -10,6 +10,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/getsentry/sentry-go"
+	sentryslog "github.com/getsentry/sentry-go/slog"
+
 	"trendmerch-api/internal/admin"
 	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/catalog"
@@ -52,15 +55,43 @@ func gracefulShutdown(apiServer *http.Server, done chan bool) {
 }
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	jsonHandler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
-	}))
-	slog.SetDefault(logger)
+	})
+	slog.SetDefault(slog.New(jsonHandler))
 
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("load config", "error", err)
 		os.Exit(1)
+	}
+
+	if err := sentry.Init(sentry.ClientOptions{
+		Dsn:              cfg.Sentry.DSN,
+		Environment:      cfg.Sentry.Environment,
+		Release:          cfg.Sentry.Release,
+		EnableTracing:    cfg.Sentry.EnableTracing,
+		TracesSampleRate: cfg.Sentry.TracesSampleRate,
+		DisableLogs:      !cfg.Sentry.EnableLogs,
+		DisableMetrics:   !cfg.Sentry.EnableMetrics,
+	}); err != nil {
+		slog.Error("initialize sentry", "error", err)
+		os.Exit(1)
+	}
+	defer sentry.Flush(2 * time.Second)
+	if cfg.Sentry.EnableLogs && cfg.Sentry.DSN != "" {
+		slog.SetDefault(newSentryLogger(jsonHandler, context.Background()))
+	}
+	if cfg.Sentry.DSN == "" {
+		slog.Info("sentry error reporting disabled; SENTRY_DSN is not configured")
+	} else {
+		slog.Info("sentry observability configured",
+			"error_monitoring", true,
+			"logs", cfg.Sentry.EnableLogs,
+			"metrics", cfg.Sentry.EnableMetrics,
+			"tracing", cfg.Sentry.EnableTracing,
+			"traces_sample_rate", cfg.Sentry.TracesSampleRate,
+		)
 	}
 
 	db, err := database.New(cfg.Database)
@@ -174,4 +205,22 @@ func main() {
 	// Wait for the graceful shutdown to complete
 	<-done
 	slog.Info("graceful shutdown complete")
+}
+
+func newSentryLogger(jsonHandler slog.Handler, ctx context.Context) *slog.Logger {
+	sentryHandler := sentryslog.Option{
+		LogLevel:    []slog.Level{slog.LevelInfo, slog.LevelWarn, slog.LevelError, sentryslog.LevelFatal},
+		AddSource:   true,
+		ReplaceAttr: redactSentryLogAttr,
+	}.NewSentryHandler(ctx)
+	return slog.New(slog.NewMultiHandler(jsonHandler, sentryHandler))
+}
+
+func redactSentryLogAttr(_ []string, attr slog.Attr) slog.Attr {
+	switch attr.Key {
+	case "otp", "phone", "destination":
+		return slog.Attr{}
+	default:
+		return attr
+	}
 }

@@ -28,6 +28,8 @@ cp .env.example .env
 
 `DATABASE_URL` can be used as a full PostgreSQL connection string override. When it is empty, the app builds the connection string from the `TRENDMERCH_DB_*` variables.
 
+Sentry error monitoring, structured logs, application metrics, and tracing are enabled when `SENTRY_DSN` is set. `SENTRY_ENVIRONMENT` defaults to `APP_ENV` (or `local`), and `SENTRY_RELEASE` can identify the deployed build. `SENTRY_TRACES_SAMPLE_RATE` defaults to `0.1`; tune it between `0` and `1` for each environment. The `SENTRY_ENABLE_TRACING`, `SENTRY_ENABLE_LOGS`, and `SENTRY_ENABLE_METRICS` switches default to `true`. Gin panics are reported with request context before Gin returns its normal HTTP 500 response, HTTP request counts and durations are emitted with low-cardinality route attributes, and queued telemetry is flushed during graceful shutdown. Local JSON logs are preserved; sensitive OTP and destination attributes are excluded from Sentry logs.
+
 Product image upload URLs use Cloudflare R2 when these variables are configured:
 
 | Variable | Purpose |

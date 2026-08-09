@@ -17,6 +17,17 @@ type Config struct {
 	Database DatabaseConfig
 	Storage  StorageConfig
 	Pathao   PathaoConfig
+	Sentry   SentryConfig
+}
+
+type SentryConfig struct {
+	DSN              string
+	Environment      string
+	Release          string
+	EnableTracing    bool
+	TracesSampleRate float64
+	EnableLogs       bool
+	EnableMetrics    bool
 }
 
 type PathaoConfig struct {
@@ -102,12 +113,50 @@ func loadFromEnv() (Config, error) {
 		return Config{}, err
 	}
 
+	sentryConfig, err := loadSentryConfig()
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
 		Server:   server,
 		Auth:     auth,
 		Database: database,
 		Storage:  storage,
 		Pathao:   pathao,
+		Sentry:   sentryConfig,
+	}, nil
+}
+
+func loadSentryConfig() (SentryConfig, error) {
+	enableTracing, err := getEnvBool("SENTRY_ENABLE_TRACING", true)
+	if err != nil {
+		return SentryConfig{}, err
+	}
+	tracesSampleRate, err := getEnvFloat64("SENTRY_TRACES_SAMPLE_RATE", 0.1)
+	if err != nil {
+		return SentryConfig{}, err
+	}
+	if tracesSampleRate < 0 || tracesSampleRate > 1 {
+		return SentryConfig{}, errors.New("SENTRY_TRACES_SAMPLE_RATE must be between 0 and 1")
+	}
+	enableLogs, err := getEnvBool("SENTRY_ENABLE_LOGS", true)
+	if err != nil {
+		return SentryConfig{}, err
+	}
+	enableMetrics, err := getEnvBool("SENTRY_ENABLE_METRICS", true)
+	if err != nil {
+		return SentryConfig{}, err
+	}
+
+	return SentryConfig{
+		DSN:              getEnv("SENTRY_DSN", ""),
+		Environment:      getEnv("SENTRY_ENVIRONMENT", getEnv("APP_ENV", "local")),
+		Release:          getEnv("SENTRY_RELEASE", ""),
+		EnableTracing:    enableTracing,
+		TracesSampleRate: tracesSampleRate,
+		EnableLogs:       enableLogs,
+		EnableMetrics:    enableMetrics,
 	}, nil
 }
 
@@ -252,6 +301,32 @@ func getEnvInt(key string, fallback int) (int, error) {
 	parsed, err := strconv.Atoi(value)
 	if err != nil {
 		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
+	}
+	return parsed, nil
+}
+
+func getEnvBool(key string, fallback bool) (bool, error) {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback, nil
+	}
+
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("%s must be a boolean: %w", key, err)
+	}
+	return parsed, nil
+}
+
+func getEnvFloat64(key string, fallback float64) (float64, error) {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback, nil
+	}
+
+	parsed, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a number: %w", key, err)
 	}
 	return parsed, nil
 }

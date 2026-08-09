@@ -57,6 +57,51 @@ func TestLoadFromEnvAppliesDefaults(t *testing.T) {
 	if cfg.Database.ConnMaxIdleTime != 30*time.Minute {
 		t.Fatalf("expected default conn max idle time 30m, got %s", cfg.Database.ConnMaxIdleTime)
 	}
+	if cfg.Sentry.DSN != "" {
+		t.Fatalf("expected Sentry to be disabled by default, got DSN %q", cfg.Sentry.DSN)
+	}
+	if cfg.Sentry.Environment != "local" {
+		t.Fatalf("expected default Sentry environment local, got %q", cfg.Sentry.Environment)
+	}
+	if !cfg.Sentry.EnableTracing || cfg.Sentry.TracesSampleRate != 0.1 {
+		t.Fatalf("unexpected default Sentry tracing config: %#v", cfg.Sentry)
+	}
+	if !cfg.Sentry.EnableLogs || !cfg.Sentry.EnableMetrics {
+		t.Fatalf("expected Sentry logs and metrics enabled by default: %#v", cfg.Sentry)
+	}
+}
+
+func TestLoadFromEnvLoadsSentryConfig(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("SENTRY_DSN", "https://public@example.invalid/1")
+	t.Setenv("SENTRY_ENVIRONMENT", "staging")
+	t.Setenv("SENTRY_RELEASE", "trendmerch-api@abc123")
+	t.Setenv("SENTRY_ENABLE_TRACING", "true")
+	t.Setenv("SENTRY_TRACES_SAMPLE_RATE", "0.25")
+	t.Setenv("SENTRY_ENABLE_LOGS", "false")
+	t.Setenv("SENTRY_ENABLE_METRICS", "false")
+
+	cfg, err := loadFromEnv()
+	if err != nil {
+		t.Fatalf("loadFromEnv() error = %v", err)
+	}
+
+	if cfg.Sentry.DSN != "https://public@example.invalid/1" {
+		t.Fatalf("unexpected Sentry DSN %q", cfg.Sentry.DSN)
+	}
+	if cfg.Sentry.Environment != "staging" {
+		t.Fatalf("unexpected Sentry environment %q", cfg.Sentry.Environment)
+	}
+	if cfg.Sentry.Release != "trendmerch-api@abc123" {
+		t.Fatalf("unexpected Sentry release %q", cfg.Sentry.Release)
+	}
+	if !cfg.Sentry.EnableTracing || cfg.Sentry.TracesSampleRate != 0.25 {
+		t.Fatalf("unexpected Sentry tracing config: %#v", cfg.Sentry)
+	}
+	if cfg.Sentry.EnableLogs || cfg.Sentry.EnableMetrics {
+		t.Fatalf("unexpected Sentry logs/metrics config: %#v", cfg.Sentry)
+	}
 }
 
 func TestLoadFromEnvRequiresJWTSecret(t *testing.T) {
@@ -83,6 +128,10 @@ func TestLoadFromEnvRejectsInvalidExplicitValues(t *testing.T) {
 		{name: "jwt ttl", key: "JWT_TTL", val: "tomorrow"},
 		{name: "conn max lifetime", key: "DB_CONN_MAX_LIFETIME", val: "later"},
 		{name: "conn max idle time", key: "DB_CONN_MAX_IDLE_TIME", val: "soon"},
+		{name: "Sentry tracing enabled", key: "SENTRY_ENABLE_TRACING", val: "sometimes"},
+		{name: "Sentry traces sample rate", key: "SENTRY_TRACES_SAMPLE_RATE", val: "many"},
+		{name: "Sentry logs enabled", key: "SENTRY_ENABLE_LOGS", val: "sometimes"},
+		{name: "Sentry metrics enabled", key: "SENTRY_ENABLE_METRICS", val: "sometimes"},
 	}
 
 	for _, tt := range tests {
@@ -99,6 +148,17 @@ func TestLoadFromEnvRejectsInvalidExplicitValues(t *testing.T) {
 				t.Fatalf("expected error to mention %s, got %v", tt.key, err)
 			}
 		})
+	}
+}
+
+func TestLoadFromEnvRejectsOutOfRangeSentryTraceSampleRate(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("SENTRY_TRACES_SAMPLE_RATE", "1.1")
+
+	_, err := loadFromEnv()
+	if err == nil || !strings.Contains(err.Error(), "SENTRY_TRACES_SAMPLE_RATE") {
+		t.Fatalf("expected invalid Sentry trace sample rate error, got %v", err)
 	}
 }
 
@@ -170,6 +230,7 @@ func clearConfigEnv(t *testing.T) {
 
 	for _, key := range []string{
 		"PORT",
+		"APP_ENV",
 		"JWT_SECRET",
 		"JWT_TTL",
 		"DATABASE_URL",
@@ -194,6 +255,13 @@ func clearConfigEnv(t *testing.T) {
 		"PATHAO_WEBHOOK_SECRET",
 		"PATHAO_WEBHOOK_INTEGRATION_HEADER",
 		"PATHAO_TOKEN_ENCRYPTION_KEY",
+		"SENTRY_DSN",
+		"SENTRY_ENVIRONMENT",
+		"SENTRY_RELEASE",
+		"SENTRY_ENABLE_TRACING",
+		"SENTRY_TRACES_SAMPLE_RATE",
+		"SENTRY_ENABLE_LOGS",
+		"SENTRY_ENABLE_METRICS",
 	} {
 		t.Setenv(key, "")
 	}

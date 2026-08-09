@@ -18,7 +18,7 @@ TrendMerch is a Bangladesh-focused, trend-to-merch social-commerce platform. It 
 
 ## Positioning
 
-Fast-moving culture made tangible through distinctive, trustworthy merchandise designed for Bangladesh.
+Wear What's Trending.
 
 ## Conversion & proof
 

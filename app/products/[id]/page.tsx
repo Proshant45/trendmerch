@@ -181,7 +181,7 @@ export default async function ProductDetailsPage({ params, searchParams }: Detai
               <section className="mt-20 border-t border-border pt-14">
                 <div className="mb-8 flex items-end justify-between gap-4">
                   <div>
-                    <h2 className="text-balance text-3xl font-bold tracking-[-0.025em]">More culture, made tangible</h2>
+                    <h2 className="text-balance text-3xl font-bold tracking-[-0.025em]">More of What&apos;s Trending</h2>
                     <p className="mt-2 text-sm text-muted-foreground">Explore other concepts and merchandise formats.</p>
                   </div>
                   <Link href="/shop" className="min-h-11 shrink-0 py-3 text-sm font-semibold text-brand-accent-ink">

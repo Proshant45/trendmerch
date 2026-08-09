@@ -4,7 +4,7 @@ test("homepage exposes one canonical H1", async ({ page }) => {
   const response = await page.goto("/")
   expect(response?.status()).toBe(200)
   await expect(page.locator("h1")).toHaveCount(1)
-  await expect(page.locator("h1")).toContainText("Bangladesh-relevant culture, made tangible")
+  await expect(page.locator("h1")).toContainText("Wear What's Trending")
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "http://127.0.0.1:3100")
 })
 

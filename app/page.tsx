@@ -16,8 +16,8 @@ import { readyStock } from "@/lib/mock-data";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Culture made tangible",
-  description: "Discover Bangladesh-relevant ready-stock merchandise, limited preorder drops, and distinctive cultural concepts from TrendMerch.",
+  title: "Wear What's Trending",
+  description: "We create fun, relatable, and trend-inspired designs made for people who like their style with a little personality.",
   alternates: { canonical: "/" },
 };
 
@@ -37,7 +37,7 @@ export default async function Home() {
       <div className="min-h-screen bg-background text-foreground">
         <Navbar />
         <main>
-          <h1 className="sr-only">Bangladesh-relevant culture, made tangible.</h1>
+          <h1 className="sr-only">Wear What&apos;s Trending.</h1>
           <HeroCarousel slides={heroSlides} />
 
           {sections.map((section, index) => {

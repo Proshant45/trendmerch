@@ -26,7 +26,7 @@ cp .env.example .env
 
 `JWT_SECRET` is required. Customer email authentication uses a separate `OTP_PEPPER` and synchronous SMTP configuration. Production startup fails unless `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `OTP_PEPPER`, and an encrypted `SMTP_TLS_MODE` (`starttls` or `implicit`) are set. `SMS_OTP_ENABLED` controls whether phone OTP endpoints are available and whether the storefront advertises phone login. It defaults to disabled; the current console sender is development-only, so production rejects attempts to enable phone OTP until a real SMS sender is wired. Optional values fall back to the defaults shown in `.env.example`; invalid explicit boolean, integer, or duration values fail startup.
 
-Local Compose includes Mailpit. Its SMTP and UI ports default to `1025` and `8025` and can be changed with `MAILPIT_SMTP_PORT` and `MAILPIT_UI_PORT`.
+`docker-compose.yml` is production-safe and uses the SMTP settings from `.env`; it does not start or target Mailpit. `make docker-run` adds `docker-compose.local.yml`, which starts Mailpit and routes the local app to it. Mailpit's SMTP and UI ports default to `1025` and `8025` and can be changed with `MAILPIT_SMTP_PORT` and `MAILPIT_UI_PORT`.
 
 `DATABASE_URL` can be used as a full PostgreSQL connection string override. When it is empty, the app builds the connection string from the `TRENDMERCH_DB_*` variables.
 

@@ -119,10 +119,10 @@ function AccountDashboard() {
           const ordersRes = await getMyOrdersAction(1, 50)
           setOrders(ordersRes.data || [])
         } else {
-          router.push("/login")
+          router.push("/login?returnTo=%2Faccount")
         }
       } catch {
-        router.push("/login")
+        router.push("/login?returnTo=%2Faccount")
       } finally {
         setIsLoading(false)
       }

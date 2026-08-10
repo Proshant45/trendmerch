@@ -169,6 +169,11 @@ The system is flat by default. Depth comes from white-versus-soft-layer contrast
 - **States:** Inactive items use Quiet Copy; hover receives a Soft Layer fill; the current page uses Working Ink or a clearly bounded neutral active state. Do not introduce an unrelated navigation accent.
 - **Mobile:** The same navigation moves into a sheet rather than compressing labels beyond readability.
 
+### Storefront Authentication
+
+- **Continuity:** Sign-in, registration, verification, and recovery remain inside the shared storefront header and footer. Center one bounded Clean Surface form panel on a Soft Layer field; do not introduce a separate auth brand world or decorative split-screen shell.
+- **Form Treatment:** Reuse the standard Inputs / Fields, primary button, inline link, focus, disabled, and correction states rather than creating auth-only control styling.
+
 ### Status Badges
 
 - **Style:** Small, legible semantic labels with restrained background tint and clear text; badges supplement status language, not replace it with color alone.

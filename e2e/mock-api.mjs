@@ -1,6 +1,7 @@
 import http from "node:http"
 
 const now = Date.now()
+const smsOTPEnabled = process.env.MOCK_SMS_OTP_ENABLED !== "false"
 let expiringPreorderQuoteAttempts = 0
 const product = (mode = "ready_stock") => ({
   name: mode === "ready_stock" ? "Lifecycle Ready Tee" : "Lifecycle Drop Tee",
@@ -42,8 +43,8 @@ const variantProduct = {
 const liveDrop = { id: "drop-live", code: "LIFE-001", name: "Lifecycle Drop", slug: "lifecycle-drop", status: "live", starts_at: new Date(now - 3600000).toISOString(), closes_at: new Date(now + 86400000).toISOString(), estimated_production_start: new Date(now + 172800000).toISOString(), estimated_delivery_start: new Date(now + 604800000).toISOString(), estimated_delivery_end: new Date(now + 864000000).toISOString(), payment_rule: "advance_required", products: [{ product_id: "product-drop", product_name: "Lifecycle Drop Tee", product_slug: "lifecycle-drop-tee", sort_order: 0, featured: true, variants: [{ variant_id: "variant-drop", preorder_price: 55000, required_advance: 25000 }] }] }
 const closedDrop = { ...liveDrop, id: "drop-closed", slug: "closed-drop", status: "closed", closes_at: new Date(now - 1000).toISOString() }
 
-function send(res, status, body) {
-  res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "http://127.0.0.1:3100", "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS" })
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "http://127.0.0.1:3100", "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS", ...headers })
   res.end(JSON.stringify(body))
 }
 
@@ -58,6 +59,25 @@ http.createServer(async (req, res) => {
   const requestUrl = new URL(req.url, "http://127.0.0.1")
   const path = requestUrl.pathname.replace(/^\/v1/, "")
   if (path === "/health") return send(res, 200, { ok: true })
+  const customerAuth = { token: "fixture-customer-token", expires_at: new Date(Date.now() + 86400000).toISOString(), customer: { id: "customer-1", name: "Lifecycle Customer", phone_normalized: "+8801712345678", email: "customer@example.com", default_district: "Dhaka", default_area: "", default_address: "Dhanmondi, Dhaka" } }
+  if (path === "/auth/customer/capabilities" && req.method === "GET") return send(res, 200, { email_password_enabled: true, phone_otp_enabled: smsOTPEnabled })
+  if (path === "/auth/customer/request-otp" && req.method === "POST") return send(res, 200, { message: "OTP sent successfully" })
+  if (path === "/auth/customer/verify-otp" && req.method === "POST") return send(res, 200, customerAuth)
+  if (path === "/auth/customer/login" && req.method === "POST") {
+    const body = await requestJSON(req)
+    if (body.email !== "customer@example.com" || body.password !== "password123") return send(res, 401, { error: "invalid credentials" })
+    return send(res, 200, { ...customerAuth, expires_at: new Date(Date.now() + (body.remember_me ? 30 : 1) * 86400000).toISOString() })
+  }
+  if (path === "/auth/customer/register" && req.method === "POST") return send(res, 202, { challenge_id: "registration-challenge", expires_at: new Date(Date.now() + 300000).toISOString(), resend_available_at: new Date(Date.now() + 60000).toISOString() })
+  if (path === "/auth/customer/register/resend" && req.method === "POST") return send(res, 202, { challenge_id: "registration-challenge-2", expires_at: new Date(Date.now() + 300000).toISOString(), resend_available_at: new Date(Date.now() + 60000).toISOString() })
+  if (path === "/auth/customer/register/verify" && req.method === "POST") {
+    const body = await requestJSON(req)
+    if (body.otp !== "123456") return send(res, 401, { error: "invalid or expired verification code" })
+    return send(res, 200, customerAuth)
+  }
+  if (path === "/auth/customer/password-reset/request" && req.method === "POST") return send(res, 202, { message: "If an account exists, a reset code has been sent", expires_at: new Date(Date.now() + 300000).toISOString(), resend_available_at: new Date(Date.now() + 60000).toISOString() }, { "Set-Cookie": "trendmerch_reset_challenge=reset-challenge; Path=/v1/auth/customer; HttpOnly; SameSite=Lax" })
+  if (path === "/auth/customer/password-reset/verify" && req.method === "POST") return send(res, 200, { expires_at: new Date(Date.now() + 600000).toISOString() }, { "Set-Cookie": "trendmerch_reset_token=reset-token; Path=/v1/auth/customer; HttpOnly; SameSite=Lax" })
+  if (path === "/auth/customer/password-reset/complete" && req.method === "POST") return send(res, 200, customerAuth)
   if (path === "/customer/me") return send(res, 200, { id: "customer-1", name: "Lifecycle Customer", phone_normalized: "01712345678", email: "customer@example.com", default_district: "Dhaka", default_area: "", default_address: "Dhanmondi, Dhaka" })
   if (path === "/manual-payment-methods") return send(res, 200, { data: [{ method: "bkash_manual", display_label: "bKash", destination: "01700000000", instructions: "Send Money" }] })
   if (path === "/seo/index") return send(res, 200, {

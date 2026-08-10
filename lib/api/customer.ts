@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api/client"
+import { apiEndpoint, apiFetch, parseApiResponse } from "@/lib/api/client"
 import type { CustomerUser } from "@/lib/auth/customer-session"
 import type { Order } from "@/lib/domain/orders"
 import type {
@@ -12,7 +12,57 @@ import type { SelectedProductOption } from "@/lib/domain/catalog"
 
 export type CustomerAuthResponse = {
   token: string
+  expires_at: string
   customer: CustomerUser
+}
+
+export type AuthChallengeResponse = {
+  challenge_id: string
+  expires_at: string
+  resend_available_at: string
+}
+
+export type CustomerAuthCapabilities = {
+  email_password_enabled: boolean
+  phone_otp_enabled: boolean
+}
+
+export async function getCustomerAuthCapabilities() {
+  return apiFetch<CustomerAuthCapabilities>("/auth/customer/capabilities", {
+    cache: "no-store",
+  })
+}
+
+export type ResetRequestResponse = {
+  message: string
+  expires_at: string
+  resend_available_at: string
+}
+
+function responseCookie(response: Response, name: string) {
+  const headers = response.headers as Headers & { getSetCookie?: () => string[] }
+  const values = headers.getSetCookie?.() ?? [response.headers.get("set-cookie") ?? ""]
+  for (const value of values) {
+    const match = value.match(new RegExp(`(?:^|,\\s*)${name}=([^;]*)`))
+    if (match) return decodeURIComponent(match[1])
+  }
+  return null
+}
+
+async function authFetchWithCookie<T>(
+  path: string,
+  body: unknown,
+  cookieName: string
+) {
+  const response = await fetch(apiEndpoint(path), {
+    method: "POST",
+    cache: "no-store",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const cookie = responseCookie(response, cookieName)
+  const data = await parseApiResponse<T>(response)
+  return { data, cookie }
 }
 
 export type UpdateProfileInput = {
@@ -41,6 +91,66 @@ export async function verifyOTP(phone: string, otp: string) {
   return apiFetch<CustomerAuthResponse>("/auth/customer/verify-otp", {
     method: "POST",
     body: JSON.stringify({ phone, otp }),
+  })
+}
+
+export async function registerCustomer(input: {
+  name: string
+  email: string
+  phone: string
+  password: string
+}) {
+  return apiFetch<AuthChallengeResponse>("/auth/customer/register", {
+    method: "POST",
+    body: JSON.stringify(input),
+  })
+}
+
+export async function verifyCustomerRegistration(challengeId: string, otp: string) {
+  return apiFetch<CustomerAuthResponse>("/auth/customer/register/verify", {
+    method: "POST",
+    body: JSON.stringify({ challenge_id: challengeId, otp }),
+  })
+}
+
+export async function resendCustomerRegistration(challengeId: string) {
+  return apiFetch<AuthChallengeResponse>("/auth/customer/register/resend", {
+    method: "POST",
+    body: JSON.stringify({ challenge_id: challengeId }),
+  })
+}
+
+export async function loginCustomer(input: {
+  email: string
+  password: string
+  remember_me: boolean
+}) {
+  return apiFetch<CustomerAuthResponse>("/auth/customer/login", {
+    method: "POST",
+    body: JSON.stringify(input),
+  })
+}
+
+export async function requestCustomerPasswordReset(email: string) {
+  return authFetchWithCookie<ResetRequestResponse>(
+    "/auth/customer/password-reset/request",
+    { email },
+    "trendmerch_reset_challenge"
+  )
+}
+
+export async function verifyCustomerPasswordReset(challengeId: string, otp: string) {
+  return authFetchWithCookie<{ expires_at: string }>(
+    "/auth/customer/password-reset/verify",
+    { challenge_id: challengeId, otp },
+    "trendmerch_reset_token"
+  )
+}
+
+export async function completeCustomerPasswordReset(resetToken: string, password: string) {
+  return apiFetch<CustomerAuthResponse>("/auth/customer/password-reset/complete", {
+    method: "POST",
+    body: JSON.stringify({ reset_token: resetToken, password }),
   })
 }
 

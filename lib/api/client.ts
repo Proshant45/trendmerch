@@ -8,15 +8,18 @@ type ApiFetchOptions = RequestInit & {
 type ApiErrorBody = {
   error?: string
   message?: string
+  field_errors?: Record<string, string | string[]>
 }
 
 export class ApiError extends Error {
   status: number
+  fieldErrors?: Record<string, string[]>
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, fieldErrors?: Record<string, string[]>) {
     super(message)
     this.name = "ApiError"
     this.status = status
+    this.fieldErrors = fieldErrors
   }
 }
 
@@ -44,17 +47,43 @@ function withQuery(url: URL, query?: Record<string, string | undefined>) {
   }
 }
 
-function parseErrorBody(text: string): string | null {
+function parseErrorBody(text: string): ApiErrorBody | null {
   if (!text) {
     return null
   }
 
   try {
     const body = JSON.parse(text) as ApiErrorBody
-    return body.error ?? body.message ?? null
+    return body
   } catch {
     return null
   }
+}
+
+function normalizeFieldErrors(fieldErrors?: Record<string, string | string[]>) {
+  if (!fieldErrors) return undefined
+  return Object.fromEntries(
+    Object.entries(fieldErrors).map(([field, messages]) => [
+      field,
+      Array.isArray(messages) ? messages : [messages],
+    ])
+  )
+}
+
+export async function parseApiResponse<T>(response: Response): Promise<T> {
+  if (response.status === 204) return undefined as T
+
+  const text = await response.text()
+  if (!response.ok) {
+    const body = parseErrorBody(text)
+    throw new ApiError(
+      body?.error ?? body?.message ?? response.statusText,
+      response.status,
+      normalizeFieldErrors(body?.field_errors)
+    )
+  }
+  if (!text) return undefined as T
+  return JSON.parse(text) as T
 }
 
 export async function apiFetch<T>(
@@ -90,20 +119,5 @@ export async function apiFetch<T>(
     throw new ApiError(`Could not reach TrendMerch API at ${apiBaseUrl()}.`, 0)
   }
 
-  if (response.status === 204) {
-    return undefined as T
-  }
-
-  const text = await response.text()
-
-  if (!response.ok) {
-    const message = parseErrorBody(text) ?? response.statusText
-    throw new ApiError(message, response.status)
-  }
-
-  if (!text) {
-    return undefined as T
-  }
-
-  return JSON.parse(text) as T
+  return parseApiResponse<T>(response)
 }

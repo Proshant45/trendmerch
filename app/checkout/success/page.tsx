@@ -24,7 +24,7 @@ export default async function CheckoutSuccessPage({
   const orderID = Array.isArray(query.order) ? query.order[0] : query.order
   if (!orderID) redirect("/account")
 
-  const token = await requireCustomerToken()
+  const token = await requireCustomerToken("/checkout")
   let data
   try {
     data = await Promise.all([

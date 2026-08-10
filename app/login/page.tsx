@@ -1,50 +1,31 @@
-import { Metadata } from "next"
 import Link from "next/link"
+import { MailIcon, PhoneIcon } from "lucide-react"
 
-import Navbar from "@/components/storefront/navbar"
-import Footer from "@/components/storefront/footer"
-import CartDrawer from "@/components/storefront/cart-drawer"
-import { CartProvider } from "@/components/storefront/cart-context"
-import { CustomerLoginForm } from "@/features/auth/components/customer-login-form"
+import { AuthShell } from "@/components/auth/auth-shell"
+import { getCustomerAuthCapabilities } from "@/lib/api/customer"
+import { validateCustomerReturnTo, withCustomerReturnTo } from "@/lib/auth/return-to"
 
-export const metadata: Metadata = {
-  title: "Login - TrendMerch",
-  description: "Sign in to your TrendMerch customer account using OTP.",
-  robots: { index: false, follow: false, nocache: true },
-}
-
-export default function CustomerLoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ returnTo?: string }> }) {
+  const returnTo = validateCustomerReturnTo((await searchParams).returnTo)
+  const capabilities = await getCustomerAuthCapabilities().catch(() => ({ email_password_enabled: true, phone_otp_enabled: false }))
   return (
-    <CartProvider>
-      <div className="bg-background text-foreground min-h-screen flex flex-col font-sans antialiased">
-        <Navbar />
-
-        <main className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-          <div className="w-full max-w-md space-y-6 rounded-xl border border-border bg-card p-8">
-            <div className="text-center space-y-2">
-              <h1 className="text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
-                Log in
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                Enter your Bangladeshi mobile number to receive a one-time verification code (OTP).
-              </p>
-            </div>
-
-            <CustomerLoginForm />
-
-            <div className="text-center text-xs text-muted-foreground pt-2">
-              By logging in, you agree to our{" "}
-              <Link href="/terms" className="font-medium text-brand-accent-ink hover:underline">
-                Terms of Service
-              </Link>
-              .
-            </div>
-          </div>
-        </main>
-
-        <Footer />
-        <CartDrawer />
+    <AuthShell
+      title="Welcome Back"
+      footer={<>New to TrendMerch? <Link href={withCustomerReturnTo("/register", returnTo)} className="font-semibold text-brand-accent-ink hover:underline hover:underline-offset-4">Create an account</Link></>}
+    >
+      <div className="grid gap-3">
+        {capabilities.phone_otp_enabled ? (
+          <Link href={withCustomerReturnTo("/login/phone", returnTo)} className="group flex min-h-20 items-center gap-4 rounded-xl bg-background px-4 ring-1 ring-foreground/12 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-foreground text-background"><PhoneIcon className="size-5" aria-hidden /></span>
+            <span className="block text-sm font-semibold text-foreground">Continue with phone</span>
+          </Link>
+        ) : null}
+        <Link href={withCustomerReturnTo("/login/email", returnTo)} className="group flex min-h-20 items-center gap-4 rounded-xl bg-background px-4 ring-1 ring-foreground/12 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink">
+          <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${capabilities.phone_otp_enabled ? "bg-muted text-foreground" : "bg-foreground text-background"}`}><MailIcon className="size-5" aria-hidden /></span>
+          <span className="block text-sm font-semibold text-foreground">Continue with email</span>
+        </Link>
       </div>
-    </CartProvider>
+      <p className="mt-6 text-center text-xs leading-5 text-muted-foreground">By continuing, you agree to the <Link href="/terms" className="font-semibold text-brand-accent-ink hover:underline">Terms of Service</Link>.</p>
+    </AuthShell>
   )
 }

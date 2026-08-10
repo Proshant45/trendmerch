@@ -26,7 +26,7 @@ type CustomerOrderPageProps = { params: Promise<{ id: string }> }
 
 export default async function CustomerOrderPage({ params }: CustomerOrderPageProps) {
   const { id } = await params
-  const token = await requireCustomerToken()
+  const token = await requireCustomerToken(`/account/orders/${id}`)
   let data
   try {
     data = await Promise.all([

@@ -89,10 +89,10 @@ function CheckoutForm() {
           toast.error("Authentication Required", {
             description: "Please log in to proceed to checkout.",
           });
-          router.push("/login");
+          router.push("/login?returnTo=%2Fcheckout");
         }
       } catch {
-        router.push("/login");
+        router.push("/login?returnTo=%2Fcheckout");
       } finally {
         setIsLoadingAuth(false);
       }

@@ -31,7 +31,7 @@ export default function Footer() {
               />
             </Link>
             <p className="text-xs text-muted-foreground max-w-xs leading-relaxed font-medium">
-              Bangladesh-focused social commerce that turns cultural moments into apparel, accessories, objects, limited drops, and custom merchandise.
+              We turn trends, memes, moods, and everyday chaos into wearable designs. Whether you&apos;re effortlessly cool, chronically online, or just here for the laughs, there&apos;s something for you.
             </p>
             {profile?.address ? <div className="flex items-center space-x-2 text-muted-foreground text-xs font-semibold">
               <MapPin className="h-3.5 w-3.5 text-brand-accent-ink shrink-0" />

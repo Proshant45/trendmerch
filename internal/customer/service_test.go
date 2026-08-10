@@ -230,6 +230,27 @@ func TestOTPFlow(t *testing.T) {
 	}
 }
 
+func TestPhoneOTPDisabled(t *testing.T) {
+	repo := newFakeRepository()
+	sender := newFakeOTPSender()
+	jwt, _ := auth.NewJWTManager("test-secret-key-must-be-long-enough-ok", time.Hour)
+	svc := NewService(repo, sender, jwt, WithPhoneOTPEnabled(false))
+
+	capabilities := svc.AuthCapabilities()
+	if capabilities.PhoneOTPEnabled {
+		t.Fatal("expected phone OTP capability to be disabled")
+	}
+	if err := svc.RequestOTP(context.Background(), RequestOTPRequest{Phone: "01712345678"}); !errors.Is(err, ErrPhoneOTPUnavailable) {
+		t.Fatalf("expected unavailable request error, got %v", err)
+	}
+	if _, err := svc.VerifyOTP(context.Background(), VerifyOTPRequest{Phone: "01712345678", OTP: "123456"}); !errors.Is(err, ErrPhoneOTPUnavailable) {
+		t.Fatalf("expected unavailable verify error, got %v", err)
+	}
+	if len(sender.sent) != 0 {
+		t.Fatal("disabled phone OTP must not invoke the sender")
+	}
+}
+
 func TestOTPRateLimiting(t *testing.T) {
 	repo := newFakeRepository()
 	sender := newFakeOTPSender()

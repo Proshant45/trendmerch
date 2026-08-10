@@ -46,7 +46,7 @@ test:
 # Run PostgreSQL integration tests via Testcontainers (requires Docker)
 itest:
 	@echo "Running PostgreSQL integration tests with RUN_INTEGRATION=1..."
-	@RUN_INTEGRATION=1 go test ./internal/database ./internal/orders ./internal/server -count=1 -v
+	@RUN_INTEGRATION=1 go test ./internal/database ./internal/customer ./internal/orders ./internal/server -count=1 -v
 
 # Run the isolated real-API/PostgreSQL/browser commerce release gate.
 commerce-e2e:

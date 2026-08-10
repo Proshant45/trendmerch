@@ -185,14 +185,36 @@ erDiagram
         timestamptz updated_at
     }
 
-    customer_otps {
+    customer_auth_challenges {
         uuid id PK
-        text phone_normalized
-        text otp_code
+        uuid customer_id FK
+        uuid registration_id FK
+        text destination_normalized
+        text purpose
+        bytea code_digest
+        inet request_ip
         timestamptz expires_at
         integer attempts
-        boolean verified
+        timestamptz consumed_at
         timestamptz created_at
+    }
+
+    customer_registrations {
+        uuid id PK
+        text name
+        text email_normalized
+        text phone_normalized
+        text password_hash
+        timestamptz expires_at
+        timestamptz completed_at
+    }
+
+    customer_password_reset_sessions {
+        uuid id PK
+        uuid customer_id FK
+        bytea token_digest UK
+        timestamptz expires_at
+        timestamptz consumed_at
     }
 
     customers {
@@ -201,6 +223,12 @@ erDiagram
         text phone_raw
         text phone_normalized UK
         text email
+        text email_normalized UK
+        text password_hash
+        timestamptz email_verified_at
+        timestamptz last_login_at
+        text auth_status
+        bigint auth_version
         text default_district
         text default_area
         text default_address
@@ -937,11 +965,14 @@ erDiagram
     coupons ||--o{ coupon_redemptions : "coupon_redemptions_coupon_id_fkey / DELETE RESTRICT"
     coupons o|--o{ orders : "orders_coupon_id_fkey / DELETE SET NULL"
     customers ||--o{ coupon_redemptions : "coupon_redemptions_customer_id_fkey / DELETE RESTRICT"
+	customers ||--o{ customer_auth_challenges : "customer_auth_challenges_customer_id_fkey / DELETE CASCADE"
+	customers ||--o{ customer_password_reset_sessions : "customer_password_reset_sessions_customer_id_fkey / DELETE CASCADE"
     customers o|--o{ customer_notices : "customer_notices_customer_id_fkey / DELETE SET NULL"
     customers o|--o{ orders : "orders_customer_id_fkey / DELETE SET NULL"
     customers ||--o{ payment_attempts : "payment_attempts_customer_id_fkey / DELETE RESTRICT"
     customers ||--o{ product_reviews : "product_reviews_customer_id_fkey / DELETE CASCADE"
     customers ||--o| service_reviews : "service_reviews_customer_id_fkey / DELETE CASCADE"
+	customer_registrations ||--o{ customer_auth_challenges : "customer_auth_challenges_registration_id_fkey / DELETE CASCADE"
     deliveries o|--o{ courier_events : "courier_events_delivery_id_fkey / DELETE RESTRICT"
     business_profiles ||--o{ business_social_links : "business_social_links_business_profile_id_fkey / DELETE CASCADE"
     email_subscriptions ||--o{ email_subscription_events : "email_subscription_events_subscription_id_fkey / DELETE RESTRICT"

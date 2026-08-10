@@ -281,8 +281,10 @@ Completion:
 
 ## 10. Customer Rules
 
-- Checkout requires a Customer Account authenticated through phone-number OTP verification.
-- Customer phone number is the main identity.
+- Checkout requires an active Customer Account authenticated through verified email/password or phone OTP.
+- Phone remains mandatory operational contact data. Email verification does not verify the phone.
+- Phone OTP authenticates existing customers only and never creates or claims an unknown customer.
+- Password reset invalidates all earlier customer sessions; registration and recovery codes are short-lived, rate-limited, digested, and single-use.
 - Store both raw and normalized phone numbers.
 - Orders must keep customer snapshot fields even if customer profile changes later.
 - Normalize Bangladesh phone numbers to one canonical format, preferably `+8801XXXXXXXXX`.

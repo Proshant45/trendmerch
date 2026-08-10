@@ -30,7 +30,7 @@ type SQLRepository struct {
 	db *gorm.DB
 }
 
-func NewRepository(db *gorm.DB) Repository {
+func NewRepository(db *gorm.DB) *SQLRepository {
 	return &SQLRepository{db: db}
 }
 

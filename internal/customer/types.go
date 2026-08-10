@@ -22,20 +22,62 @@ const (
 // --- GORM Models ---
 
 type Customer struct {
-	ID                   string    `gorm:"type:uuid;primaryKey" json:"id"`
-	Name                 string    `gorm:"type:text" json:"name,omitempty"`
-	PhoneRaw             string    `gorm:"type:text;not null" json:"phone_raw"`
-	PhoneNormalized      string    `gorm:"type:text;uniqueIndex;not null" json:"phone_normalized"`
-	Email                string    `gorm:"type:text" json:"email,omitempty"`
-	DefaultDistrict      string    `gorm:"type:text" json:"default_district,omitempty"`
-	DefaultArea          string    `gorm:"type:text" json:"default_area,omitempty"`
-	DefaultAddress       string    `gorm:"type:text" json:"default_address,omitempty"`
-	FailedDeliveryCount  int       `gorm:"not null;default:0" json:"failed_delivery_count"`
-	SuccessfulOrderCount int       `gorm:"not null;default:0" json:"successful_order_count"`
-	Notes                string    `gorm:"type:text" json:"notes,omitempty"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	ID                   string     `gorm:"type:uuid;primaryKey" json:"id"`
+	Name                 string     `gorm:"type:text" json:"name,omitempty"`
+	PhoneRaw             string     `gorm:"type:text;not null" json:"phone_raw"`
+	PhoneNormalized      string     `gorm:"type:text;uniqueIndex;not null" json:"phone_normalized"`
+	Email                string     `gorm:"type:text" json:"email,omitempty"`
+	EmailNormalized      *string    `gorm:"type:text" json:"-"`
+	PasswordHash         *string    `gorm:"type:text" json:"-"`
+	EmailVerifiedAt      *time.Time `json:"email_verified_at,omitempty"`
+	LastLoginAt          *time.Time `json:"last_login_at,omitempty"`
+	AuthStatus           string     `gorm:"type:text;not null;default:active" json:"auth_status"`
+	AuthVersion          int64      `gorm:"not null;default:1" json:"-"`
+	DefaultDistrict      string     `gorm:"type:text" json:"default_district,omitempty"`
+	DefaultArea          string     `gorm:"type:text" json:"default_area,omitempty"`
+	DefaultAddress       string     `gorm:"type:text" json:"default_address,omitempty"`
+	FailedDeliveryCount  int        `gorm:"not null;default:0" json:"failed_delivery_count"`
+	SuccessfulOrderCount int        `gorm:"not null;default:0" json:"successful_order_count"`
+	Notes                string     `gorm:"type:text" json:"notes,omitempty"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
+
+type CustomerRegistration struct {
+	ID                                                                    string `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	Name, Email, EmailNormalized, PhoneRaw, PhoneNormalized, PasswordHash string
+	ExpiresAt                                                             time.Time
+	CompletedAt                                                           *time.Time
+	CreatedAt, UpdatedAt                                                  time.Time
+}
+
+func (CustomerRegistration) TableName() string { return "customer_registrations" }
+
+type AuthChallenge struct {
+	ID                             string `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	CustomerID, RegistrationID     *string
+	DestinationNormalized, Purpose string
+	CodeDigest                     []byte
+	RequestIP                      *string
+	Attempts, MaxAttempts          int
+	ExpiresAt, ResendAvailableAt   time.Time
+	ConsumedAt, InvalidatedAt      *time.Time
+	Decoy                          bool
+	CreatedAt                      time.Time
+}
+
+func (AuthChallenge) TableName() string { return "customer_auth_challenges" }
+
+type PasswordResetSession struct {
+	ID          string `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	CustomerID  string
+	TokenDigest []byte
+	ExpiresAt   time.Time
+	ConsumedAt  *time.Time
+	CreatedAt   time.Time
+}
+
+func (PasswordResetSession) TableName() string { return "customer_password_reset_sessions" }
 
 func (Customer) TableName() string { return "customers" }
 
@@ -95,12 +137,52 @@ func NormalizePhone(phone string) (string, error) {
 // --- Request DTOs ---
 
 type RequestOTPRequest struct {
-	Phone string `json:"phone" binding:"required"`
+	Phone     string `json:"phone" binding:"required"`
+	RequestIP string `json:"-"`
 }
 
 type VerifyOTPRequest struct {
 	Phone string `json:"phone" binding:"required"`
 	OTP   string `json:"otp" binding:"required"`
+}
+
+type RegisterRequest struct {
+	Name      string `json:"name" binding:"required"`
+	Email     string `json:"email" binding:"required"`
+	Phone     string `json:"phone" binding:"required"`
+	Password  string `json:"password" binding:"required"`
+	RequestIP string `json:"-"`
+}
+
+type ChallengeRequest struct {
+	ChallengeID string `json:"challenge_id"`
+	OTP         string `json:"otp" binding:"required"`
+}
+
+type ResendRequest struct {
+	ChallengeID string `json:"challenge_id"`
+	RequestIP   string `json:"-"`
+}
+
+type CustomerLoginRequest struct {
+	Email      string `json:"email" binding:"required"`
+	Password   string `json:"password" binding:"required"`
+	RememberMe bool   `json:"remember_me"`
+}
+
+type PasswordResetRequest struct {
+	Email     string `json:"email" binding:"required"`
+	RequestIP string `json:"-"`
+}
+
+type PasswordResetCompleteRequest struct {
+	ResetToken string `json:"reset_token"`
+	Password   string `json:"password" binding:"required"`
+}
+
+type AuthCapabilitiesResponse struct {
+	EmailPasswordEnabled bool `json:"email_password_enabled"`
+	PhoneOTPEnabled      bool `json:"phone_otp_enabled"`
 }
 
 type UpdateProfileRequest struct {
@@ -154,8 +236,20 @@ type CustomerProfileResponse struct {
 }
 
 type CustomerAuthResponse struct {
-	Token    string                  `json:"token"`
-	Customer CustomerProfileResponse `json:"customer"`
+	Token     string                  `json:"token"`
+	ExpiresAt time.Time               `json:"expires_at"`
+	Customer  CustomerProfileResponse `json:"customer"`
+}
+
+type ChallengeResponse struct {
+	ChallengeID       string    `json:"challenge_id"`
+	ExpiresAt         time.Time `json:"expires_at"`
+	ResendAvailableAt time.Time `json:"resend_available_at"`
+}
+
+type ResetTokenResponse struct {
+	ResetToken string    `json:"reset_token"`
+	ExpiresAt  time.Time `json:"expires_at"`
 }
 
 type CustomerListResponse struct {

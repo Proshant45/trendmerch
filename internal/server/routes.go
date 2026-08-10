@@ -68,8 +68,16 @@ func (s *Server) RegisterRoutes() http.Handler {
 	authRoutes.POST("/login", s.authHandler.Login)
 
 	// Customer OTP auth
+	authRoutes.GET("/customer/capabilities", s.customerHandler.AuthCapabilities)
 	authRoutes.POST("/customer/request-otp", s.customerHandler.RequestOTP)
 	authRoutes.POST("/customer/verify-otp", s.customerHandler.VerifyOTP)
+	authRoutes.POST("/customer/register", s.customerHandler.Register)
+	authRoutes.POST("/customer/register/verify", s.customerHandler.VerifyRegistration)
+	authRoutes.POST("/customer/register/resend", s.customerHandler.ResendRegistration)
+	authRoutes.POST("/customer/login", s.customerHandler.Login)
+	authRoutes.POST("/customer/password-reset/request", s.customerHandler.RequestPasswordReset)
+	authRoutes.POST("/customer/password-reset/verify", s.customerHandler.VerifyPasswordReset)
+	authRoutes.POST("/customer/password-reset/complete", s.customerHandler.CompletePasswordReset)
 
 	// --- Customer Routes (customer JWT required) ---
 	customerRoutes := v1.Group("/customer", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer))

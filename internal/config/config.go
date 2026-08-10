@@ -12,12 +12,20 @@ import (
 )
 
 type Config struct {
-	Server   ServerConfig
-	Auth     AuthConfig
-	Database DatabaseConfig
-	Storage  StorageConfig
-	Pathao   PathaoConfig
-	Sentry   SentryConfig
+	Server        ServerConfig
+	Auth          AuthConfig
+	Database      DatabaseConfig
+	Storage       StorageConfig
+	Pathao        PathaoConfig
+	Sentry        SentryConfig
+	Email         EmailConfig
+	SMSOTPEnabled bool
+}
+
+type EmailConfig struct {
+	Host, Username, Password, FromAddress, FromName, TLSMode, OTPPepper string
+	Port                                                                int
+	Timeout                                                             time.Duration
 }
 
 type SentryConfig struct {
@@ -117,15 +125,54 @@ func loadFromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	email, err := loadEmailConfig()
+	if err != nil {
+		return Config{}, err
+	}
+	production := strings.EqualFold(getEnv("APP_ENV", "local"), "production")
+	smsOTPEnabled, err := getEnvBool("SMS_OTP_ENABLED", !production)
+	if err != nil {
+		return Config{}, err
+	}
+	if production && smsOTPEnabled {
+		return Config{}, errors.New("SMS_OTP_ENABLED cannot be enabled in production until a real SMS sender is configured")
+	}
 
 	return Config{
-		Server:   server,
-		Auth:     auth,
-		Database: database,
-		Storage:  storage,
-		Pathao:   pathao,
-		Sentry:   sentryConfig,
+		Server:        server,
+		Auth:          auth,
+		Database:      database,
+		Storage:       storage,
+		Pathao:        pathao,
+		Sentry:        sentryConfig,
+		Email:         email,
+		SMSOTPEnabled: smsOTPEnabled,
 	}, nil
+}
+
+func loadEmailConfig() (EmailConfig, error) {
+	port, err := getEnvInt("SMTP_PORT", 1025)
+	if err != nil {
+		return EmailConfig{}, err
+	}
+	timeout, err := getEnvDuration("SMTP_TIMEOUT", 10*time.Second)
+	if err != nil {
+		return EmailConfig{}, err
+	}
+	cfg := EmailConfig{Host: getEnv("SMTP_HOST", "localhost"), Port: port, Username: getEnv("SMTP_USERNAME", ""), Password: getEnv("SMTP_PASSWORD", ""), FromAddress: getEnv("SMTP_FROM_ADDRESS", "auth@trendmerch.local"), FromName: getEnv("SMTP_FROM_NAME", "TrendMerch"), TLSMode: strings.ToLower(getEnv("SMTP_TLS_MODE", "none")), Timeout: timeout, OTPPepper: getEnv("OTP_PEPPER", "")}
+	if cfg.TLSMode != "none" && cfg.TLSMode != "starttls" && cfg.TLSMode != "implicit" {
+		return EmailConfig{}, errors.New("SMTP_TLS_MODE must be none, starttls, or implicit")
+	}
+	if strings.EqualFold(getEnv("APP_ENV", "local"), "production") && (cfg.Host == "" || cfg.FromAddress == "" || cfg.OTPPepper == "" || cfg.Username == "" || cfg.Password == "") {
+		return EmailConfig{}, errors.New("production customer email auth requires SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM_ADDRESS, and OTP_PEPPER")
+	}
+	if strings.EqualFold(getEnv("APP_ENV", "local"), "production") && cfg.TLSMode == "none" {
+		return EmailConfig{}, errors.New("production customer email auth requires SMTP_TLS_MODE=starttls or implicit")
+	}
+	if cfg.OTPPepper == "" {
+		cfg.OTPPepper = "local-development-only-change-me"
+	}
+	return cfg, nil
 }
 
 func loadSentryConfig() (SentryConfig, error) {

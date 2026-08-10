@@ -15,6 +15,15 @@ type fakeUserStore struct {
 	users map[string]*UserCredentials
 }
 
+type fakeCustomerPrincipalStore struct {
+	principal Principal
+	active    bool
+}
+
+func (s *fakeCustomerPrincipalStore) FindCustomerPrincipal(context.Context, string) (Principal, bool, error) {
+	return s.principal, s.active, nil
+}
+
 func newFakeUserStore() *fakeUserStore {
 	return &fakeUserStore{users: map[string]*UserCredentials{}}
 }
@@ -154,6 +163,36 @@ func TestMiddlewareRejectsTokenAfterStaffCredentialsChange(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected stale staff token to be rejected, got %d", rec.Code)
+	}
+}
+
+func TestMiddlewareValidatesCustomerVersionAndAcceptsSessionCookie(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	users := newFakeUserStore()
+	jwtManager, _ := NewJWTManager("test-secret", time.Hour)
+	principal := Principal{UserID: "customer-1", Email: "customer@example.com", Phone: "+8801712345678", Type: PrincipalTypeCustomer, AuthVersion: 2}
+	token, err := jwtManager.Generate(principal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	customers := &fakeCustomerPrincipalStore{principal: principal, active: true}
+
+	router := gin.New()
+	router.Use(Middleware(jwtManager, NewService(users, jwtManager, customers)))
+	router.GET("/protected", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req.AddCookie(&http.Cookie{Name: "trendmerch_customer_session", Value: token})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected current customer cookie to authenticate, got %d", rec.Code)
+	}
+
+	customers.principal.AuthVersion++
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected stale customer token rejection, got %d", rec.Code)
 	}
 }
 

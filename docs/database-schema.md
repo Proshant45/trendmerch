@@ -376,22 +376,33 @@ Indexes:
 
 ---
 
-### `customer_otps`
+### `customer_auth_challenges`
 
 ```text
 id uuid [PK] NOT NULL DEFAULT gen_random_uuid()
-phone_normalized text NOT NULL
-otp_code text NOT NULL
-expires_at timestamp with time zone NOT NULL
+customer_id uuid [FK → customers.id] NULL
+registration_id uuid [FK → customer_registrations.id] NULL
+destination_normalized text NOT NULL
+purpose text NOT NULL
+code_digest bytea NOT NULL
+request_ip inet NULL
 attempts integer NOT NULL DEFAULT 0
-verified boolean NOT NULL DEFAULT false
+max_attempts integer NOT NULL DEFAULT 3
+expires_at timestamp with time zone NOT NULL
+resend_available_at timestamp with time zone NOT NULL
+consumed_at timestamp with time zone NULL
+invalidated_at timestamp with time zone NULL
+decoy boolean NOT NULL DEFAULT false
 created_at timestamp with time zone NOT NULL DEFAULT now()
 ```
 
 Indexes:
 
-- `idx_customer_otps_expires_at`: CREATE INDEX idx_customer_otps_expires_at ON public.customer_otps USING btree (expires_at)
-- `idx_customer_otps_phone_normalized`: CREATE INDEX idx_customer_otps_phone_normalized ON public.customer_otps USING btree (phone_normalized)
+- destination, purpose, and newest challenge
+- request IP and creation time
+- expiry cleanup
+
+`customer_registrations` stores expiring pending name/email/phone and bcrypt password hashes. `customer_password_reset_sessions` stores expiring, single-use opaque-token digests. Neither challenge table stores plaintext OTPs or reset tokens.
 
 ---
 
@@ -403,6 +414,12 @@ name text NULL
 phone_raw text NOT NULL
 phone_normalized text [UK] NOT NULL
 email text NULL
+email_normalized text [UK] NULL
+password_hash text NULL
+email_verified_at timestamp with time zone NULL
+last_login_at timestamp with time zone NULL
+auth_status text NOT NULL DEFAULT 'active'
+auth_version bigint NOT NULL DEFAULT 1
 default_district text NULL
 default_area text NULL
 default_address text NULL
@@ -418,10 +435,13 @@ Constraints:
 - `customers_phone_normalized_key`: UNIQUE (phone_normalized)
 - `customers_failed_delivery_count_check`: CHECK ((failed_delivery_count >= 0))
 - `customers_successful_order_count_check`: CHECK ((successful_order_count >= 0))
+- `customers_auth_status_check`: CHECK (auth_status IN ('active', 'disabled'))
+- `customers_auth_version_check`: CHECK (auth_version > 0)
 
 Indexes:
 
 - `idx_customers_phone_normalized`: CREATE INDEX idx_customers_phone_normalized ON public.customers USING btree (phone_normalized)
+- `uq_customers_email_normalized`: partial unique index for non-null normalized email
 
 ---
 

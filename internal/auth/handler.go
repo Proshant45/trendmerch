@@ -51,8 +51,12 @@ func Middleware(jwtManager *JWTManager, principals interface {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authorization header"})
-			return
+			if cookie, err := c.Cookie("trendmerch_customer_session"); err == nil && strings.TrimSpace(cookie) != "" {
+				header = "Bearer " + cookie
+			} else {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authorization header"})
+				return
+			}
 		}
 
 		parts := strings.SplitN(header, " ", 2)

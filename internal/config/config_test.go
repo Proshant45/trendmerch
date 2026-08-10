@@ -69,6 +69,9 @@ func TestLoadFromEnvAppliesDefaults(t *testing.T) {
 	if !cfg.Sentry.EnableLogs || !cfg.Sentry.EnableMetrics {
 		t.Fatalf("expected Sentry logs and metrics enabled by default: %#v", cfg.Sentry)
 	}
+	if !cfg.SMSOTPEnabled {
+		t.Fatal("expected local phone OTP capability enabled by default")
+	}
 }
 
 func TestLoadFromEnvLoadsSentryConfig(t *testing.T) {
@@ -113,6 +116,74 @@ func TestLoadFromEnvRequiresJWTSecret(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "JWT_SECRET") {
 		t.Fatalf("expected error to mention JWT_SECRET, got %v", err)
+	}
+}
+
+func TestProductionRequiresCustomerEmailAuthSecrets(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("APP_ENV", "production")
+	if _, err := loadFromEnv(); err == nil || !strings.Contains(err.Error(), "customer email auth") {
+		t.Fatalf("expected production SMTP/pepper error, got %v", err)
+	}
+	t.Setenv("SMTP_HOST", "smtp.example.com")
+	t.Setenv("SMTP_USERNAME", "user")
+	t.Setenv("SMTP_PASSWORD", "secret")
+	t.Setenv("SMTP_FROM_ADDRESS", "auth@example.com")
+	t.Setenv("SMTP_TLS_MODE", "starttls")
+	t.Setenv("OTP_PEPPER", "independent-secret")
+	cfg, err := loadFromEnv()
+	if err != nil {
+		t.Fatalf("expected complete production email config, got %v", err)
+	}
+	if cfg.SMSOTPEnabled {
+		t.Fatal("expected production phone OTP disabled by default")
+	}
+}
+
+func TestProductionRejectsUnencryptedAuthenticatedSMTP(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("SMTP_HOST", "smtp.example.com")
+	t.Setenv("SMTP_USERNAME", "user")
+	t.Setenv("SMTP_PASSWORD", "secret")
+	t.Setenv("SMTP_FROM_ADDRESS", "auth@example.com")
+	t.Setenv("OTP_PEPPER", "independent-secret")
+	t.Setenv("SMTP_TLS_MODE", "none")
+
+	if _, err := loadFromEnv(); err == nil || !strings.Contains(err.Error(), "SMTP_TLS_MODE") {
+		t.Fatalf("expected production SMTP TLS error, got %v", err)
+	}
+}
+
+func TestProductionRejectsConsolePhoneOTP(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("SMTP_HOST", "smtp.example.com")
+	t.Setenv("SMTP_USERNAME", "user")
+	t.Setenv("SMTP_PASSWORD", "secret")
+	t.Setenv("SMTP_FROM_ADDRESS", "auth@example.com")
+	t.Setenv("SMTP_TLS_MODE", "starttls")
+	t.Setenv("OTP_PEPPER", "independent-secret")
+	t.Setenv("SMS_OTP_ENABLED", "true")
+
+	if _, err := loadFromEnv(); err == nil || !strings.Contains(err.Error(), "real SMS sender") {
+		t.Fatalf("expected production SMS sender error, got %v", err)
+	}
+}
+
+func TestSMSOTPEnabledCanBeConfigured(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("SMS_OTP_ENABLED", "false")
+	cfg, err := loadFromEnv()
+	if err != nil {
+		t.Fatalf("loadFromEnv() error = %v", err)
+	}
+	if cfg.SMSOTPEnabled {
+		t.Fatal("expected explicitly disabled phone OTP capability")
 	}
 }
 
@@ -233,6 +304,16 @@ func clearConfigEnv(t *testing.T) {
 		"APP_ENV",
 		"JWT_SECRET",
 		"JWT_TTL",
+		"OTP_PEPPER",
+		"SMS_OTP_ENABLED",
+		"SMTP_HOST",
+		"SMTP_PORT",
+		"SMTP_USERNAME",
+		"SMTP_PASSWORD",
+		"SMTP_FROM_ADDRESS",
+		"SMTP_FROM_NAME",
+		"SMTP_TLS_MODE",
+		"SMTP_TIMEOUT",
 		"DATABASE_URL",
 		"TRENDMERCH_DB_HOST",
 		"TRENDMERCH_DB_PORT",

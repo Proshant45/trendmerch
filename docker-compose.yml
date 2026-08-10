@@ -12,9 +12,12 @@ services:
     environment:
       TRENDMERCH_DB_HOST: psql_trendmerch
       TRENDMERCH_DB_PORT: 5432
+      SMTP_HOST: mailpit
     depends_on:
       migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${PORT}/health"]
       interval: 10s
@@ -71,6 +74,15 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    networks:
+      - trendmerch
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
     networks:
       - trendmerch
 

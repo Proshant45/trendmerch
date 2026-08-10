@@ -30,6 +30,10 @@ func NewJWTManager(secret string, ttl time.Duration) (*JWTManager, error) {
 }
 
 func (m *JWTManager) Generate(principal Principal) (string, error) {
+	return m.GenerateFor(principal, m.ttl)
+}
+
+func (m *JWTManager) GenerateFor(principal Principal, ttl time.Duration) (string, error) {
 	now := time.Now()
 	claims := jwtClaims{
 		UserID:      principal.UserID,
@@ -41,13 +45,15 @@ func (m *JWTManager) Generate(principal Principal) (string, error) {
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   principal.UserID,
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(m.ttl)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 		},
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString(m.secret)
 }
+
+func (m *JWTManager) ExpiresAt(ttl time.Duration) time.Time { return time.Now().Add(ttl) }
 
 func (m *JWTManager) Parse(tokenString string) (Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &jwtClaims{}, func(token *jwt.Token) (interface{}, error) {

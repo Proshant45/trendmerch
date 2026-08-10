@@ -112,14 +112,14 @@ func main() {
 	adminHandler := admin.NewHandler(adminSvc)
 
 	authUsers := admin.NewAuthUserStore(adminRepo)
-	authSvc := auth.NewService(authUsers, jwtManager)
-	authHandler := auth.NewHandler(authSvc)
-
 	// Customer module
 	customerRepo := customer.NewRepository(db.DB())
 	otpSender := customer.NewConsoleSender()
-	customerSvc := customer.NewService(customerRepo, otpSender, jwtManager)
+	emailSender := customer.NewSMTPSender(customer.SMTPConfig{Host: cfg.Email.Host, Port: cfg.Email.Port, Username: cfg.Email.Username, Password: cfg.Email.Password, FromAddress: cfg.Email.FromAddress, FromName: cfg.Email.FromName, TLSMode: cfg.Email.TLSMode, Timeout: cfg.Email.Timeout})
+	customerSvc := customer.NewService(customerRepo, otpSender, jwtManager, customer.WithEmailAuth(emailSender, cfg.Email.OTPPepper), customer.WithPhoneOTPEnabled(cfg.SMSOTPEnabled))
 	customerHandler := customer.NewHandler(customerSvc)
+	authSvc := auth.NewService(authUsers, jwtManager, customerRepo)
+	authHandler := auth.NewHandler(authSvc)
 
 	var imageSigner catalog.ImageUploadSigner
 	if cfg.Storage.Configured() {

@@ -15,6 +15,10 @@ type UserStore interface {
 	MarkLogin(ctx context.Context, userID string, at time.Time) error
 }
 
+type CustomerPrincipalStore interface {
+	FindCustomerPrincipal(ctx context.Context, customerID string) (Principal, bool, error)
+}
+
 type Service interface {
 	Login(ctx context.Context, req LoginRequest) (*AuthResponse, error)
 	ValidatePrincipal(ctx context.Context, claims Claims) (Claims, error)
@@ -22,6 +26,15 @@ type Service interface {
 
 func (s *service) ValidatePrincipal(ctx context.Context, claims Claims) (Claims, error) {
 	if claims.Type != PrincipalTypeAdmin {
+		if claims.Type != PrincipalTypeCustomer || s.customers == nil {
+			return Claims{}, ErrUnauthorized
+		}
+		principal, active, err := s.customers.FindCustomerPrincipal(ctx, claims.UserID)
+		if err != nil || !active || principal.AuthVersion != claims.AuthVersion {
+			return Claims{}, ErrUnauthorized
+		}
+		claims.Email = principal.Email
+		claims.Phone = principal.Phone
 		return claims, nil
 	}
 	user, err := s.users.FindCredentialsByID(ctx, claims.UserID)
@@ -34,12 +47,17 @@ func (s *service) ValidatePrincipal(ctx context.Context, claims Claims) (Claims,
 }
 
 type service struct {
-	users UserStore
-	jwt   *JWTManager
+	users     UserStore
+	customers CustomerPrincipalStore
+	jwt       *JWTManager
 }
 
-func NewService(users UserStore, jwt *JWTManager) Service {
-	return &service{users: users, jwt: jwt}
+func NewService(users UserStore, jwt *JWTManager, customers ...CustomerPrincipalStore) Service {
+	s := &service{users: users, jwt: jwt}
+	if len(customers) > 0 {
+		s.customers = customers[0]
+	}
+	return s
 }
 
 func (s *service) Login(ctx context.Context, req LoginRequest) (*AuthResponse, error) {

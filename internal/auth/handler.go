@@ -85,6 +85,50 @@ func Middleware(jwtManager *JWTManager, principals interface {
 	}
 }
 
+// OptionalMiddleware extracts claims if an Authorization header or customer session cookie
+// is present, but allows unauthenticated requests to proceed without setting claims.
+func OptionalMiddleware(jwtManager *JWTManager, principals interface {
+	ValidatePrincipal(context.Context, Claims) (Claims, error)
+}) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		header := c.GetHeader("Authorization")
+		if header == "" {
+			if cookie, err := c.Cookie("trendmerch_customer_session"); err == nil && strings.TrimSpace(cookie) != "" {
+				header = "Bearer " + cookie
+			}
+		}
+
+		if header == "" {
+			c.Next()
+			return
+		}
+
+		parts := strings.SplitN(header, " ", 2)
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid authorization header"})
+			return
+		}
+
+		claims, err := jwtManager.Parse(strings.TrimSpace(parts[1]))
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			return
+		}
+		claims, err = principals.ValidatePrincipal(c.Request.Context(), claims)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			return
+		}
+
+		c.Set("user_id", claims.UserID)
+		c.Set("user_email", claims.Email)
+		c.Set("user_phone", claims.Phone)
+		c.Set("user_role", claims.Role)
+		c.Set("user_type", claims.Type)
+		c.Next()
+	}
+}
+
 // RequireRoles checks that the authenticated user has one of the allowed roles.
 func RequireRoles(allowedRoles ...string) gin.HandlerFunc {
 	allowed := make(map[string]struct{}, len(allowedRoles))

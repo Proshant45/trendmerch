@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -288,11 +289,7 @@ func (h *Handler) LinkExchange(c *gin.Context) {
 // --- Orders ---
 
 func (h *Handler) CreateReadyStockCheckout(c *gin.Context) {
-	customerID, ok := auth.GetUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
+	customerID, _ := auth.GetUserID(c)
 
 	var req CreateReadyStockCheckoutRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -361,11 +358,7 @@ func (h *Handler) QuoteReadyStock(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "ready-stock checkout unavailable"})
 		return
 	}
-	customerID, ok := auth.GetUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
+	customerID, _ := auth.GetUserID(c)
 	var req ReadyStockQuoteRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
@@ -741,4 +734,101 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}
+}
+
+func (h *Handler) GetGuestOrder(c *gin.Context) {
+	orderID := c.Param("id")
+	order, err := h.svc.GetOrder(c.Request.Context(), orderID)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, ToCustomerOrderDetailResponse(order))
+}
+
+func (h *Handler) TrackOrder(c *gin.Context) {
+	orderNumber := strings.TrimSpace(c.Query("order_number"))
+	phone := strings.TrimSpace(c.Query("phone"))
+	if orderNumber == "" || phone == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "order_number and phone are required"})
+		return
+	}
+	order, err := h.svc.GetOrderByNumber(c.Request.Context(), orderNumber)
+	if err != nil {
+		h.writeError(c, ErrOrderNotFound)
+		return
+	}
+	normalized, err := customer.NormalizePhone(phone)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phone number"})
+		return
+	}
+	if order.CustomerPhoneNormalized != normalized {
+		h.writeError(c, ErrOrderNotFound)
+		return
+	}
+
+	items := make([]CustomerOrderItemResponse, 0, len(order.Items))
+	for _, item := range order.Items {
+		items = append(items, CustomerOrderItemResponse{
+			ProductName:  item.ProductNameSnapshot,
+			VariantLabel: item.VariantLabelSnapshot,
+			TShirtType:   item.TshirtTypeSnapshot,
+			Size:         item.SizeSnapshot,
+			Color:        item.ColorSnapshot,
+			UnitPrice:    item.UnitPrice,
+			Quantity:     item.Quantity,
+			LineTotal:    item.LineTotal,
+		})
+	}
+
+	maskedPhone := order.CustomerPhoneRaw
+	if len(maskedPhone) >= 11 {
+		maskedPhone = maskedPhone[:3] + "****" + maskedPhone[len(maskedPhone)-4:]
+	}
+
+	timeline := []gin.H{
+		{
+			"status":      "pending_confirmation",
+			"label":       "Order Placed",
+			"description": "Order is pending stock confirmation",
+			"completed":   true,
+			"current":     order.OrderStatus == OrderStatusPendingConfirmation,
+		},
+	}
+	if order.OrderStatus == OrderStatusConfirmed {
+		timeline = append(timeline, gin.H{
+			"status":      "confirmed",
+			"label":       "Order Confirmed",
+			"description": "Items reserved and prepared for fulfillment",
+			"completed":   true,
+			"current":     order.DeliveryStatus == DeliveryStatusNotReady,
+		})
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"order_number":           order.OrderNumber,
+		"order_type":             order.OrderType,
+		"order_status":           order.OrderStatus,
+		"payment_status":         order.PaymentStatus,
+		"delivery_status":        order.DeliveryStatus,
+		"created_at":             order.CreatedAt,
+		"updated_at":             order.UpdatedAt,
+		"subtotal":               order.Subtotal,
+		"delivery_charge":        order.DeliveryCharge,
+		"discount":               order.Discount,
+		"total":                  order.Total,
+		"amount_due":             order.AmountDue,
+		"advance_required":       order.AdvanceRequired,
+		"payment_plan":           order.PaymentPlan,
+		"primary_payment_method": order.PrimaryPaymentMethod,
+		"delivery_zone":          order.DeliveryZone,
+		"district":               order.District,
+		"area":                   order.Area,
+		"delivery_address":       order.DeliveryAddress,
+		"customer_name":          order.CustomerName,
+		"customer_phone_masked":  maskedPhone,
+		"items":                  items,
+		"timeline":               timeline,
+	})
 }

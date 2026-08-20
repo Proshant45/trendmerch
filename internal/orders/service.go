@@ -742,9 +742,22 @@ func (s *service) CreateReadyStockCheckout(ctx context.Context, customerID strin
 	}
 
 	// Get customer data from customer module
-	custInfo, err := s.customerReader.GetCustomer(ctx, customerID)
-	if err != nil {
-		return nil, err
+	var custInfo *CustomerInfo
+	if customerID != "" {
+		info, err := s.customerReader.GetCustomer(ctx, customerID)
+		if err != nil {
+			return nil, err
+		}
+		custInfo = info
+	} else {
+		if strings.TrimSpace(req.CustomerPhoneRaw) == "" {
+			return nil, ErrInvalidPhoneNumber
+		}
+		info, err := s.customerReader.GetOrCreateByPhone(ctx, req.CustomerPhoneRaw, req.CustomerName)
+		if err != nil {
+			return nil, err
+		}
+		custInfo = info
 	}
 
 	items := make([]CreateOrderItemRequest, 0, len(req.Items))

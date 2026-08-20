@@ -54,6 +54,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	v1.POST("/email-subscriptions", s.siteopsHandler.Subscribe)
 	v1.POST("/email-subscriptions/unsubscribe/:token", s.siteopsHandler.Unsubscribe)
 	v1.POST("/support-requests", s.siteopsHandler.CreateSupport)
+	v1.GET("/orders/view/:id", s.ordersHandler.GetGuestOrder)
+	v1.GET("/orders/track", s.ordersHandler.TrackOrder)
 
 	// Public Reviews
 	v1.GET("/service-reviews", s.reviewsHandler.ListPublicServiceReviews)
@@ -98,8 +100,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	customerRoutes.POST("/me/support-requests", s.siteopsHandler.CreateMySupport)
 
 	// Customer Checkout (authenticated)
-	v1.POST("/checkout/ready-stock/quote", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.QuoteReadyStock)
-	v1.POST("/checkout/ready-stock", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.CreateReadyStockCheckout)
+	v1.POST("/checkout/ready-stock/quote", s.optionalCustomerAuthMiddleware(), s.ordersHandler.QuoteReadyStock)
+	v1.POST("/checkout/ready-stock", s.optionalCustomerAuthMiddleware(), s.ordersHandler.CreateReadyStockCheckout)
 	v1.POST("/checkout/preorder", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.CreatePreorderCheckout)
 	v1.POST("/checkout/preorder/quote", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.QuotePreorder)
 	v1.POST("/customer/me/orders/:id/payment-attempts", s.authMiddleware(), auth.RequireType(auth.PrincipalTypeCustomer), s.ordersHandler.SubmitPaymentAttempt)
@@ -336,6 +338,10 @@ func (s *Server) healthHandler(c *gin.Context) {
 
 func (s *Server) authMiddleware() gin.HandlerFunc {
 	return s.jwtAuthMiddleware()
+}
+
+func (s *Server) optionalCustomerAuthMiddleware() gin.HandlerFunc {
+	return auth.OptionalMiddleware(s.jwtManager, s.authService)
 }
 
 func (s *Server) jwtAuthMiddleware() gin.HandlerFunc {

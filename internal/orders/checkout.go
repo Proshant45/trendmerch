@@ -88,8 +88,10 @@ type resolvedCheckout struct {
 }
 
 func (s *readyStockCheckout) Quote(ctx context.Context, customerID string, req ReadyStockQuoteRequest) (*ReadyStockQuoteResponse, error) {
-	if _, err := s.customerReader.GetCustomer(ctx, customerID); err != nil {
-		return nil, err
+	if customerID != "" {
+		if _, err := s.customerReader.GetCustomer(ctx, customerID); err != nil {
+			return nil, err
+		}
 	}
 	resolved, err := s.resolve(ctx, s.db, req.DeliveryZone, req.CouponCode, req.Items, customerID)
 	if err != nil {
@@ -129,9 +131,22 @@ func (s *readyStockCheckout) Create(ctx context.Context, customerID, key string,
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		customerInfo, err := s.customerReader.GetCustomer(ctx, customerID)
-		if err != nil {
-			return err
+		var customerInfo *CustomerInfo
+		if customerID != "" {
+			info, err := s.customerReader.GetCustomer(ctx, customerID)
+			if err != nil {
+				return err
+			}
+			customerInfo = info
+		} else {
+			if strings.TrimSpace(req.CustomerPhoneRaw) == "" {
+				return ErrInvalidPhoneNumber
+			}
+			info, err := s.customerReader.GetOrCreateByPhone(ctx, req.CustomerPhoneRaw, req.CustomerName)
+			if err != nil {
+				return err
+			}
+			customerInfo = info
 		}
 		resolved, err := s.resolve(ctx, tx, req.DeliveryZone, req.CouponCode, req.Items, customerID)
 		if err != nil {
@@ -357,7 +372,7 @@ func (s *readyStockCheckout) applyCoupon(ctx context.Context, db *gorm.DB, code,
 			return 0, 0, 0, nil, ErrCouponUsageExceeded
 		}
 	}
-	if coupon.PerCustomerLimit != nil {
+	if coupon.PerCustomerLimit != nil && customerID != "" {
 		var customerUses int64
 		if err := db.WithContext(ctx).Model(&CouponRedemption{}).Where("coupon_id = ? AND customer_id = ?", coupon.ID, customerID).Count(&customerUses).Error; err != nil {
 			return 0, 0, 0, nil, err

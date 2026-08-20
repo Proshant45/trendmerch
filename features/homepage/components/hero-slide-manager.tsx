@@ -260,7 +260,7 @@ function HeroSlideCard({
               type="button"
               variant="secondary"
               size="xs"
-              className="w-full rounded-none text-[10px] h-6"
+              className="w-full rounded-none text-xs h-6"
               onClick={() => void removeMobile()}
               disabled={busy}
             >
@@ -355,7 +355,7 @@ function SlideFields({
           placeholder="/shop?category=t-shirts"
           disabled={disabled}
         />
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Must begin with / (e.g. /shop, /drop/summer-2026).
         </p>
       </div>

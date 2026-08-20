@@ -222,7 +222,7 @@ export function SupportRequestManager({
                       <p className="whitespace-pre-wrap text-foreground leading-relaxed">
                         {entry.body}
                       </p>
-                      <p className="mt-2 text-[10px] text-muted-foreground">
+                      <p className="mt-2 text-xs text-muted-foreground">
                         <span className="font-semibold uppercase">
                           {entry.entry_type.replaceAll("_", " ")}
                         </span>

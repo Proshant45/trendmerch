@@ -44,10 +44,10 @@ export function AllVariantsList({ variants }: { variants: InventoryVariant[] }) 
             </div>
             <p className="text-sm">{variant.combination}</p>
             <dl className="grid grid-cols-4 gap-2 rounded-md bg-muted/50 p-3 text-center">
-              <div><dt className="text-[10px] uppercase text-muted-foreground">Price</dt><dd className="mt-1 text-sm font-semibold">{formatBDT(variant.resolved_price)}</dd></div>
-              <div><dt className="text-[10px] uppercase text-muted-foreground">On Hand</dt><dd className="mt-1 font-semibold tabular-nums">{variant.on_hand_quantity}</dd></div>
-              <div><dt className="text-[10px] uppercase text-muted-foreground">Reserved</dt><dd className="mt-1 font-semibold tabular-nums">{variant.reserved_quantity}</dd></div>
-              <div><dt className="text-[10px] uppercase text-muted-foreground">Available</dt><dd className="mt-1 font-semibold tabular-nums">{variant.available_quantity}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase text-muted-foreground">Price</dt><dd className="mt-1 text-sm font-semibold">{formatBDT(variant.resolved_price)}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase text-muted-foreground">On Hand</dt><dd className="mt-1 font-semibold tabular-nums">{variant.on_hand_quantity}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase text-muted-foreground">Reserved</dt><dd className="mt-1 font-semibold tabular-nums">{variant.reserved_quantity}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase text-muted-foreground">Available</dt><dd className="mt-1 font-semibold tabular-nums">{variant.available_quantity}</dd></div>
             </dl>
             <Button variant="outline" size="sm" className="w-full" render={<Link href={`/admin/products/${variant.product_id}?tab=variants`} />}>Manage Variant <ArrowUpRightIcon aria-hidden="true" /></Button>
           </article>

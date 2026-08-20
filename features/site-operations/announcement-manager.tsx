@@ -242,7 +242,7 @@ export function AnnouncementManager({ initial }: { initial: AdminAnnouncement[] 
                         {item.message}
                       </p>
                       {item.action_label && (
-                        <span className="rounded bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        <span className="rounded bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
                           {item.action_label} → {item.action_url}
                         </span>
                       )}

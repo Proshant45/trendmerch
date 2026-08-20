@@ -91,9 +91,9 @@ export function GeneratedVariantsTable({ productId, variants }: { productId: str
               <strong className={variant.shipping_weight_grams ? "" : "text-amber-700 dark:text-amber-400"}>{variant.shipping_weight_grams ? `${variant.shipping_weight_grams} g` : "Not set"}</strong>
             </div>
             <dl className="mt-3 grid grid-cols-3 gap-2 bg-muted/50 p-2 text-center">
-              <div><dt className="text-[10px] uppercase text-muted-foreground">On Hand</dt><dd className="font-semibold tabular-nums">{variant.on_hand_quantity}</dd></div>
-              <div><dt className="text-[10px] uppercase text-muted-foreground">Reserved</dt><dd className="font-semibold tabular-nums">{variant.reserved_quantity}</dd></div>
-              <div><dt className="text-[10px] uppercase text-muted-foreground">Available</dt><dd className="font-semibold tabular-nums">{variant.available_quantity}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase text-muted-foreground">On Hand</dt><dd className="font-semibold tabular-nums">{variant.on_hand_quantity}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase text-muted-foreground">Reserved</dt><dd className="font-semibold tabular-nums">{variant.reserved_quantity}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase text-muted-foreground">Available</dt><dd className="font-semibold tabular-nums">{variant.available_quantity}</dd></div>
             </dl>
             <Button className="mt-3 w-full" variant="outline" size="sm" onClick={() => openEditor(variant)}><PencilIcon aria-hidden="true" /> {variant.shipping_weight_grams ? "Edit Variant" : "Set Shipping Weight"}</Button>
           </article>
@@ -108,7 +108,7 @@ export function GeneratedVariantsTable({ productId, variants }: { productId: str
                 <TableCell className="font-mono text-xs" translate="no">{variant.sku}</TableCell>
                 <TableCell>{variant.combination}</TableCell>
                 <TableCell className={variant.shipping_weight_grams ? "text-right tabular-nums" : "text-right text-amber-700 dark:text-amber-400 font-medium"}>{variant.shipping_weight_grams ? `${variant.shipping_weight_grams} g` : "Not set"}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatBDT(variant.resolved_price)}{variant.price_override !== null && <span className="block text-[10px] text-amber-700 dark:text-amber-400 font-medium">Override</span>}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatBDT(variant.resolved_price)}{variant.price_override !== null && <span className="block text-xs text-amber-700 dark:text-amber-400 font-medium">Override</span>}</TableCell>
                 <TableCell className="text-right tabular-nums">{variant.on_hand_quantity}</TableCell><TableCell className="text-right tabular-nums">{variant.reserved_quantity}</TableCell><TableCell className="text-right font-semibold tabular-nums">{variant.available_quantity}</TableCell>
                 <TableCell><span className={variant.variant_active ? "text-sm text-emerald-700 dark:text-emerald-400 font-medium" : "text-sm text-muted-foreground"}>{variant.variant_active ? "Active" : "Inactive"}</span></TableCell>
                 <TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => openEditor(variant)}><PencilIcon aria-hidden="true" /> {variant.shipping_weight_grams ? "Edit" : "Set weight"}</Button></TableCell>

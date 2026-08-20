@@ -56,6 +56,7 @@ export default function CartDrawer() {
                   Your cart is empty.
                 </p>
                 <button
+                  type="button"
                   onClick={() => setIsCartOpen(false)}
                   className="mt-4 cursor-pointer text-sm font-semibold text-brand-accent-ink hover:underline"
                 >
@@ -174,6 +175,7 @@ export default function CartDrawer() {
 
               {/* Checkout Button */}
               <button
+                type="button"
                 onClick={handleCheckout}
                 className="flex min-h-11 w-full items-center justify-center space-x-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,transform] hover:bg-primary/90 active:scale-[0.98] motion-reduce:transition-none"
               >

@@ -117,7 +117,7 @@ export default async function SupportRequestsPage({
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
                 <span className="font-mono">{row.email || row.phone_raw}</span>
                 <span>Created {formatDateTime(row.created_at)}</span>
               </div>

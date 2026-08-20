@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Landmark, Truck, Wallet, ShieldAlert, Loader2 as Loader2Icon } from "lucide-react";
+import { ArrowLeft, Landmark, Truck, Wallet, ShieldAlert, UserRound, Loader2 as Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import { CartProvider, cartItemVariantLabel, cartKey, useCart } from "@/components/storefront/cart-context";
@@ -17,6 +17,7 @@ import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
 import { checkoutPreorderAction, checkoutReadyStockAction, quotePreorderAction, quoteReadyStockAction, submitPaymentAttemptAction, updateCustomerProfileAction } from "@/features/customer/actions/customer-api";
 import { clearCheckoutIdempotencyKey, getCheckoutIdempotencyKey } from "@/lib/idempotency";
 import { poishaToTaka } from "@/lib/format/money";
+import { isValidBangladeshiPhone } from "@/lib/format/phone";
 import { listPublicManualPaymentMethods, type ManualPaymentMethodCode, type PublicManualPaymentMethod } from "@/lib/api/payment-methods";
 
 const CHECKOUT_IDEMPOTENCY_STORAGE_KEY = "trendmerch_checkout_idempotency";
@@ -86,19 +87,16 @@ function CheckoutForm() {
             zone: auth.user.default_district === "Dhaka" || !auth.user.default_district ? "inside_dhaka" : "outside_dhaka",
           });
         } else {
-          toast.error("Authentication Required", {
-            description: "Please log in to proceed to checkout.",
-          });
-          router.push("/login?returnTo=%2Fcheckout");
+          setIsAuthenticated(false);
         }
       } catch {
-        router.push("/login?returnTo=%2Fcheckout");
+        setIsAuthenticated(false);
       } finally {
         setIsLoadingAuth(false);
       }
     }
     initAuth();
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     listPublicManualPaymentMethods()
@@ -127,7 +125,7 @@ function CheckoutForm() {
   }, [hasPreorders, paymentMethod]);
 
   useEffect(() => {
-    if (!isAuthenticated || cart.length === 0 || hasPreorders) return;
+    if (cart.length === 0 || hasPreorders) return;
     const timer = window.setTimeout(() => {
       quoteReadyStockAction({
         delivery_zone: shippingInfo.zone,
@@ -144,10 +142,10 @@ function CheckoutForm() {
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [isAuthenticated, cart, shippingInfo.zone, appliedCoupon?.code, hasPreorders]);
+  }, [cart, shippingInfo.zone, appliedCoupon?.code, hasPreorders]);
 
   useEffect(() => {
-    if (!isAuthenticated || cart.length === 0 || !hasPreorders) return;
+    if (cart.length === 0 || !hasPreorders) return;
     const invalid = cart.some((item) => !item.productId || !item.variantId || !item.dropId);
     const timer = window.setTimeout(() => {
       if (invalid || new Set(cart.map((item) => item.dropId)).size !== 1) {
@@ -174,7 +172,7 @@ function CheckoutForm() {
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [isAuthenticated, cart, hasPreorders, shippingInfo.zone, manualPaymentMethod, appliedCoupon?.code, quoteRefresh]);
+  }, [cart, hasPreorders, shippingInfo.zone, manualPaymentMethod, appliedCoupon?.code, quoteRefresh]);
 
   useEffect(() => {
     if (!preorderQuote) return;
@@ -292,6 +290,11 @@ function CheckoutForm() {
     e.preventDefault();
     setFormError("");
 
+    if (hasPreorders && !isAuthenticated) {
+      showFormError("Preorder drop items require an account. Please sign in or register to place your preorder.");
+      return;
+    }
+
     // Standard fields verification
     if (!shippingInfo.name || !shippingInfo.phone || !shippingInfo.address) {
       showFormError("Please complete your name, mobile number, and delivery address.");
@@ -309,8 +312,7 @@ function CheckoutForm() {
     }
 
     // Phone format verification
-    const bdPhoneRegex = /^(?:\+?88)?01[3-9]\d{8}$/;
-    if (!bdPhoneRegex.test(shippingInfo.phone.replace(/\s+/g, ""))) {
+    if (!isValidBangladeshiPhone(shippingInfo.phone)) {
       showFormError("Enter a valid 11-digit Bangladeshi mobile number, such as 01712345678.");
       return;
     }
@@ -333,7 +335,7 @@ function CheckoutForm() {
         showFormError("Enter the bKash or Nagad sender wallet number and transaction ID.");
         return;
       }
-      if (!bdPhoneRegex.test(paymentInfo.senderNumber.replace(/\s+/g, ""))) {
+      if (!isValidBangladeshiPhone(paymentInfo.senderNumber)) {
         showFormError("Enter a valid 11-digit sender wallet number.");
         return;
       }
@@ -366,15 +368,17 @@ function CheckoutForm() {
       })),
     };
 
-    // Sync typed details back to customer profile so it auto-loads next time.
-    updateCustomerProfileAction({
-      name: shippingInfo.name,
-      email: shippingInfo.email,
-      default_address: shippingInfo.address,
-      default_district: shippingInfo.district,
-    }).catch((err) => {
-      console.error("Failed to update customer profile during checkout:", err);
-    });
+    if (isAuthenticated) {
+      // Sync typed details back to customer profile so it auto-loads next time.
+      updateCustomerProfileAction({
+        name: shippingInfo.name,
+        email: shippingInfo.email,
+        default_address: shippingInfo.address,
+        default_district: shippingInfo.district,
+      }).catch((err) => {
+        console.error("Failed to update customer profile during checkout:", err);
+      });
+    }
 
     if (hasPreorders) {
       const hasInvalidItem = cart.some(
@@ -463,8 +467,9 @@ function CheckoutForm() {
         toast.success("Order received.");
         setIsSubmitting(false);
 
-        // Route to success page
-        router.push(`/checkout/success?order=${res.order_id}`);
+        // Route to success page with optional guest view token
+        const viewTokenQuery = res.view_token ? `&token=${encodeURIComponent(res.view_token)}` : "";
+        router.push(`/checkout/success?order=${res.order_id}${viewTokenQuery}`);
       })
       .catch((err) => {
         toast.error(err instanceof Error ? err.message : "Failed to place order.");
@@ -529,6 +534,83 @@ function CheckoutForm() {
               {formError}
             </div>
           ) : null}
+
+          {/* Authentication status banner */}
+          {!isAuthenticated ? (
+            <div className="rounded-xl border border-border bg-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-center gap-3">
+                <div className="size-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground shrink-0">
+                  <UserRound className="size-4.5" />
+                </div>
+                <div>
+                  <span className="text-sm font-semibold block text-foreground">Guest Checkout</span>
+                  <span className="text-xs text-muted-foreground block">
+                    No account required for ready-stock items.
+                  </span>
+                </div>
+              </div>
+              <Link
+                href={`/login?returnTo=${encodeURIComponent("/checkout")}`}
+                className="inline-flex min-h-9 items-center justify-center rounded-md border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors shrink-0"
+              >
+                Sign in for saved details &rarr;
+              </Link>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-center gap-3">
+                <div className="size-9 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                  <UserRound className="size-4.5" />
+                </div>
+                <div>
+                  <span className="text-sm font-semibold block text-foreground">
+                    Logged in as {shippingInfo.name || "Customer"}
+                  </span>
+                  <span className="text-xs text-muted-foreground block">
+                    {shippingInfo.email || shippingInfo.phone}
+                  </span>
+                </div>
+              </div>
+              <Link
+                href="/account"
+                className="inline-flex min-h-9 items-center justify-center rounded-md border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors shrink-0"
+              >
+                My Account
+              </Link>
+            </div>
+          )}
+
+          {/* Preorder Account Requirement Notice for unauthenticated users */}
+          {hasPreorders && !isAuthenticated && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 space-y-3">
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="size-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                    Preorder drops require an account
+                  </h3>
+                  <p className="text-xs leading-relaxed text-amber-800/90 dark:text-amber-300/90">
+                    Your cart contains made-to-order preorder drop items. Because preorders involve custom production and advance verification, an account is required before placing the order.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2.5 pt-1 pl-8">
+                <Link
+                  href={`/login?returnTo=${encodeURIComponent("/checkout")}`}
+                  className="inline-flex min-h-8 items-center rounded-md bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  Log In to Continue
+                </Link>
+                <Link
+                  href={`/register?returnTo=${encodeURIComponent("/checkout")}`}
+                  className="inline-flex min-h-8 items-center rounded-md border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                >
+                  Create Account
+                </Link>
+              </div>
+            </div>
+          )}
+
           {/* Shipping Form Card */}
           <div className="p-6 rounded-xl border border-border bg-card space-y-5">
             <div>
@@ -859,7 +941,9 @@ function CheckoutForm() {
                      </span>
                   </div>
                   <button
+                    type="button"
                     onClick={handleRemoveCoupon}
+                    aria-label={`Remove applied coupon ${appliedCoupon.code}`}
                     className="text-xs text-destructive hover:underline font-semibold transition-colors cursor-pointer"
                   >
                     Remove
@@ -867,9 +951,14 @@ function CheckoutForm() {
                 </div>
               ) : (
                 <div className="flex space-x-2">
+                  <label htmlFor="checkout-coupon" className="sr-only">
+                    Coupon or promo code
+                  </label>
                   <input
+                    id="checkout-coupon"
                     type="text"
                     placeholder="TREND20"
+                    aria-label="Coupon or promo code"
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value)}
                     className="min-h-11 flex-1 rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-accent-ink focus:outline-none focus:ring-1 focus:ring-brand-accent-ink transition-colors"

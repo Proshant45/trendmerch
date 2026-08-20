@@ -94,7 +94,7 @@ export function AdminNav({
         <div key={section.title} className="grid gap-1">
           <p
             className={cn(
-              "px-3 text-[10px] font-black uppercase tracking-wider text-muted-foreground/80",
+              "px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground",
               collapsed && "sr-only"
             )}
           >

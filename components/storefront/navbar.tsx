@@ -202,6 +202,13 @@ export default function Navbar() {
               </Link>
             ) : null}
             <Link
+              href="/track-order"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex min-h-12 items-center rounded-lg px-3 text-base font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              Track Order
+            </Link>
+            <Link
               href={isAuthenticated ? "/account" : "/login"}
               onClick={() => setIsMobileMenuOpen(false)}
               className="flex min-h-12 items-center rounded-lg px-3 text-base font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"

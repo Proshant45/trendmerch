@@ -349,7 +349,7 @@ function AccountDashboard() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 border-t border-b border-border py-2 text-[11px]">
+                    <div className="grid grid-cols-3 gap-2 border-t border-b border-border py-2 text-xs">
                       <div>
                         <span className="text-muted-foreground block mb-0.5">Order</span>
                         <span className="font-semibold text-foreground">
@@ -370,7 +370,7 @@ function AccountDashboard() {
                       </div>
                     </div>
 
-                    <div className="flex justify-between items-center text-[11px] text-muted-foreground">
+                    <div className="flex justify-between items-center text-xs text-muted-foreground">
                       <span>Placed on: {new Date(order.created_at).toLocaleDateString()}</span>
                       <span>
                         Type: {order.order_type === "ready_stock" ? "Ready Stock" : "Preorder"}

@@ -68,6 +68,9 @@ export default function Footer() {
                 Drop Campaign
               </Link>
             ) : null}
+            <Link href="/track-order" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
+              Track Order
+            </Link>
             <Link href="/about" className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors w-fit">
               About Us
             </Link>

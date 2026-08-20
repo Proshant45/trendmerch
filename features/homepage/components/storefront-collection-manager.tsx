@@ -262,7 +262,7 @@ function SectionRow({
               tone={section.enabled ? "green" : "gray"}
             />
             {savedTime && (
-              <span className="flex items-center gap-1 text-[10px] text-success font-medium">
+              <span className="flex items-center gap-1 text-xs text-success font-medium">
                 <CheckCircle2Icon className="size-3" aria-hidden /> Saved {savedTime}
               </span>
             )}

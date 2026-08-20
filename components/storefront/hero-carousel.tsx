@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { HeroSlide } from "@/lib/hero-slides";
 
-const AUTOPLAY_MS = 6000;
+const AUTOPLAY_MS = 4500;
 
 export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -15,10 +15,13 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const [paused, setPaused] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const railRef = useRef<HTMLDivElement>(null);
-  const frameRefs = useRef<Array<HTMLElement | null>>([]);
-  const scrollFrame = useRef<number | null>(null);
-  const scrollEndTimer = useRef<number | null>(null);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const [dragOffset, setDragOffset] = useState(0);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const pointerStartX = useRef<number | null>(null);
+  const pointerDeltaX = useRef<number>(0);
+  const isDragAction = useRef<boolean>(false);
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -43,79 +46,90 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     return () => window.removeEventListener("resize", updateVisibleCount);
   }, [slides.length]);
 
-  const cloneCount = Math.min(visibleCount, slides.length);
-  const renderedSlides = [
-    ...slides.slice(-cloneCount).map((slide) => ({ slide, clone: true, key: `before-${slide.id}` })),
-    ...slides.map((slide) => ({ slide, clone: false, key: slide.id })),
-    ...slides.slice(0, cloneCount).map((slide) => ({ slide, clone: true, key: `after-${slide.id}` })),
-  ];
+  const total = slides.length;
+  const cloneCount = Math.min(visibleCount, total);
 
-  const scrollToFrame = useCallback((renderedIndex: number, behavior: ScrollBehavior) => {
-    const rail = railRef.current;
-    const frame = frameRefs.current[renderedIndex];
-    if (!rail || !frame) return;
-    const left = frame.getBoundingClientRect().left - rail.getBoundingClientRect().left + rail.scrollLeft;
-    rail.scrollTo({ left, behavior });
-  }, []);
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      scrollToFrame(cloneCount, "auto");
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [cloneCount, scrollToFrame, slides.length]);
+  // Triple buffer for seamless infinite sliding
+  const bufferSlides =
+    total > 1
+      ? [
+          ...slides.slice(-cloneCount).map((s) => ({ slide: s, clone: true, key: `before-${s.id}` })),
+          ...slides.map((s) => ({ slide: s, clone: false, key: `main-${s.id}` })),
+          ...slides.slice(0, cloneCount).map((s) => ({ slide: s, clone: true, key: `after-${s.id}` })),
+        ]
+      : slides.map((s) => ({ slide: s, clone: false, key: `main-${s.id}` }));
 
   const goTo = useCallback(
     (index: number) => {
-      if (!slides.length) return;
-      const nextIndex = ((index % slides.length) + slides.length) % slides.length;
-      setActiveIndex(nextIndex);
-      const renderedIndex = index < 0
-        ? cloneCount - 1
-        : index >= slides.length
-          ? cloneCount + slides.length
-          : cloneCount + nextIndex;
-      scrollToFrame(renderedIndex, reducedMotion ? "auto" : "smooth");
+      if (!total || isTransitioning) return;
+      setIsTransitioning(true);
+      setActiveIndex(index);
     },
-    [cloneCount, reducedMotion, scrollToFrame, slides.length],
+    [total, isTransitioning]
   );
 
-  useEffect(() => {
-    if (paused || userPaused || reducedMotion || slides.length <= 1) return;
-    const timer = window.setInterval(() => goTo(activeIndex + 1), AUTOPLAY_MS);
-    return () => window.clearInterval(timer);
-  }, [activeIndex, goTo, paused, reducedMotion, slides.length, userPaused]);
+  const handleTransitionEnd = () => {
+    setIsTransitioning(false);
+    if (total <= 1) return;
 
-  const recenterClonedSlide = useCallback((renderedIndex: number) => {
-    if (renderedIndex < cloneCount || renderedIndex >= cloneCount + slides.length) {
-      const logicalIndex = ((renderedIndex - cloneCount) % slides.length + slides.length) % slides.length;
-      scrollToFrame(cloneCount + logicalIndex, "auto");
+    if (activeIndex >= total) {
+      setActiveIndex(activeIndex % total);
+    } else if (activeIndex < 0) {
+      setActiveIndex(((activeIndex % total) + total) % total);
     }
-  }, [cloneCount, scrollToFrame, slides.length]);
+  };
 
-  const updateActiveSlide = () => {
-    if (scrollFrame.current !== null) return;
-    scrollFrame.current = window.requestAnimationFrame(() => {
-      scrollFrame.current = null;
-      const rail = railRef.current;
-      if (!rail) return;
-      const railLeft = rail.getBoundingClientRect().left;
-      let closestIndex = cloneCount;
-      let closestDistance = Number.POSITIVE_INFINITY;
+  useEffect(() => {
+    if (paused || userPaused || reducedMotion || total <= 1) return;
+    const timer = window.setInterval(() => {
+      goTo(activeIndex + 1);
+    }, AUTOPLAY_MS);
+    return () => window.clearInterval(timer);
+  }, [activeIndex, goTo, paused, reducedMotion, total, userPaused]);
 
-      frameRefs.current.forEach((frame, index) => {
-        if (!frame) return;
-        const distance = Math.abs(frame.getBoundingClientRect().left - railLeft);
-        if (distance < closestDistance) {
-          closestDistance = distance;
-          closestIndex = index;
-        }
-      });
-      const logicalIndex = ((closestIndex - cloneCount) % slides.length + slides.length) % slides.length;
-      setActiveIndex(logicalIndex);
-      if (scrollEndTimer.current !== null) window.clearTimeout(scrollEndTimer.current);
-      scrollEndTimer.current = window.setTimeout(() => recenterClonedSlide(closestIndex), 180);
-    });
+  // Touch and pointer swipe handlers
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (total <= 1) return;
+    pointerStartX.current = e.clientX;
+    pointerDeltaX.current = 0;
+    isDragAction.current = false;
+    setPaused(true);
+    setIsTransitioning(false);
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (pointerStartX.current === null) return;
+    const delta = e.clientX - pointerStartX.current;
+    pointerDeltaX.current = delta;
+    if (Math.abs(delta) > 5) {
+      isDragAction.current = true;
+    }
+    setDragOffset(delta);
+  };
+
+  const onPointerUp = () => {
+    if (pointerStartX.current === null) return;
+    const delta = pointerDeltaX.current;
+    pointerStartX.current = null;
+    setDragOffset(0);
+    setPaused(false);
+
+    if (Math.abs(delta) > 40) {
+      if (delta < 0) {
+        goTo(activeIndex + 1);
+      } else {
+        goTo(activeIndex - 1);
+      }
+    } else {
+      setIsTransitioning(true);
+    }
+  };
+
+  const onPointerCancel = () => {
+    pointerStartX.current = null;
+    setDragOffset(0);
+    setPaused(false);
+    setIsTransitioning(true);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -129,13 +143,17 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     }
   };
 
-  if (!slides.length) return null;
+  if (!total) return null;
+
+  // Active display index normalized 0..total-1
+  const displayIndex = ((activeIndex % total) + total) % total;
+  const virtualIndex = total > 1 ? cloneCount + activeIndex : activeIndex;
 
   return (
     <section
       aria-label="Featured campaigns"
       aria-roledescription="carousel"
-      className="group/hero relative bg-background py-2"
+      className="group/hero relative bg-background py-2 select-none overflow-hidden"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
@@ -145,77 +163,83 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       onKeyDown={onKeyDown}
     >
       <p className="sr-only" aria-live={paused || userPaused || reducedMotion ? "polite" : "off"} aria-atomic="true">
-        Showing campaign {activeIndex + 1} of {slides.length}.
+        Showing campaign {displayIndex + 1} of {total}.
       </p>
 
       <div
-        ref={railRef}
-        className="hero-carousel-rail"
-        onScroll={updateActiveSlide}
-        onPointerDown={() => setPaused(true)}
-        onPointerUp={() => setPaused(false)}
-        onPointerCancel={() => setPaused(false)}
-        onKeyDown={(event) => {
-          if (event.key === "Home") {
-            event.preventDefault();
-            goTo(0);
-          }
-          if (event.key === "End") {
-            event.preventDefault();
-            goTo(slides.length - 1);
-          }
-        }}
+        ref={containerRef}
+        className="hero-carousel-rail cursor-grab active:cursor-grabbing"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
       >
-        {renderedSlides.map(({ slide, clone, key }, index) => (
-          <Link
-            key={key}
-            href={slide.href}
-            ref={(node) => {
-              frameRefs.current[index] = node;
-            }}
-            className="hero-carousel-slide group/slide relative isolate shrink-0 snap-start overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2"
-            aria-label={`${slide.alt}. Open campaign.`}
-            aria-hidden={clone || undefined}
-            tabIndex={clone ? -1 : undefined}
-          >
-            <CampaignImage slide={slide} eager={!clone && index < cloneCount + visibleCount} />
-          </Link>
-        ))}
+        <div
+          className="hero-carousel-track"
+          style={{
+            transform: `translate3d(calc(-${virtualIndex} * (var(--slide-width) + var(--slide-gap)) + ${dragOffset}px), 0, 0)`,
+            transition:
+              isTransitioning && !reducedMotion
+                ? "transform 800ms cubic-bezier(0.25, 1, 0.5, 1)"
+                : "none",
+          }}
+          onTransitionEnd={handleTransitionEnd}
+        >
+          {bufferSlides.map(({ slide, clone, key }, index) => (
+            <Link
+              key={key}
+              href={slide.href}
+              onClick={(e) => {
+                if (isDragAction.current) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }
+              }}
+              className="hero-carousel-slide group/slide relative isolate shrink-0 overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-ink focus-visible:ring-offset-2"
+              aria-label={`${slide.alt}. Open campaign.`}
+              aria-hidden={clone || undefined}
+              tabIndex={clone ? -1 : undefined}
+              draggable={false}
+            >
+              <CampaignImage slide={slide} eager={!clone && index < cloneCount + visibleCount} />
+            </Link>
+          ))}
+        </div>
       </div>
 
-      {slides.length > 1 && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" aria-label="Carousel controls">
-            <div className="pointer-events-auto flex max-w-[calc(100vw-1rem)] items-center overflow-x-auto rounded-full bg-black/25 p-0.5 backdrop-blur-sm">
-              {reducedMotion ? (
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full text-white" title="Autoplay disabled by reduced-motion preference">
-                  <Pause className="size-3.5" aria-hidden />
-                  <span className="sr-only">Carousel autoplay is disabled by your reduced-motion preference.</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setUserPaused((value) => !value)}
-                  aria-label={userPaused ? "Resume carousel autoplay" : "Pause carousel autoplay"}
-                  aria-pressed={userPaused}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                >
-                  {userPaused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
-                </button>
-              )}
-              {slides.map((slide, index) => (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => goTo(index)}
-                  aria-label={`Show campaign ${index + 1}`}
-                  aria-pressed={activeIndex === index}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                >
-                  <span className={`block size-1.5 rounded-full transition-colors duration-200 ${activeIndex === index ? "bg-white" : "bg-white/45 hover:bg-white/75"}`} />
-                </button>
-              ))}
-            </div>
+      {total > 1 && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" aria-label="Carousel controls">
+          <div className="pointer-events-auto flex max-w-[calc(100vw-1rem)] items-center overflow-x-auto rounded-full bg-black/25 p-0.5 backdrop-blur-sm">
+            {reducedMotion ? (
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full text-white" title="Autoplay disabled by reduced-motion preference">
+                <Pause className="size-3.5" aria-hidden />
+                <span className="sr-only">Carousel autoplay is disabled by your reduced-motion preference.</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setUserPaused((value) => !value)}
+                aria-label={userPaused ? "Resume carousel autoplay" : "Pause carousel autoplay"}
+                aria-pressed={userPaused}
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                {userPaused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
+              </button>
+            )}
+            {slides.map((slide, index) => (
+              <button
+                key={slide.id}
+                type="button"
+                onClick={() => goTo(index)}
+                aria-label={`Show campaign ${index + 1}`}
+                aria-pressed={displayIndex === index}
+                className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <span className={`block size-1.5 rounded-full transition-colors duration-200 ${displayIndex === index ? "bg-white" : "bg-white/45 hover:bg-white/75"}`} />
+              </button>
+            ))}
           </div>
+        </div>
       )}
     </section>
   );
@@ -255,6 +279,7 @@ function CampaignImage({ slide, eager }: { slide: HeroSlide; eager: boolean }) {
           alt={slide.alt}
           loading={eager ? "eager" : "lazy"}
           fetchPriority={eager ? "high" : "auto"}
+          draggable={false}
           className="size-full object-cover transition-transform duration-500 ease-out group-hover/slide:scale-[1.01] motion-reduce:transition-none motion-reduce:group-hover/slide:scale-100"
         />
       </picture>

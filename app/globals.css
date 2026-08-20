@@ -193,48 +193,43 @@
 }
 
 .hero-carousel-rail {
+  --slide-gap: 0.5rem;
+  --slide-width: calc(100% - 2.75rem);
   display: flex;
-  gap: 0.5rem;
-  overflow-x: auto;
+  overflow: hidden;
   padding-inline: 0.5rem;
-  scroll-behavior: smooth;
-  scroll-padding-inline: 0.5rem;
-  scroll-snap-type: x mandatory;
   scrollbar-width: none;
-  touch-action: pan-x pan-y;
-  overscroll-behavior-inline: contain;
+  touch-action: pan-y;
+  user-select: none;
 }
 
 .hero-carousel-rail::-webkit-scrollbar {
   display: none;
 }
 
+.hero-carousel-track {
+  display: flex;
+  gap: var(--slide-gap);
+  width: 100%;
+  will-change: transform;
+}
+
 .hero-carousel-slide {
   aspect-ratio: 4 / 5;
-  flex-basis: calc(100% - 2.75rem);
-  scroll-snap-stop: always;
+  width: var(--slide-width);
+  flex-basis: var(--slide-width);
+  flex-shrink: 0;
 }
 
 @media (min-width: 640px) {
   .hero-carousel-rail {
+    --slide-width: calc((100% - var(--slide-gap)) / 2);
     padding-inline: 0.125rem;
-    scroll-padding-inline: 0.125rem;
-  }
-
-  .hero-carousel-slide {
-    aspect-ratio: 4 / 5;
-    flex-basis: calc((100% - 0.5rem) / 2);
   }
 }
 
 @media (min-width: 1024px) {
-  .hero-carousel-slide {
-    flex-basis: calc((100% - 1rem) / 3);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
   .hero-carousel-rail {
-    scroll-behavior: auto;
+    --slide-width: calc((100% - (2 * var(--slide-gap))) / 3);
   }
 }

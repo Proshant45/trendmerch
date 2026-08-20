@@ -172,7 +172,7 @@ export function CustomerEditForm({ customer }: CustomerEditFormProps) {
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <span className="text-[10px] font-bold text-muted-foreground block uppercase tracking-wider">
+              <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">
                 Successful Orders
               </span>
               <span className="text-xl font-bold font-mono text-emerald-600">
@@ -181,7 +181,7 @@ export function CustomerEditForm({ customer }: CustomerEditFormProps) {
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-muted-foreground block uppercase tracking-wider">
+              <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">
                 Failed Deliveries
               </span>
               <span className="text-xl font-bold font-mono text-red-600">
@@ -190,10 +190,10 @@ export function CustomerEditForm({ customer }: CustomerEditFormProps) {
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-muted-foreground block uppercase tracking-wider">
+              <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">
                 Customer Joined
               </span>
-              <span className="text-xs font-semibold text-zinc-700">
+              <span className="text-xs font-semibold text-foreground">
                 {new Date(customer.created_at).toLocaleDateString()} at {new Date(customer.created_at).toLocaleTimeString()}
               </span>
             </div>

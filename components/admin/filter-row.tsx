@@ -84,6 +84,7 @@ export function FilterRow({
                     name={field.name}
                     defaultValue={field.defaultValue ?? ""}
                     placeholder={field.placeholder}
+                    aria-label={field.label ? undefined : (field.placeholder || field.name)}
                     className={`${inputClassName} ${
                       field.showIcon !== false ? "pl-8" : ""
                     } ${field.className ?? "w-full sm:w-60"}`}
@@ -104,7 +105,10 @@ export function FilterRow({
                       defaultValue={field.defaultValue ?? ""}
                       items={selectItems}
                     >
-                      <SelectTrigger className={`h-11 w-full min-w-[160px] sm:h-8 sm:w-fit ${field.className ?? ""}`}>
+                      <SelectTrigger
+                        aria-label={field.label ? undefined : (field.placeholder || field.name)}
+                        className={`h-11 w-full min-w-[160px] sm:h-8 sm:w-fit ${field.className ?? ""}`}
+                      >
                         <SelectValue placeholder={field.placeholder} />
                       </SelectTrigger>
                       <SelectContent align="start">

@@ -5,7 +5,10 @@ test("email login returns to a validated internal destination", async ({ page })
   await expect(page.getByRole("heading", { name: "Welcome Back" })).toBeVisible()
   await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible()
   await expect(page.getByRole("contentinfo")).toBeVisible()
-  await page.getByRole("link", { name: /continue with email/i }).click()
+  const emailLink = page.getByRole("link", { name: /continue with email/i })
+  if (await emailLink.count() > 0) {
+    await emailLink.click()
+  }
   await page.getByLabel("Email address", { exact: true }).fill("customer@example.com")
   await page.getByLabel("Password", { exact: true }).fill("password123")
   await page.getByRole("button", { name: "Sign in" }).click()
@@ -77,7 +80,12 @@ test("phone login and recovery complete their sequential flows", async ({ page }
 test("unsafe return paths fall back to account and mobile keyboard focus remains visible", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/login?returnTo=%2F%2Fevil.example")
-  await expect(page.getByRole("link", { name: /continue with email/i })).toHaveAttribute("href", /returnTo=%2Faccount/)
+  const emailLink = page.getByRole("link", { name: /continue with email/i })
+  if (await emailLink.count() > 0) {
+    await expect(emailLink).toHaveAttribute("href", /returnTo=%2Faccount/)
+  } else {
+    await expect(page.locator("input[name='returnTo']")).toHaveValue("/account")
+  }
   await page.keyboard.press("Tab")
   await expect(page.getByRole("link", { name: "TrendMerch", exact: true }).first()).toBeFocused()
   await expect(page.locator("main")).toHaveCSS("overflow-x", "hidden")

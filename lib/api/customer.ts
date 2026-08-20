@@ -217,6 +217,7 @@ export type CustomerCheckoutResponse = {
   coupon_type?: string
   coupon_discount: number
   coupon_shipping_discount: number
+  view_token?: string
   items: {
     product_name: string
     variant_label?: string
@@ -232,10 +233,11 @@ export type CustomerCheckoutResponse = {
   message: string
 }
 
-export async function checkoutReadyStock(token: string, input: CustomerCheckoutInput, idempotencyKey?: string) {
+export async function checkoutReadyStock(token?: string | null, input?: CustomerCheckoutInput, idempotencyKey?: string) {
+  if (!input) throw new Error("Checkout input is required")
   return apiFetch<CustomerCheckoutResponse>("/checkout/ready-stock", {
     method: "POST",
-    token,
+    token: token ?? undefined,
     headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
     body: JSON.stringify(input),
   })
@@ -344,16 +346,75 @@ export type ReadyStockQuoteResponse = {
   expires_at: string
 }
 
-export async function quoteReadyStock(token: string, input: ReadyStockQuoteInput) {
+export async function quoteReadyStock(token?: string | null, input?: ReadyStockQuoteInput) {
+  if (!input) throw new Error("Quote input is required")
   return apiFetch<ReadyStockQuoteResponse>("/checkout/ready-stock/quote", {
     method: "POST",
-    token,
+    token: token ?? undefined,
     body: JSON.stringify(input),
   })
 }
 
 export async function getMyOrder(token: string, id: string) {
   return apiFetch<CustomerOrderDetail>(`/customer/me/orders/${id}`, { token })
+}
+
+export type PublicOrderTrackingItem = {
+  product_name: string
+  variant_label?: string
+  unit_price: number
+  quantity: number
+  line_total: number
+}
+
+export type PublicOrderTrackingTimeline = {
+  status: string
+  label: string
+  description: string
+  timestamp?: string
+  completed: boolean
+  current: boolean
+}
+
+export type PublicOrderTrackingResponse = {
+  order_number: string
+  order_type: OrderType
+  order_status: OrderStatus
+  payment_status: PaymentStatus
+  delivery_status: DeliveryStatus
+  created_at: string
+  updated_at: string
+  subtotal: number
+  delivery_charge: number
+  discount: number
+  total: number
+  amount_due: number
+  advance_required: number
+  payment_plan: PaymentPlan
+  primary_payment_method?: string
+  delivery_zone: string
+  district?: string
+  area?: string
+  delivery_address: string
+  customer_name?: string
+  customer_phone_masked?: string
+  items: PublicOrderTrackingItem[]
+  timeline: PublicOrderTrackingTimeline[]
+}
+
+export async function trackOrderPublic(orderNumber: string, phone: string) {
+  return apiFetch<PublicOrderTrackingResponse>("/orders/track", {
+    query: {
+      order_number: orderNumber.trim(),
+      phone: phone.trim(),
+    },
+  })
+}
+
+export async function getGuestOrderDetails(orderId: string, viewToken?: string) {
+  return apiFetch<CustomerOrderDetail>(`/orders/view/${orderId}`, {
+    query: viewToken ? { token: viewToken } : undefined,
+  })
 }
 
 export type CustomerPaymentAttempt = { id: string; order_id: string; method: string; amount: number; status: string; external_reference?: string; rejection_reason?: string; rejection_note?: string; replaces_attempt_id?: string; correction_deadline?: string; created_at: string }

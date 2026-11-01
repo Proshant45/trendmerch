@@ -5,14 +5,14 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   allowedDevOrigins: ["192.168.0.106"],
   images: {
-    // Product images are served from the backend's R2 public bucket
-    // (R2_PUBLIC_BASE_URL). Tighten this to that specific CDN hostname once it
-    // is known; the wildcard lets next/image render remote product images in
-    // the meantime.
+    // Match the API's R2_PUBLIC_BASE_URL for public storefront media.
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "**",
+        hostname: "media.trendmerchbd.com",
+        port: "",
+        pathname: "/**",
+        search: "",
       },
     ],
   },

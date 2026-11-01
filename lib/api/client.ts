@@ -25,7 +25,9 @@ export class ApiError extends Error {
 
 function apiBaseUrl() {
   const configured =
-    process.env.NEXT_PUBLIC_API_BASE_URL ?? process.env.API_BASE_URL
+    typeof window === "undefined"
+      ? process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE_URL
+      : process.env.NEXT_PUBLIC_API_BASE_URL
   const base = (configured || DEFAULT_API_BASE_URL).replace(/\/+$/, "")
 
   return base.endsWith("/v1") ? base : `${base}/v1`

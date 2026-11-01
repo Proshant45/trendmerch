@@ -1,5 +1,7 @@
 # VPS Setup Guide — TrendMerch
 
+This is the historical VPS deployment guide. The current hosted setup is documented in [deployment.md](deployment.md); the GitHub workflows no longer deploy over SSH.
+
 This guide covers the one-time setup needed on your DigitalOcean VPS and both GitHub repos before the CD pipelines can deploy automatically.
 
 Both repos (`trendmerch-api` and `trendmerch-web`) deploy to the same VPS and share the same SSH key and Docker network.

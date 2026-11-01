@@ -7,7 +7,8 @@ Production configuration:
 | Bucket | `trendmerch` |
 | Storage class | Standard |
 | Public custom domain | `https://media.trendmerchbd.com` |
-| Current storefront origin | `https://trendmerch-web.vercel.app` |
+| Production storefront origin | `https://www.trendmerchbd.com` |
+| Additional deployment origin | `https://trendmerch-web.vercel.app` |
 | R2 region/signing region | `auto` |
 | Signed upload lifetime | `15m` |
 
@@ -24,7 +25,10 @@ Bucket CORS policy:
 ```json
 [
   {
-    "AllowedOrigins": ["https://trendmerch-web.vercel.app"],
+    "AllowedOrigins": [
+      "https://www.trendmerchbd.com",
+      "https://trendmerch-web.vercel.app"
+    ],
     "AllowedMethods": ["GET", "HEAD", "PUT"],
     "AllowedHeaders": ["Content-Type"],
     "ExposeHeaders": ["ETag"],
@@ -34,6 +38,16 @@ Bucket CORS policy:
 ```
 
 When adding a storefront custom domain, add its exact origin to this policy and to Heroku's `CORS_ALLOWED_ORIGINS`. A frontend origin belongs in these lists; the media hostname does not need to be its own allowed origin. Avoid broad wildcard origins for uploads.
+
+The copyable policy is versioned at [`deploy/r2-cors.json`](../deploy/r2-cors.json). Object Read & Write credentials cannot manage bucket CORS; change this policy through Cloudflare's bucket Settings page or a separately authorized management credential.
+
+Check all configured storefront origins after each domain change:
+
+```bash
+python3 scripts/check-r2-cors.py --endpoint "$R2_ENDPOINT_URL"
+```
+
+The check sends OPTIONS requests only and returns non-zero if any origin, PUT method or Content-Type header is denied. It neither uploads an image nor needs the R2 secret key.
 
 Sources: [Cloudflare CORS](https://developers.cloudflare.com/r2/buckets/cors/), [R2 token permissions](https://developers.cloudflare.com/r2/api/tokens/), [public custom domains](https://developers.cloudflare.com/r2/buckets/public-buckets/).
 
@@ -56,7 +70,7 @@ The frontend's `next.config.ts` allows remote image optimization from `media.tre
 
 ## Acceptance check
 
-Verified on 1 November 2026 using a temporary PNG and the production Go image signer:
+Initially verified on 1 November 2026 from `https://trendmerch-web.vercel.app` using a temporary PNG and the production Go image signer:
 
 - A signed PUT URL was generated for bucket `trendmerch`.
 - Upload preflight allowed the exact storefront origin, PUT and Content-Type.
@@ -66,3 +80,5 @@ Verified on 1 November 2026 using a temporary PNG and the production Go image si
 - The temporary test object was deleted using its exact object key; no catalogue record was created.
 
 This checks the storage/network path. To verify the complete admin workflow, upload a real image through the admin panel and confirm its metadata is saved and the image appears on the intended page.
+
+A later upload from `https://www.trendmerchbd.com` reproduced a preflight rejection on both R2 and the API while the Vercel origin still passed. Heroku's allowed origins were updated to include www. Apply the versioned bucket policy in Cloudflare and rerun the preflight check before treating the custom domain as verified.

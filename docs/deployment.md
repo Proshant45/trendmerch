@@ -44,7 +44,7 @@ Use an empty dedicated database/project for the initial migration chain. Existin
 4. Generate separate random values for `JWT_SECRET` and `OTP_PEPPER`, for example by running `openssl rand -hex 32` twice.
 5. Put the session-pooler URL in `DATABASE_URL`. Start with the small connection pool from the example. Keep database credentials exclusively on the API host.
 6. If using a restricted runtime role, set `DATABASE_MIGRATION_URL` to a DDL-capable connection. Otherwise leave it unset and release migrations use `DATABASE_URL`.
-7. Set `CORS_ALLOWED_ORIGINS` to the exact initial Vercel origin, such as `https://trendmerch.vercel.app`, then update it if a custom domain is added. Separate multiple origins with commas. No trailing paths or `/`.
+7. Set `CORS_ALLOWED_ORIGINS` to `https://www.trendmerchbd.com,https://trendmerch-web.vercel.app`. Update both the API and bucket CORS policies when adding a storefront domain. Separate API origins with commas, without trailing paths or `/`.
 
 `scripts/migrate.sh` accepts only forward migration execution and supplies its URL to Goose through environment variables rather than command-line arguments. The schema-version table defaults to `public.goose_db_version`. If a database already uses a different Goose version table, identify and configure that table before release rather than creating a second migration history.
 

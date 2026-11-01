@@ -34,4 +34,5 @@ docs
 .impeccable
 .agents
 .github
-scripts
+scripts/*
+!scripts/migrate.sh

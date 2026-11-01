@@ -10,6 +10,10 @@ This project follows a domain-driven modular monolith architecture with clean re
 
 Key decision records: [docs/adr/](docs/adr/). Ready-stock completion rules: [docs/specs/ready-stock-lifecycle.md](docs/specs/ready-stock-lifecycle.md). Schema: [docs/database-schema.md](docs/database-schema.md).
 
+## Deployment
+
+The hosted setup uses Heroku for the API, Supabase for PostgreSQL and Vercel for the web. Follow [the deployment runbook](docs/deployment.md) and [Heroku environment reference](.env.heroku.example). The Docker image includes automatic release migrations and a first-admin bootstrap command. GitHub Actions runs checks; the hosting providers' Git integrations own deployments.
+
 ## Getting Started
 
 These instructions will get you a copy of the project up and running on your local machine for development and testing purposes. See deployment for notes on how to deploy the project on a live system.

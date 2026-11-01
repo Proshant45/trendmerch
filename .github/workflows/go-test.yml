@@ -22,38 +22,5 @@ jobs:
       - name: PostgreSQL integration tests
         run: make itest
 
-  deploy:
-    # Only deploy on pushes to main, after tests pass
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    concurrency:
-      group: trendmerch-api-production
-      cancel-in-progress: false
-    steps:
-      - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1.2.2
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          fingerprint: ${{ secrets.VPS_FINGERPRINT }}
-          command_timeout: 30m
-          script: |
-            set -eu
-            cd /opt/trendmerch-api
-
-            git pull --ff-only origin main
-            docker compose up -d --build --remove-orphans
-
-            attempt=1
-            until docker compose exec -T app sh -c 'wget -q -O /dev/null "http://127.0.0.1:${PORT}/health"'; do
-              if [ "$attempt" -ge 30 ]; then
-                docker compose logs --tail=200 app migrate psql_trendmerch
-                exit 1
-              fi
-
-              attempt=$((attempt + 1))
-              sleep 2
-            done
+  # Deployment is owned by Heroku's GitHub integration. Enable
+  # "Wait for CI to pass before deploy" for main; heroku.yml runs migrations.

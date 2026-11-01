@@ -333,7 +333,12 @@ func (s *Server) HelloWorldHandler(c *gin.Context) {
 }
 
 func (s *Server) healthHandler(c *gin.Context) {
-	c.JSON(http.StatusOK, s.db.Health())
+	health := s.db.Health()
+	status := http.StatusOK
+	if health["status"] != "up" {
+		status = http.StatusServiceUnavailable
+	}
+	c.JSON(status, health)
 }
 
 func (s *Server) authMiddleware() gin.HandlerFunc {

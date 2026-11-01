@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"trendmerch-api/internal/admin"
@@ -20,6 +21,10 @@ func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("load config", "error", err)
+		os.Exit(1)
+	}
+	if strings.EqualFold(os.Getenv("APP_ENV"), "production") {
+		slog.Error("default development users cannot be seeded in production; use bootstrap-admin")
 		os.Exit(1)
 	}
 

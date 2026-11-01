@@ -23,7 +23,9 @@ tmp/
 .idea
 
 # .env file
-.env
+.env*
+!.env.example
+!.env.heroku.example
 
 # Project build
 main

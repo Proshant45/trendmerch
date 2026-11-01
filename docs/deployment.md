@@ -36,7 +36,7 @@ Configure Preview variables separately. Prefer a staging API/database for previe
 
 Set Heroku's `CORS_ALLOWED_ORIGINS` to the exact storefront origin, plus any deliberate additional origins. For a new custom domain, update this setting and the frontend site URL, and redeploy the frontend.
 
-R2 uses bucket `trendmerch` and public media origin `https://media.trendmerchbd.com`. Bucket CORS allows `https://trendmerch-web.vercel.app` to upload with `PUT` and `Content-Type`. Product uploads use the existing direct-to-R2 flow. `next.config.ts` permits remote image optimization only from that HTTPS media hostname, without custom ports or query strings. Update the API public base URL and frontend allowlist together if the media domain changes.
+R2 uses bucket `trendmerch` and public media origin `https://media.trendmerchbd.com`. Bucket CORS must allow both `https://www.trendmerchbd.com` and `https://trendmerch-web.vercel.app` to upload with `PUT` and `Content-Type`. Add the same storefront origins to API CORS. Product uploads use the existing direct-to-R2 flow. `next.config.ts` permits remote image optimization only from that HTTPS media hostname, without custom ports or query strings. Update the API public base URL and frontend allowlist together if the media domain changes.
 
 Admin/customer session cookies stay on the frontend origin. Server code sends JWTs to the API, so a shared cookie domain with Heroku is unnecessary.
 

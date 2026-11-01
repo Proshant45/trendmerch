@@ -54,7 +54,7 @@ Source: [Heroku Docker manifest and release configuration](https://devcenter.her
 
 Production startup requires SMTP even if the initial storefront has no products. With Resend SMTP, use `smtp.resend.com`, port `587`, username `resend`, the provider API key as `SMTP_PASSWORD`, `SMTP_TLS_MODE=starttls`, and a sender at your verified domain. Set `SMS_OTP_ENABLED=false`; a production phone-OTP sender is not implemented. Source: [Resend SMTP setup](https://resend.com/docs/send-with-smtp).
 
-R2 is optional for initial startup. Product uploads need the existing `R2_*` settings. Configure bucket CORS for the exact frontend origin, allow `PUT` and the `Content-Type` header, and configure a public media base URL. The browser uploads directly to R2. Heroku disks are not used for persistent media.
+R2 uses bucket `trendmerch` and public media base URL `https://media.trendmerchbd.com`. The browser uploads directly to R2. Heroku disks are not used for persistent media. See [the R2 runbook](r2-setup.md) for bucket CORS, credentials, environment variables and verification.
 
 Keep `PATHAO_ENABLED=false` until the production courier credentials, webhook secret and token-encryption key have been configured. Sentry is optional.
 

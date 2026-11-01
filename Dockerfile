@@ -21,7 +21,8 @@ COPY --from=build /app/main /app/main
 COPY --from=build /app/bootstrap-admin /app/bootstrap-admin
 COPY --from=build /usr/local/bin/goose /usr/local/bin/goose
 COPY --from=build /app/db/migrations /app/db/migrations
-COPY --chmod=755 scripts/migrate.sh /app/bin/migrate
+COPY scripts/migrate.sh /app/bin/migrate
+RUN chmod 755 /app/bin/migrate
 USER app
 EXPOSE 8080
 CMD ["./main"]

@@ -1,0 +1,16 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 600 420"
+  role="img"
+  aria-labelledby="title description"
+>
+  <title id="title">TrendMerch mark</title>
+  <desc id="description">
+    A geometric folded garment mark with a hidden letter T.
+  </desc>
+
+  <g fill="#17191C">
+    <path d="M48 86 328 20l224 68-414 116 78 29v76L48 252Z" />
+    <path d="m302 220 218-62v164l-218 70Z" />
+  </g>
+</svg>

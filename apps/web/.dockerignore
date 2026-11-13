@@ -1,0 +1,40 @@
+# dependencies
+node_modules
+
+# next.js build output
+.next
+.next-playwright
+out
+
+# version control
+.git
+.gitignore
+
+# testing
+coverage
+test-results
+playwright-report
+e2e
+tests
+
+# editor / IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# env files (injected via compose, not baked into image)
+.env*
+!.env.production.example
+
+# misc
+.DS_Store
+*.md
+!README.md
+plans
+docs
+.claude
+.codex
+.impeccable
+.agents
+.github

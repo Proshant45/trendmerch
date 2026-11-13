@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-15T14:18:01+06:00",
+  "title": "Design System: TrendMerch",
+  "extensions": {
+    "colorMeta": {
+      "brand-accent": { "role": "primary", "displayName": "Cobalt Signal", "canonical": "oklch(0.55 0.17 255)", "tonalRamp": ["#011A3A", "#023265", "#054C94", "#0961BB", "#2279DC", "#4699FE", "#6CC0FF", "#93E8FF"] },
+      "brand-accent-ink": { "role": "primary", "displayName": "Cobalt Ink", "canonical": "oklch(0.5 0.15 255)", "tonalRamp": ["#011A3A", "#023265", "#054C94", "#0961BB", "#2279DC", "#4699FE", "#6CC0FF", "#93E8FF"] },
+      "success": { "role": "semantic", "displayName": "Verified Green", "canonical": "oklch(0.52 0.13 152)", "tonalRamp": ["#011C08", "#053817", "#0B5727", "#157E3C", "#319751", "#54B66E", "#7CDD93", "#9DFFB3"] },
+      "background": { "role": "neutral", "displayName": "Clean Surface", "canonical": "oklch(1 0 0)", "tonalRamp": ["#262626", "#4A4A4A", "#707070", "#979797", "#B9B9B9", "#D4D4D4", "#EAEAEA", "#FFFFFF"] },
+      "primary": { "role": "primary", "displayName": "Working Ink", "canonical": "oklch(0.205 0 0)", "tonalRamp": ["#101010", "#202020", "#303030", "#4D4D4D", "#6D6D6D", "#909090", "#B7B7B7", "#E4E4E4"] },
+      "destructive": { "role": "semantic", "displayName": "Correction Red", "canonical": "oklch(0.577 0.245 27.325)", "tonalRamp": ["#3D0010", "#70001D", "#A4002B", "#D90036", "#F05269", "#FF8999", "#FFBCC5", "#FFE3E7"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Commerce Display", "purpose": "Concept, collection, product, and drop headings." },
+      "headline": { "displayName": "Product Headline", "purpose": "Merchandise and section titles." },
+      "body": { "displayName": "Trustworthy Body", "purpose": "Product-specific details, fulfilment guidance, and checkout content." },
+      "label": { "displayName": "Compact Label", "purpose": "Price metadata, fulfilment labels, and navigation groups." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "standard-state", "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Short state feedback for controls and overlays." },
+      { "name": "panel-enter", "value": "300ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Sheet and toast entrance only." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    { "name": "Primary Button", "kind": "button", "refersTo": "button-primary", "description": "High-commitment action in the compact admin workflow.", "html": "<button class=\"ds-btn-primary\">Save changes</button>", "css": ".ds-btn-primary { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: var(--primary, #303030); color: var(--primary-foreground, #fafafa); font: 500 14px/1 Geist, Arial, sans-serif; cursor: pointer; transition: background-color 200ms cubic-bezier(.16,1,.3,1), transform 200ms cubic-bezier(.16,1,.3,1); } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary, #303030), transparent 20%); } .ds-btn-primary:focus-visible { outline: 3px solid color-mix(in oklch, var(--ring, #aaa), transparent 50%); outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); }" },
+    { "name": "Outline Button", "kind": "button", "refersTo": "button-outline", "description": "Supporting action that remains quiet beside a primary action.", "html": "<button class=\"ds-btn-outline\">Cancel</button>", "css": ".ds-btn-outline { height: 32px; padding: 0 10px; border: 1px solid var(--border, #e8e8e8); border-radius: 8px; background: var(--background, #fff); color: var(--foreground, #202020); font: 500 14px/1 Geist, Arial, sans-serif; cursor: pointer; transition: background-color 200ms cubic-bezier(.16,1,.3,1); } .ds-btn-outline:hover { background: var(--muted, #f7f7f7); } .ds-btn-outline:focus-visible { outline: 3px solid color-mix(in oklch, var(--ring, #aaa), transparent 50%); outline-offset: 2px; }" },
+    { "name": "Text Field", "kind": "input", "refersTo": "input-default", "description": "A compact field with an explicit accessible focus state.", "html": "<label class=\"ds-field\">Product name<input class=\"ds-input\" placeholder=\"e.g. Chaos Dhaka Tee\" /></label>", "css": ".ds-field { display: grid; gap: 6px; color: var(--foreground, #202020); font: 600 12px/1.25 Geist, Arial, sans-serif; } .ds-input { height: 36px; padding: 0 10px; border: 1px solid var(--input, #e8e8e8); border-radius: 8px; background: var(--background, #fff); color: var(--foreground, #202020); font: 400 14px/1 Geist, Arial, sans-serif; } .ds-input::placeholder { color: #747474; opacity: 1; } .ds-input:focus { outline: 1px solid var(--brand-accent-ink, #1762b6); border-color: var(--brand-accent-ink, #1762b6); }" },
+    { "name": "Operational Card", "kind": "card", "refersTo": "card-default", "description": "A flat, bounded information surface for operational summaries.", "html": "<section class=\"ds-card\"><strong>Orders awaiting confirmation</strong><span>Review payment and stock before confirming.</span></section>", "css": ".ds-card { display: grid; gap: 8px; padding: 16px; border-radius: 14px; background: var(--card, #fff); color: var(--card-foreground, #202020); box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground, #202020) 10%, transparent); font: 400 14px/1.5 Geist, Arial, sans-serif; } .ds-card strong { font-weight: 600; } .ds-card span { color: var(--muted-foreground, #747474); }" },
+    { "name": "Current Navigation Item", "kind": "nav", "refersTo": "nav-active", "description": "The current operations area in the admin sidebar.", "html": "<a class=\"ds-nav-item\" href=\"#\">Orders</a>", "css": ".ds-nav-item { display: flex; align-items: center; height: 40px; gap: 12px; padding: 0 12px; border-radius: 6px; background: var(--foreground, #202020); color: var(--background, #fff); font: 600 14px/1 Geist, Arial, sans-serif; text-decoration: none; } .ds-nav-item:hover { background: color-mix(in oklch, var(--foreground, #202020), transparent 12%); } .ds-nav-item:focus-visible { outline: 2px solid var(--brand-accent-ink, #1762b6); outline-offset: 2px; }" },
+    { "name": "Status Badge", "kind": "chip", "refersTo": "status-badge", "description": "A compact status label that always relies on text as well as color.", "html": "<span class=\"ds-status\">Pending verification</span>", "css": ".ds-status { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 999px; background: var(--muted, #f7f7f7); color: var(--foreground, #202020); font: 600 12px/1 Geist, Arial, sans-serif; }" },
+    { "name": "Product Card", "kind": "card", "refersTo": "product-card", "description": "Image-led storefront card with concise availability and price information.", "html": "<article class=\"ds-product\"><div class=\"ds-product-image\"><span>PRODUCT IMAGE</span><b>Ready stock</b></div><a href=\"#\">Rickshaw Art Tote</a><strong>৳ 649</strong></article>", "css": ".ds-product { display: grid; gap: 10px; width: 240px; color: var(--foreground, #202020); font: 400 14px/1.4 Geist, Arial, sans-serif; } .ds-product-image { position: relative; display: grid; place-items: center; aspect-ratio: 4/5; overflow: hidden; background: var(--secondary, #f7f7f7); color: var(--muted-foreground, #747474); font-size: 11px; } .ds-product-image b { position: absolute; bottom: 8px; left: 8px; padding: 4px 6px; background: var(--foreground, #202020); color: var(--background, #fff); font-size: 11px; } .ds-product a { color: inherit; font-weight: 500; text-decoration: none; } .ds-product a:hover { text-decoration: underline; } .ds-product a:focus-visible { outline: 2px solid var(--brand-accent-ink, #1762b6); outline-offset: 2px; } .ds-product strong { font-weight: 700; }" }
+  ],
+  "narrative": {
+    "northStar": "The Trend-to-Merch Studio",
+    "overview": "TrendMerch turns fast-moving cultural ideas into physical merchandise. The visual language pairs expressive concept and product imagery with precise, dependable commerce information. Clean white surfaces and Working Ink establish hierarchy; cobalt appears only where an operational distinction or next step benefits from it.",
+    "keyCharacteristics": ["Concept and product imagery establish cultural relevance and physical quality.", "Stable product categories stay separate from fast-changing inspiration.", "Relevant product specifications, price, fulfilment, and delivery information appear before checkout.", "Tonal hierarchy with crisp one-pixel boundaries and calm feedback."],
+    "rules": [
+      { "name": "The Earned Accent Rule", "body": "Working Ink establishes hierarchy first. Cobalt Signal is supporting emphasis, not a default fill for every selected state, link, star, badge, or button. Verified Green is reserved for confirmation and payment-verification states only.", "section": "colors" },
+      { "name": "The Trust-First Rule", "body": "Use type weight and tonal contrast to clarify the product, price, fulfilment type, and next step before adding color.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Surface elevation must explain a relationship or an interaction state.", "section": "elevation" }
+    ],
+    "dos": ["Do use Working Ink (#303030) for primary actions and essential high-emphasis content.", "Do let black-and-white hierarchy do most of the work and reserve Cobalt Signal (#1570D1) for earned operational emphasis.", "Do show merchandise type, relevant options and specifications, price, fulfilment, and delivery information before checkout.", "Do keep product categories separate from concepts and inspiration."],
+    "donts": ["Don't treat streetwear, anime, or cyberpunk as the whole identity.", "Don't recreate a cluttered legacy back office.", "Don't make the system feel like a generic marketplace through excessive badges, unnecessary micro-copy, or interchangeable ecommerce UI.", "Don't make every product inherit apparel language, size guides, fabric specifications, or size/color controls.", "Don't treat a trending entertainment or meme reference as proof that it is legally safe to publish."]
+  }
+}

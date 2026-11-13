@@ -29,9 +29,11 @@ future work should use `apps/web`. Historical frontend commits retain their old 
 use `git log 7d674aa -- path/in/web` to inspect that pre-import history.
 
 The local directory is still named `trendmerch-api` to preserve this workspace and its
-remote. Renaming the directory or GitHub repository is optional and does not affect this
-layout. The migration branch is `codex/monorepo`; remote names and production integrations
-have not been changed.
+workspace. The canonical private repository is now
+[Proshant45/trendmerch](https://github.com/Proshant45/trendmerch), with the monorepo on
+`main`. `origin` points there; `legacy-api` retains the old API remote. The original API
+main branch is preserved locally as `legacy/api-main`, and `codex/monorepo` retains the
+completed migration commit. Hosting integrations have not been changed.
 
 ## Build and deployment paths
 
@@ -64,6 +66,7 @@ have not been changed.
 5. Merge the approved change, verify API health, admin login, storefront, checkout, and
    direct media upload. Stop new development in the old frontend repository afterward.
 
-No push, repository rename, provider-setting change, or production deployment is part of
-the local filesystem migration. Existing separate deployments keep serving their last
-published versions until the hosting cutover is done.
+The initial filesystem migration was local. At the subsequent publishing step, the
+private `Proshant45/trendmerch` repository was created for the monorepo. The original
+repositories were not renamed or deleted. Provider settings and production deployments
+remain unchanged until the hosting cutover is done.

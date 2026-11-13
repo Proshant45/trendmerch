@@ -1,5 +1,7 @@
 # TrendMerch
 
+Canonical repository: [Proshant45/trendmerch](https://github.com/Proshant45/trendmerch).
+
 Bangladesh-focused merchandise commerce: a Go modular monolith and a Next.js admin panel/storefront in one repository.
 
 | Directory | Owns |

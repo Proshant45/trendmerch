@@ -28,8 +28,7 @@ The original sibling web checkout was left intact. It is now a migration source/
 future work should use `apps/web`. Historical frontend commits retain their old root paths;
 use `git log 7d674aa -- path/in/web` to inspect that pre-import history.
 
-The local directory is still named `trendmerch-api` to preserve this workspace and its
-workspace. The canonical private repository is now
+The local directory remains named `trendmerch-api` so existing workspace paths keep working. The canonical private repository is now
 [Proshant45/trendmerch](https://github.com/Proshant45/trendmerch), with the monorepo on
 `main`. `origin` points there; `legacy-api` retains the old API remote. The original API
 main branch is preserved locally as `legacy/api-main`, and `codex/monorepo` retains the

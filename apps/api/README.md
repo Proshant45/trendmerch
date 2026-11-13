@@ -1,4 +1,7 @@
-# Project trendmerch-api
+# TrendMerch API
+
+This Go module lives in `apps/api` in the [TrendMerch monorepo](../../README.md).
+Run the commands below from this directory; root Make targets coordinate both apps.
 
 TrendMerch backend API: Bangladesh-focused social-commerce for ready-stock and preorder T-shirts. Go modular monolith over PostgreSQL.
 

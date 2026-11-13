@@ -48,9 +48,19 @@ test("browser checkout, quote, COD submission and confirmation reserve real stoc
     await page.getByRole("button", { name: "Add to cart" }).click()
     await page.goto("/checkout")
     await expect(page.getByRole("heading", { name: "Order Summary" })).toBeVisible()
+    const savedName = `E2E Updated Customer ${attempt}`
+    const savedAddress = `E2E Updated Address ${attempt}`
+    await page.locator("#name").fill(savedName)
+    await page.locator("#address").fill(savedAddress)
     await page.getByRole("button", { name: /place cash order/i }).click()
     await expect(page).toHaveURL(/\/checkout\/success\?order=/)
     const orderId = new URL(page.url()).searchParams.get("order")!
+    await expect.poll(async () => {
+      const profile = await request.get(`${apiBase}/v1/customer/me`, { headers: customerHeaders() })
+      expect(profile.ok()).toBeTruthy()
+      const body = await profile.json()
+      return { name: body.name, address: body.default_address, email: body.email }
+    }).toEqual({ name: savedName, address: savedAddress, email: "e2e-customer@example.test" })
     expect((await command(request, orderId, "confirm")).ok()).toBeTruthy()
     const reserved = await inventory(request)
     expect(reserved.on_hand_quantity).toBe(before.on_hand_quantity)
@@ -104,4 +114,19 @@ test("cancellation releases and dispatch consumes exactly once", async ({ reques
   expect((await command(request, dispatched, "dispatch", key)).ok()).toBeTruthy()
   expect(await inventory(request)).toMatchObject({ on_hand_quantity: afterDispatch.on_hand_quantity, reserved_quantity: afterDispatch.reserved_quantity })
   await reconcile(request)
+})
+
+test("account profile updates preserve the immutable account email", async ({ page, request }) => {
+  await page.context().addCookies([{ name: "trendmerch_customer_token", value: customerToken!, domain: "127.0.0.1", path: "/", httpOnly: true, sameSite: "Lax" }])
+  await page.goto("/account")
+  await expect(page.getByLabel("Email address", { exact: true })).toHaveAttribute("readonly", "")
+  await expect(page.getByLabel("Email address", { exact: true })).toHaveValue("e2e-customer@example.test")
+  await page.locator("#name").fill("Updated through account")
+  await page.getByRole("button", { name: "Save profile details" }).click()
+  await expect.poll(async () => {
+    const response = await request.get(`${apiBase}/v1/customer/me`, { headers: customerHeaders() })
+    expect(response.ok()).toBeTruthy()
+    const body = await response.json()
+    return { name: body.name, email: body.email }
+  }).toEqual({ name: "Updated through account", email: "e2e-customer@example.test" })
 })

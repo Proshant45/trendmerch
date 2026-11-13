@@ -94,3 +94,29 @@ func newAdminUserRouter(actorID string, actorRole string, handler *Handler) *gin
 	router.PUT("/users/:id/password", handler.UpdateUserPassword)
 	return router
 }
+
+func TestPermissionMiddlewareUsesCurrentActiveUserPermissions(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newFakeRepository()
+	user := createTestUser(t, repo, "Admin", "permission@example.test", UserRoleAdmin, UserStatusActive, "irrelevant")
+	handler := NewHandler(NewService(repo))
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("user_id", user.ID); c.Next() })
+	router.GET("/protected", handler.RequirePermission(PermissionCatalogManage), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	check := func(want int) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/protected", nil))
+		if response.Code != want {
+			t.Fatalf("status=%d want=%d", response.Code, want)
+		}
+	}
+	check(http.StatusForbidden)
+	repo.permissions[user.ID] = []string{PermissionCatalogManage}
+	check(http.StatusNoContent)
+	repo.permissions[user.ID] = nil
+	check(http.StatusForbidden)
+	repo.permissions[user.ID] = []string{PermissionCatalogManage}
+	repo.users[user.Email].Status = UserStatusInactive
+	check(http.StatusForbidden)
+}

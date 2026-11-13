@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Repository layout superseded by [the monorepo decision](../../../../docs/monorepo.md); the modular monolith decision remains in force.
 
 ## Context
 

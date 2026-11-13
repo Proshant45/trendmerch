@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"fmt"
-	"github.com/gin-gonic/gin"
 	"net/http"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"trendmerch-api/internal/database"
 	"trendmerch-api/internal/documents"
 	"trendmerch-api/internal/drops"
+	"trendmerch-api/internal/inventory"
 	"trendmerch-api/internal/notices"
 	"trendmerch-api/internal/orders"
 	"trendmerch-api/internal/reviews"
@@ -34,6 +34,7 @@ type Server struct {
 	catalogHandler   *catalog.Handler
 	dropsHandler     *drops.Handler
 	ordersHandler    *orders.Handler
+	inventoryHandler *inventory.Handler
 	customerHandler  *customer.Handler
 	reviewsHandler   *reviews.Handler
 	documentsHandler *documents.Handler
@@ -44,22 +45,6 @@ type Server struct {
 	dashboardHandler *dashboard.Handler
 	jwtManager       *auth.JWTManager
 	authService      auth.Service
-}
-
-func (s *Server) requirePermission(permission string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		userID, ok := auth.GetUserID(c)
-		if !ok {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
-			return
-		}
-		var count int64
-		if err := s.db.DB().WithContext(c.Request.Context()).Table("admin_permissions").Where("user_id = ? AND permission = ?", userID, permission).Count(&count).Error; err != nil || count == 0 {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
-			return
-		}
-		c.Next()
-	}
 }
 
 func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler, adminHandler *admin.Handler, catalogHandler *catalog.Handler, dropsHandler *drops.Handler, ordersHandler *orders.Handler, customerHandler *customer.Handler, reviewsHandler *reviews.Handler, documentsHandler *documents.Handler, courierHandler *courier.Handler, noticesHandler *notices.AdminHandler, jwtManager *auth.JWTManager, authService auth.Service) (*http.Server, error) {
@@ -109,6 +94,7 @@ func New(cfg config.ServerConfig, db database.Service, authHandler *auth.Handler
 		catalogHandler:   catalogHandler,
 		dropsHandler:     dropsHandler,
 		ordersHandler:    ordersHandler,
+		inventoryHandler: inventory.NewHandler(inventory.NewService(inventory.NewSQLStore(db.DB())), inventory.NewReadService(inventory.NewReadRepository(db.DB()))),
 		customerHandler:  customerHandler,
 		reviewsHandler:   reviewsHandler,
 		documentsHandler: documentsHandler,

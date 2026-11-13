@@ -23,6 +23,8 @@ export default defineConfig({
     url: "http://127.0.0.1:3101",
     reuseExistingServer: false,
     env: {
+      NEXT_DIST_DIR: ".next-playwright-real",
+      NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3101",
       NEXT_PUBLIC_API_BASE_URL: apiBaseURL,
       API_BASE_URL: apiBaseURL,
     },

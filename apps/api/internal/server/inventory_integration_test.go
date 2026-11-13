@@ -25,6 +25,7 @@ import (
 	"trendmerch-api/internal/catalog"
 	"trendmerch-api/internal/customer"
 	"trendmerch-api/internal/drops"
+	"trendmerch-api/internal/inventory"
 	"trendmerch-api/internal/orders"
 	"trendmerch-api/internal/reviews"
 )
@@ -61,14 +62,14 @@ func TestInventoryAndVariantMerchandisingHTTP(t *testing.T) {
 	}
 	variantID := product.Variants[0].ID
 
-	s := &Server{db: integrationDatabase{db: db}}
+	s := &Server{inventoryHandler: inventory.NewHandler(inventory.NewService(inventory.NewSQLStore(db)), inventory.NewReadService(inventory.NewReadRepository(db)))}
 	router := gin.New()
 	router.Use(func(c *gin.Context) { c.Set("user_id", adminID); c.Next() })
-	router.POST("/inventory/adjustments", s.adjustInventory)
-	router.GET("/inventory/variants", s.inventoryVariants)
-	router.GET("/inventory/reconciliation", s.inventoryReconciliation)
-	router.GET("/inventory/movements", s.inventoryMovements)
-	router.GET("/inventory/reservations", s.inventoryReservations)
+	router.POST("/inventory/adjustments", s.inventoryHandler.Adjust)
+	router.GET("/inventory/variants", s.inventoryHandler.Variants)
+	router.GET("/inventory/reconciliation", s.inventoryHandler.Reconciliation)
+	router.GET("/inventory/movements", s.inventoryHandler.Movements)
+	router.GET("/inventory/reservations", s.inventoryHandler.Reservations)
 	catalogHandler := catalog.NewHandler(catalog.NewService(repo))
 	router.PUT("/variants/:id/merchandising", catalogHandler.UpdateVariantMerchandising)
 
@@ -269,17 +270,18 @@ func newInventoryIntegrationServer(t *testing.T, db *gorm.DB, adminID string) (*
 		t.Fatal(err)
 	}
 	return &Server{
-		db:              integrationDatabase{db: db},
-		corsOrigins:     []string{"http://localhost"},
-		authHandler:     auth.NewHandler(authService),
-		adminHandler:    admin.NewHandler(adminService),
-		catalogHandler:  catalog.NewHandler(catalogService),
-		dropsHandler:    drops.NewHandler(dropsService),
-		ordersHandler:   ordersHandler,
-		customerHandler: customer.NewHandler(customerService),
-		reviewsHandler:  reviews.NewHandler(reviewsService),
-		jwtManager:      jwtManager,
-		authService:     authService,
+		db:               integrationDatabase{db: db},
+		inventoryHandler: inventory.NewHandler(inventory.NewService(inventory.NewSQLStore(db)), inventory.NewReadService(inventory.NewReadRepository(db))),
+		corsOrigins:      []string{"http://localhost"},
+		authHandler:      auth.NewHandler(authService),
+		adminHandler:     admin.NewHandler(adminService),
+		catalogHandler:   catalog.NewHandler(catalogService),
+		dropsHandler:     drops.NewHandler(dropsService),
+		ordersHandler:    ordersHandler,
+		customerHandler:  customer.NewHandler(customerService),
+		reviewsHandler:   reviews.NewHandler(reviewsService),
+		jwtManager:       jwtManager,
+		authService:      authService,
 	}, token
 }
 

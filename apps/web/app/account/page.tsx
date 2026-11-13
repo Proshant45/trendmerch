@@ -94,7 +94,6 @@ function AccountDashboard() {
   // Profile Edit fields state
   const [profileForm, setProfileForm] = useState({
     name: "",
-    email: "",
     default_district: "",
     default_area: "",
     default_address: "",
@@ -109,7 +108,6 @@ function AccountDashboard() {
           setCustomer(auth.user)
           setProfileForm({
             name: auth.user.name || "",
-            email: auth.user.email || "",
             default_district: auth.user.default_district || "",
             default_area: auth.user.default_area || "",
             default_address: auth.user.default_address || "",
@@ -241,11 +239,14 @@ function AccountDashboard() {
                 type="email"
                 id="email"
                 name="email"
-                value={profileForm.email}
-                onChange={handleInputChange}
-                placeholder="you@example.com"
+                value={customer?.email ?? ""}
+                readOnly
+                aria-describedby="account-email-help"
                 className={inputClass}
               />
+              <p id="account-email-help" className="text-xs text-muted-foreground">
+                Account email cannot be changed here.
+              </p>
             </div>
 
             {/* District & Area */}

@@ -1,3 +1,5 @@
+name: trendmerch-api
+
 services:
   app:
     build:

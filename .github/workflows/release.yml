@@ -16,7 +16,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6
@@ -24,6 +25,6 @@ jobs:
           distribution: goreleaser
           version: "~> v2"
           args: release --clean
-          workdir: ./
+          workdir: apps/api
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

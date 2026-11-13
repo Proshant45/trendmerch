@@ -50,7 +50,7 @@ func main() {
 		`INSERT INTO categories(id,name,slug,status) VALUES ('` + categoryID + `','E2E Category','e2e-category','active')`,
 		`INSERT INTO products(id,category_id,name,slug,base_price,status,selling_mode) VALUES ('` + productID + `','` + categoryID + `','E2E Ready Stock Tee','e2e-ready-stock-tee',1000,'active','ready_stock')`,
 		`INSERT INTO product_variants(id,product_id,sku,combination_key,active,shipping_weight_grams) VALUES ('` + variantID + `','` + productID + `','E2E-TEE','default',true,200)`,
-		`INSERT INTO product_images(id,product_id,object_key,url,alt_text,image_type,is_primary) VALUES ('` + imageID + `','` + productID + `','e2e/tee.jpg','https://example.test/e2e-tee.jpg','E2E tee','gallery',true)`,
+		`INSERT INTO product_images(id,product_id,object_key,url,alt_text,image_type,is_primary) VALUES ('` + imageID + `','` + productID + `','e2e/tee.jpg','/images/neon_rickshaw_tee.jpg','E2E tee','gallery',true)`,
 		`INSERT INTO inventory_locations(id,code,name) VALUES ('00000000-0000-0000-0000-000000000001','MAIN','Main') ON CONFLICT DO NOTHING`,
 		`INSERT INTO inventory_balances(variant_id,location_id,on_hand_quantity,reserved_quantity) VALUES ('` + variantID + `','00000000-0000-0000-0000-000000000001',20,0)`,
 		`INSERT INTO inventory_movements(id,variant_id,location_id,quantity_delta,reason,source_type,actor_type,idempotency_key,resulting_on_hand_quantity) VALUES ('03000000-0000-0000-0000-000000000008','` + variantID + `','00000000-0000-0000-0000-000000000001',20,'initial_stock','e2e_fixture','system','e2e-initial-stock',20)`,
@@ -73,7 +73,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	customerToken, err := manager.Generate(auth.Principal{UserID: customerID, Phone: "+8801700000000", Type: auth.PrincipalTypeCustomer})
+	customerToken, err := manager.Generate(auth.Principal{UserID: customerID, Phone: "+8801700000000", Type: auth.PrincipalTypeCustomer, AuthVersion: 1})
 	if err != nil {
 		fatal(err)
 	}

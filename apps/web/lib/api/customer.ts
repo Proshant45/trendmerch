@@ -67,7 +67,6 @@ async function authFetchWithCookie<T>(
 
 export type UpdateProfileInput = {
   name?: string
-  email?: string
   default_district?: string
   default_area?: string
   default_address?: string

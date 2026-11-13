@@ -2,7 +2,7 @@
 set -euo pipefail
 
 api_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-web_dir=${REAL_E2E_WEB_DIR:-}
+web_dir=${REAL_E2E_WEB_DIR:-"$api_dir/../web"}
 if [[ -z "$web_dir" || ! -f "$web_dir/package.json" ]]; then
   echo "REAL_E2E_WEB_DIR must point to the trendmerch frontend checkout" >&2
   exit 2
@@ -50,9 +50,15 @@ done
 if [[ "$ready" != true ]]; then echo "[commerce-e2e] PostgreSQL was not ready within 45 seconds" >&2; docker logs --tail 40 "$container" >&2 || true; exit 1; fi
 db_port=$(docker port "$container" 5432/tcp | sed 's/.*://')
 echo "[commerce-e2e] applying migrations and deterministic fixtures"
-awk '/^-- \+goose Up$/ { up=1; next } /^-- \+goose Down$/ { exit } up' "$api_dir/db/migrations/0001_baseline.sql" > "$migration_file"
+# Apply every ordered Up section, including PL/pgSQL blocks, to the disposable DB.
+# Production uses Goose's version table; this fresh test database needs no replay.
+for migration in "$api_dir"/db/migrations/*.sql; do
+  awk '/^-- \+goose Up$/ { up=1; next } /^-- \+goose Down$/ { exit } up' "$migration"
+done > "$migration_file"
 timeout 30 docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U e2e -d "$db_name" < "$migration_file" >/dev/null
 
+export DATABASE_URL="" DATABASE_MIGRATION_URL=""
+export APP_ENV=test SMS_OTP_ENABLED=false SMTP_HOST="" PATHAO_ENABLED=false SENTRY_DSN=""
 export TRENDMERCH_DB_HOST=127.0.0.1 TRENDMERCH_DB_PORT="$db_port" TRENDMERCH_DB_DATABASE="$db_name"
 export TRENDMERCH_DB_USERNAME=e2e TRENDMERCH_DB_PASSWORD="$db_password" TRENDMERCH_DB_SSLMODE=disable
 export TRENDMERCH_DB_SCHEMA=public REAL_E2E_ALLOW_DATABASE="$db_name" JWT_SECRET="$jwt_secret" JWT_TTL=1h
@@ -63,7 +69,7 @@ echo "[commerce-e2e] building Go API"
 (cd "$api_dir" && go build -o "$api_binary" ./cmd/api)
 chmod 700 "$api_binary"
 echo "[commerce-e2e] starting Go API"
-"$api_binary" > "$api_log" 2>&1 &
+(cd /tmp && exec "$api_binary") > "$api_log" 2>&1 &
 api_pid=$!
 for _ in $(seq 1 60); do
   if curl --fail --silent "http://127.0.0.1:${api_port}/health" >/dev/null; then break; fi

@@ -1,4 +1,4 @@
-name: Go-test
+name: API CI
 on: [push, pull_request]
 
 permissions:
@@ -7,13 +7,17 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
 
     steps:
       - uses: actions/checkout@v4
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
 
       - name: Build
         run: go build -v ./...

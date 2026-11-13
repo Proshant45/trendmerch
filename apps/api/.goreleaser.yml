@@ -3,11 +3,8 @@ before:
   hooks:
   - go mod tidy
 
-env:
-  - PACKAGE_PATH=github.com/<user>/<repo>/cmd
-
 builds:
-- binary: "{{ .ProjectName }}"
+- binary: trendmerch-api
   main: ./cmd/api
   goos:
   - darwin
@@ -19,7 +16,7 @@ builds:
   env:
   - CGO_ENABLED=0
   ldflags:
-  - -s -w -X {{.Env.PACKAGE_PATH}}={{.Version}} 
+  - -s -w
 release:
   prerelease: auto
 

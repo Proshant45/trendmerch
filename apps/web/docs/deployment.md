@@ -1,11 +1,11 @@
 # Vercel deployment
 
-The frontend repository is [Proshant45/trendmerch-web](https://github.com/Proshant45/trendmerch-web). The Go API runs on Heroku and connects to Supabase PostgreSQL. This repository's GitHub workflow runs lint, tests, build and SEO checks; it no longer deploys to the VPS.
+The frontend lives in `apps/web` in the TrendMerch monorepo. See [the cutover guide](../../../docs/monorepo.md) when reconnecting an existing Vercel project. The Go API runs on Heroku and connects to Supabase PostgreSQL. This repository's GitHub workflow runs lint, tests, build and SEO checks; it no longer deploys to the VPS.
 
 ## First project import
 
-1. In Vercel, add a new project and import `Proshant45/trendmerch-web`. If it is absent, authorize the Vercel GitHub integration for this private repository.
-2. Select **Next.js**, root directory `.`, and **Node.js 22.x**. `package.json` and `.nvmrc` specify Node 22.
+1. In Vercel, add a new project and import the shared TrendMerch repository. If it is absent, authorize the Vercel GitHub integration for this private repository.
+2. Select **Next.js**, root directory `apps/web`, and **Node.js 22.x**. `package.json` and `.nvmrc` specify Node 22.
 3. Before deploying, add the values from [`.env.vercel.example`](../.env.vercel.example) under Project Settings → Environment Variables:
 
    | Name | Value |

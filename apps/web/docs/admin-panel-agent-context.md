@@ -1,5 +1,10 @@
 # Admin Panel Agent Context
 
+> Historical initial build brief. The admin panel, storefront, customer authentication,
+> guest ready-stock checkout, and courier integration now exist. Use current code
+> and `../AGENTS.md` for implementation scope; the deferred-work statements below
+> describe the initial build, not restrictions on maintaining existing features.
+
 This document gives coding agents the project context needed to start the TrendMerch admin panel in `trendmerch-web`.
 
 ## 1. Project Goal
@@ -33,20 +38,20 @@ The first frontend priority is the **admin panel**, not the public storefront.
 Frontend repo:
 
 ```text
-/home/prosh/projects/trendmerch-web
+apps/web
 ```
 
 Backend repo:
 
 ```text
-/home/prosh/projects/trendmerch-api
+apps/api
 ```
 
 Important backend docs:
 
 ```text
-/home/prosh/projects/trendmerch-api/docs/business-rules.md
-/home/prosh/projects/trendmerch-api/docs/database-schema.md
+apps/api/docs/business-rules.md
+apps/api/docs/database-schema.md
 ```
 
 Agents must read those two backend docs before making admin-panel domain decisions.
@@ -237,7 +242,7 @@ Use these names consistently:
 
 Money fields should be displayed as BDT.
 
-Backend schema uses integer BDT values. Do not use floats for money.
+Backend schema uses integer BDT poisha values; display them as taka. Do not use floats for money.
 
 ## 11. Core Statuses
 
@@ -358,7 +363,7 @@ Use simple, explicit forms.
 Validation rules:
 
 - required fields should be obvious
-- money inputs are integer BDT
+- money inputs display taka and convert to integer poisha for the API
 - phone fields should support Bangladesh numbers and normalize later through backend
 - size/color/type fields should use controlled options where possible
 - do not allow custom/bulk production actions before quote/advance/proof rules are satisfied

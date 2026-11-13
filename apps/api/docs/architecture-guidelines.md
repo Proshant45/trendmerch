@@ -5,7 +5,7 @@ TrendMerch will be built as a domain-driven modular monolith using a flat module
 ## 1. Architecture Direction
 
 - Start as one deployable Go application.
-- Keep the backend and frontend in separate repositories. The frontend will be a Next.js application that consumes this backend through explicit HTTP API contracts.
+- Keep the Go backend in `apps/api` and the Next.js frontend in `apps/web` in one repository. They remain separate deployables connected through explicit HTTP API contracts.
 - Organize code by business capability, not technical layer first.
 - Keep each domain module responsible for its own types, rules, state transitions, repository interface, service, and HTTP handler.
 - Use repositories as module-owned seams. Services depend on repository interfaces, not SQL details.
@@ -172,7 +172,7 @@ Handlers should not:
 
 Version public APIs when the frontend or external clients depend on them. Internal admin endpoints can evolve faster, but still need stable request and response shapes once used.
 
-Because the Next.js frontend lives in a separate repository, backend changes that affect frontend behavior must update the API contract intentionally. Do not rely on shared Go types as the frontend contract. Keep request/response DTOs explicit, stable, and documented enough for the frontend repo to implement against.
+Backend changes that affect frontend behavior must update the HTTP contract and its frontend consumer together. Do not rely on shared Go types as the frontend contract. Keep request/response DTOs explicit, stable, and documented enough for the frontend to implement against.
 
 ## 9. Database Guidelines
 
@@ -181,7 +181,7 @@ PostgreSQL is the primary write model.
 Rules:
 
 - Use UUID primary keys.
-- Store money as integer BDT, never float.
+- Store money as integer BDT poisha, never float; convert to taka only for display and explicit settlement rounding.
 - Keep `created_at` and `updated_at` on operational tables.
 - Prefer application constants for statuses first; add database checks when workflows stabilize.
 - Use soft deletion for catalog records where historical orders need references.

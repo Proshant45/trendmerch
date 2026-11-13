@@ -1,8 +1,8 @@
 # Heroku API + Supabase PostgreSQL + Vercel web
 
-This is the deployment runbook for the current two-repository setup. The web repository is now [Proshant45/trendmerch-web](https://github.com/Proshant45/trendmerch-web). There is no monorepo conversion in this change.
+The API lives in `apps/api` and the frontend in `apps/web` in one repository. See [the monorepo cutover guide](../../../docs/monorepo.md). Commands below run from `apps/api` unless explicitly noted. Root `heroku.yml` selects this directory's Dockerfile.
 
-The API image contains the server, pinned Goose CLI, forward migrations, and a first-admin command. `heroku.yml` builds that image, runs `/app/bin/migrate` during release, then starts `/app/main`. Database migration failure blocks promotion. Both GitHub workflows retain their checks; deployment is handled by each hosting provider's Git integration instead of SSH to a VPS.
+The API image contains the server, pinned Goose CLI, forward migrations, and a first-admin command. `heroku.yml` builds that image, runs `/app/bin/migrate` during release, then starts `/app/main`. Database migration failure blocks promotion. The root GitHub workflows check both applications and real commerce; deployment is handled by each hosting provider's Git integration instead of SSH to a VPS.
 
 ## 1. Create the Supabase database
 
@@ -60,7 +60,7 @@ Keep `PATHAO_ENABLED=false` until the production courier credentials, webhook se
 
 ## 3. Connect API deployment
 
-In Heroku **Deploy**, connect GitHub and select the existing API repository. Authorize access to that repository if needed. Configure automatic deployments from `main` with **Wait for CI to pass before deploy**. The API's `Go-test / build` job must succeed before the automatic deployment runs.
+In Heroku **Deploy**, connect GitHub and select the existing API repository. Authorize access to that repository if needed. Configure automatic deployments from `main` with **Wait for CI to pass before deploy**. The API's `API CI / build` job must succeed before the automatic deployment runs.
 
 For the first deploy, after configuration is complete, use **Deploy Branch**. Read the build and release logs. The release must report all migrations applied before the web dyno boots. Verify the actual API URL shown by Heroku, including any generated suffix in its hostname:
 
@@ -93,7 +93,7 @@ Use an 8–72 byte password; a longer random password within that range is prefe
 
 ## 5. Configure and deploy Vercel
 
-Follow the web repository's [Vercel setup guide](https://github.com/Proshant45/trendmerch-web/blob/main/docs/deployment.md) after these changes are pushed. For a local checkout, open `trendmerch-web/docs/deployment.md`.
+Follow [the web Vercel setup guide](../../web/docs/deployment.md). Select `apps/web` as the Vercel Root Directory in the monorepo.
 
 The required settings are:
 

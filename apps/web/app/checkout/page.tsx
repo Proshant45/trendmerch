@@ -372,7 +372,6 @@ function CheckoutForm() {
       // Sync typed details back to customer profile so it auto-loads next time.
       updateCustomerProfileAction({
         name: shippingInfo.name,
-        email: shippingInfo.email,
         default_address: shippingInfo.address,
         default_district: shippingInfo.district,
       }).catch((err) => {

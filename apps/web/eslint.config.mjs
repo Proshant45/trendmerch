@@ -9,7 +9,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
-    ".next-playwright/**",
+    ".next-playwright*/**",
     ".agents/**",
     ".codex/**",
     "out/**",

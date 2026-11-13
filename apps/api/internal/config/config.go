@@ -233,7 +233,7 @@ func loadServerConfig() (ServerConfig, error) {
 		return ServerConfig{}, err
 	}
 
-	corsOrigins := getEnvSlice("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173"})
+	corsOrigins := getEnvSlice("CORS_ALLOWED_ORIGINS", []string{"http://localhost:3000"})
 
 	return ServerConfig{
 		Port:               port,

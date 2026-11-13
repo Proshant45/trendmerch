@@ -36,7 +36,9 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts",
     ".next-playwright/types/**/*.ts",
-    ".next-playwright/dev/types/**/*.ts"
+    ".next-playwright/dev/types/**/*.ts",
+    ".next-playwright-real/types/**/*.ts",
+    ".next-playwright-real/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

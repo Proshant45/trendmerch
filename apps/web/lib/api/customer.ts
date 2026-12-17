@@ -243,6 +243,7 @@ export async function checkoutReadyStock(token?: string | null, input?: Customer
 }
 
 export type CustomerPreorderCheckoutInput = {
+  customer_phone_raw?: string
   customer_name: string
   customer_email?: string
   delivery_address: string
@@ -410,9 +411,9 @@ export async function trackOrderPublic(orderNumber: string, phone: string) {
   })
 }
 
-export async function getGuestOrderDetails(orderId: string, viewToken?: string) {
+export async function getGuestOrderDetails(orderId: string, viewToken: string) {
   return apiFetch<CustomerOrderDetail>(`/orders/view/${orderId}`, {
-    query: viewToken ? { token: viewToken } : undefined,
+    token: viewToken,
   })
 }
 
@@ -431,6 +432,7 @@ export async function decideMyProductionSubstitution(token: string, id: string, 
 }
 
 export type CustomerOrderDetail = {
+  cancellation_pending?: boolean
   id: string
   order_number: string
   order_type: OrderType
@@ -479,7 +481,7 @@ export async function submitPaymentAttempt(token: string, orderId: string, input
 }
 
 export async function cancelMyOrder(token: string, orderId: string, reason: string, idempotencyKey: string) {
-  return apiFetch<Order>(`/customer/me/orders/${orderId}/cancel`, {
+  return apiFetch<CustomerOrderDetail>(`/customer/me/orders/${orderId}/cancel`, {
     method: "POST",
     token,
     headers: { "Idempotency-Key": idempotencyKey },

@@ -38,7 +38,7 @@ const sections = [
     ],
     list: [
       "Inside Dhaka City: 80 BDT flat rate (24-48 hrs delivery for Ready Stock)",
-      "Outside Dhaka: 150 BDT flat rate (3-5 days delivery for Ready Stock)",
+      "Outside Dhaka: 130 BDT flat rate (3-5 days delivery for Ready Stock)",
     ],
   },
   {

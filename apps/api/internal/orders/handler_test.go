@@ -7,9 +7,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"trendmerch-api/internal/auth"
 	"trendmerch-api/internal/inventory"
 )
 
@@ -184,5 +186,47 @@ func TestListMyOrdersHandlerReturnsOrders(t *testing.T) {
 		if strings.Contains(rec.Body.String(), `"`+internalField+`"`) {
 			t.Fatalf("customer order history exposed internal field %q: %s", internalField, rec.Body.String())
 		}
+	}
+}
+
+func TestGuestViewRequiresScopedUnexpiredCheckoutToken(t *testing.T) {
+	cr := newFakeCatalogReader()
+	cr.addProduct("prod-1", "Test", 500)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+	h := NewHandler(testNewService(newFakeRepository(), cr, newFakeDropReader()))
+	manager, err := auth.NewJWTManager("guest-test-only", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.SetGuestOrderTokens(manager)
+	router := gin.New()
+	router.POST("/checkout", h.CreateReadyStockCheckout)
+	router.GET("/view/:id", h.GetGuestOrder)
+	body := `{"customer_phone_raw":"01712345678","delivery_address":"Sample road","district":"Dhaka","delivery_zone":"inside_dhaka","items":[{"variant_id":"var-1","quantity":1}]}`
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest("POST", "/checkout", strings.NewReader(body)))
+	var result ReadyStockCheckoutConfirmationResponse
+	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &result) != nil || result.ViewToken == "" {
+		t.Fatal("missing guest credential")
+	}
+	expired, _ := manager.GenerateFor(auth.Principal{Type: guestOrderView, UserID: result.OrderID}, -time.Minute)
+	other, _ := manager.Generate(auth.Principal{Type: guestOrderView, UserID: "other-order"})
+	customer, _ := manager.Generate(auth.Principal{Type: auth.PrincipalTypeCustomer, UserID: result.OrderID})
+	for name, token := range map[string]string{"missing": "", "invalid": "bad", "wrong order": other, "expired": expired, "wrong type": customer, "valid": result.ViewToken} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/view/"+result.OrderID, nil)
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if name == "valid" {
+				if rec.Code != 200 || strings.Contains(rec.Body.String(), "Sample road") || !strings.Contains(rec.Body.String(), result.OrderID) {
+					t.Fatal("guest order inaccessible")
+				}
+			} else if rec.Code != 404 || strings.Contains(rec.Body.String(), "Sample road") {
+				t.Fatalf("unexpected response status %d", rec.Code)
+			}
+		})
 	}
 }

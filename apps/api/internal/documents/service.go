@@ -150,6 +150,13 @@ func (s *Service) GetForCustomer(ctx context.Context, id, customerID string) (*D
 	return document, nil
 }
 
+func (i *InvoiceSnapshot) normalizeDiscount() {
+	t := &i.Totals
+	if i.OrderType == "ready_stock" && t.Discount == t.CouponDiscount && t.Subtotal+t.DeliveryCharge-t.CouponDiscount-t.CouponShippingDiscount+t.RoundingAdjustment == t.Total {
+		t.Discount = 0
+	}
+}
+
 func (s *Service) IssueInvoice(ctx context.Context, orderID, idempotencyKey string, actor Actor) (*Document, error) {
 	repo := s.repository
 	if existing, err := existingForCommand(ctx, repo, idempotencyKey, orderID, TypeInvoice, nil); err != nil || existing != nil {
@@ -174,6 +181,7 @@ func (s *Service) IssueInvoice(ctx context.Context, orderID, idempotencyKey stri
 		PaymentSchedule:  PaymentScheduleSnapshot{PaymentPlan: source.PaymentPlan, AdvanceRequired: source.AdvanceRequired, RemainingBalance: max(0, source.Total-source.AdvanceRequired), PrimaryMethod: source.PrimaryPaymentMethod, RemainingMethod: source.RemainingPaymentMethod, DropClosesAt: source.DropClosesAt, EstimatedDeliveryStart: source.EstimatedDeliveryStart, EstimatedDeliveryEnd: source.EstimatedDeliveryEnd},
 		PricesIncludeVAT: true,
 	}
+	snapshot.normalizeDiscount()
 	status := invoicePaymentStatus(source.Total, paid)
 	return s.create(ctx, repo, orderID, nil, nil, TypeInvoice, status, source.Total, "", snapshot, idempotencyKey, actor)
 }
@@ -212,6 +220,13 @@ func (s *Service) issuePaymentDocument(ctx context.Context, orderID, paymentID, 
 		return nil, err
 	}
 	remaining := max(0, source.Total-paid+refunded)
+	if invoice != nil {
+		credited, err := repo.creditedTotal(ctx, orderID)
+		if err != nil {
+			return nil, err
+		}
+		remaining = max(0, invoice.Amount-credited-paid+refunded)
+	}
 	var invoiceNumber string
 	var parentID *string
 	if invoice != nil {

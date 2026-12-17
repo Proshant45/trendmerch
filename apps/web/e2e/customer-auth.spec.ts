@@ -91,7 +91,16 @@ test("unsafe return paths fall back to account and mobile keyboard focus remains
   await expect(page.locator("main")).toHaveCSS("overflow-x", "hidden")
 })
 
-test("checkout sends unauthenticated customers through login with a return path", async ({ page }) => {
+test("guest checkout distinguishes empty bags, ready stock and preorders", async ({ page }) => {
   await page.goto("/checkout")
-  await expect(page).toHaveURL(/\/login\?returnTo=%2Fcheckout/)
+  await expect(page.getByText("Your shopping bag is empty")).toBeVisible()
+  for (const type of ["ready_stock", "preorder"]) {
+    await page.evaluate((type) => localStorage.setItem("trendmerch_cart", JSON.stringify([{
+      id: "tee", productId: "tee", variantId: "default", dropId: "drop", type,
+      quantity: 1, price: 550, image: "/icon.svg", name: "Test tee",
+    }])), type)
+    await page.reload()
+    await expect(page.getByText("Guest Checkout", { exact: true })).toBeVisible()
+    await expect(page.getByText(/an account is required before placing/)).toHaveCount(type === "preorder" ? 1 : 0)
+  }
 })

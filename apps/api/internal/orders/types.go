@@ -148,6 +148,7 @@ type CatalogVariantInfo struct {
 	TShirtTypeSnapshot  string
 	PriceOverride       *int
 	SalePrice           *int
+	SaleEndsAt          *time.Time
 	Active              bool
 	AvailableStock      int
 	ShippingWeightGrams *int
@@ -211,6 +212,7 @@ type CustomerReader interface {
 // --- GORM Models ---
 
 type Order struct {
+	CancellationPending     bool        `gorm:"->;-:migration" json:"-"`
 	ID                      string      `gorm:"type:uuid;primaryKey" json:"id"`
 	OrderNumber             string      `gorm:"type:text;uniqueIndex;not null" json:"order_number"`
 	CustomerID              *string     `gorm:"type:uuid" json:"customer_id,omitempty"`
@@ -417,6 +419,7 @@ type CreateOrderRequest struct {
 // CreatePreorderCheckoutRequest is accepted only on the authenticated customer
 // route. Customer identity and commercial pricing are resolved server-side.
 type CreatePreorderCheckoutRequest struct {
+	CustomerPhoneRaw     string                   `json:"customer_phone_raw,omitempty"`
 	CustomerName         string                   `json:"customer_name"`
 	CustomerEmail        string                   `json:"customer_email"`
 	BillingName          string                   `json:"billing_name"`
@@ -551,6 +554,7 @@ type OrderItemResponse struct {
 }
 
 type OrderResponse struct {
+	CancellationPending     bool                `json:"cancellation_pending,omitempty"`
 	ID                      string              `json:"id"`
 	OrderNumber             string              `json:"order_number"`
 	CustomerID              *string             `json:"customer_id,omitempty"`
@@ -607,17 +611,18 @@ type OrderListResponse struct {
 }
 
 type CustomerOrderSummaryResponse struct {
-	ID             string                      `json:"id"`
-	OrderNumber    string                      `json:"order_number"`
-	OrderType      string                      `json:"order_type"`
-	Total          int                         `json:"total"`
-	AmountDue      int                         `json:"amount_due"`
-	PaymentStatus  string                      `json:"payment_status"`
-	OrderStatus    string                      `json:"order_status"`
-	DeliveryStatus string                      `json:"delivery_status"`
-	CreatedAt      time.Time                   `json:"created_at"`
-	UpdatedAt      time.Time                   `json:"updated_at"`
-	Items          []CustomerOrderItemResponse `json:"items,omitempty"`
+	CancellationPending bool                        `json:"cancellation_pending,omitempty"`
+	ID                  string                      `json:"id"`
+	OrderNumber         string                      `json:"order_number"`
+	OrderType           string                      `json:"order_type"`
+	Total               int                         `json:"total"`
+	AmountDue           int                         `json:"amount_due"`
+	PaymentStatus       string                      `json:"payment_status"`
+	OrderStatus         string                      `json:"order_status"`
+	DeliveryStatus      string                      `json:"delivery_status"`
+	CreatedAt           time.Time                   `json:"created_at"`
+	UpdatedAt           time.Time                   `json:"updated_at"`
+	Items               []CustomerOrderItemResponse `json:"items,omitempty"`
 }
 
 type CustomerOrderListResponse struct {
@@ -628,6 +633,7 @@ type CustomerOrderListResponse struct {
 }
 
 type CustomerOrderDetailResponse struct {
+	CancellationPending    bool                        `json:"cancellation_pending,omitempty"`
 	ID                     string                      `json:"id"`
 	OrderNumber            string                      `json:"order_number"`
 	OrderType              string                      `json:"order_type"`
@@ -669,6 +675,7 @@ type CustomerOrderItemResponse struct {
 }
 
 type ReadyStockCheckoutConfirmationResponse struct {
+	ViewToken              string                      `json:"view_token,omitempty"`
 	OrderID                string                      `json:"order_id"`
 	OrderNumber            string                      `json:"order_number"`
 	OrderStatus            string                      `json:"order_status"`
@@ -747,17 +754,18 @@ func ToCustomerOrderItemResponse(oi OrderItem) CustomerOrderItemResponse {
 
 func ToCustomerOrderSummaryResponse(o *Order) CustomerOrderSummaryResponse {
 	return CustomerOrderSummaryResponse{
-		ID:             o.ID,
-		OrderNumber:    o.OrderNumber,
-		OrderType:      o.OrderType,
-		Total:          o.Total,
-		AmountDue:      o.AmountDue,
-		PaymentStatus:  o.PaymentStatus,
-		OrderStatus:    o.OrderStatus,
-		DeliveryStatus: o.DeliveryStatus,
-		CreatedAt:      o.CreatedAt,
-		UpdatedAt:      o.UpdatedAt,
-		Items:          customerOrderItems(o),
+		CancellationPending: o.CancellationPending,
+		ID:                  o.ID,
+		OrderNumber:         o.OrderNumber,
+		OrderType:           o.OrderType,
+		Total:               o.Total,
+		AmountDue:           o.AmountDue,
+		PaymentStatus:       o.PaymentStatus,
+		OrderStatus:         o.OrderStatus,
+		DeliveryStatus:      o.DeliveryStatus,
+		CreatedAt:           o.CreatedAt,
+		UpdatedAt:           o.UpdatedAt,
+		Items:               customerOrderItems(o),
 	}
 }
 
@@ -767,7 +775,8 @@ func ToCustomerOrderDetailResponse(o *OrderResponse) CustomerOrderDetailResponse
 		items = append(items, CustomerOrderItemResponse{ProductName: item.ProductNameSnapshot, VariantLabel: item.VariantLabelSnapshot, TShirtType: item.TshirtTypeSnapshot, Size: item.SizeSnapshot, Color: item.ColorSnapshot, UnitPrice: item.UnitPrice, Quantity: item.Quantity, LineTotal: item.LineTotal})
 	}
 	return CustomerOrderDetailResponse{
-		ID: o.ID, OrderNumber: o.OrderNumber, OrderType: o.OrderType,
+		CancellationPending: o.CancellationPending,
+		ID:                  o.ID, OrderNumber: o.OrderNumber, OrderType: o.OrderType,
 		Subtotal: o.Subtotal, DeliveryCharge: o.DeliveryCharge, Discount: o.Discount,
 		CouponCode: o.CouponCode, CouponType: o.CouponType, CouponDiscount: o.CouponDiscount,
 		CouponShippingDiscount: o.CouponShippingDiscount, RoundingAdjustment: o.RoundingAdjustment,
@@ -787,6 +796,15 @@ func customerOrderItems(o *Order) []CustomerOrderItemResponse {
 	return items
 }
 
+// Older ready-stock orders copied the coupon into both fields. Only
+// remove that duplicate when the original settlement reconciles exactly.
+func (o *Order) manualDiscount() int {
+	if o.OrderType == OrderTypeReadyStock && o.Discount == o.CouponDiscount && o.Subtotal+o.DeliveryCharge-o.CouponDiscount-o.CouponShippingDiscount+o.RoundingAdjustment == o.Total {
+		return 0
+	}
+	return o.Discount
+}
+
 func ToReadyStockCheckoutConfirmationResponse(o *Order) ReadyStockCheckoutConfirmationResponse {
 	return ReadyStockCheckoutConfirmationResponse{
 		OrderID:                o.ID,
@@ -803,7 +821,7 @@ func ToReadyStockCheckoutConfirmationResponse(o *Order) ReadyStockCheckoutConfir
 		Area:                   o.Area,
 		DeliveryZone:           o.DeliveryZone,
 		DeliveryCharge:         o.DeliveryCharge,
-		Discount:               o.Discount,
+		Discount:               o.manualDiscount(),
 		CouponCode:             o.CouponCode,
 		CouponType:             o.CouponType,
 		CouponDiscount:         o.CouponDiscount,
@@ -815,6 +833,7 @@ func ToReadyStockCheckoutConfirmationResponse(o *Order) ReadyStockCheckoutConfir
 
 func ToOrderResponse(o *Order) OrderResponse {
 	resp := OrderResponse{
+		CancellationPending:     o.CancellationPending,
 		ID:                      o.ID,
 		OrderNumber:             o.OrderNumber,
 		CustomerID:              o.CustomerID,
@@ -836,7 +855,7 @@ func ToOrderResponse(o *Order) OrderResponse {
 		OrderType:               o.OrderType,
 		Subtotal:                o.Subtotal,
 		DeliveryCharge:          o.DeliveryCharge,
-		Discount:                o.Discount,
+		Discount:                o.manualDiscount(),
 		CouponID:                o.CouponID,
 		CouponCode:              o.CouponCode,
 		CouponType:              o.CouponType,

@@ -94,6 +94,14 @@ func (r *recordingDocumentIssuer) IssueInvoice(context.Context, string, string, 
 	return &documents.Document{}, nil
 }
 
+func (fakeDocumentIssuer) ListForOrder(context.Context, string) ([]documents.DocumentSummary, error) {
+	return nil, nil
+}
+func (*recordingDocumentIssuer) ListForOrder(context.Context, string) ([]documents.DocumentSummary, error) {
+	return nil, nil
+}
+func (*fakeRepository) HasNoPaymentActivity(context.Context, string) (bool, error) { return true, nil }
+
 // --- Fake Repository ---
 
 type fakeRepository struct {
@@ -539,6 +547,19 @@ func TestCreateReadyStockCheckoutSnapshotsActiveSalePrice(t *testing.T) {
 	}
 }
 
+func TestReadyStockQuoteExpiresAtSaleEnd(t *testing.T) {
+	cr := newFakeCatalogReader()
+	cr.addProduct("prod-1", "Sale Tee", 55000)
+	cr.addVariant("var-1", "prod-1", "L", "Black", nil, 10)
+	price, end := 45000, time.Now().UTC().Add(time.Minute)
+	cr.variants["var-1"].SalePrice = &price
+	cr.variants["var-1"].SaleEndsAt = &end
+	quote, err := NewReadyStockCheckout(nil, cr, nil).Quote(t.Context(), "", ReadyStockQuoteRequest{DeliveryZone: DeliveryZoneInsideDhaka, Items: []ReadyStockCheckoutItemRequest{{VariantID: "var-1", Quantity: 1}}})
+	if err != nil || !quote.ExpiresAt.Equal(end) || quote.Subtotal != price {
+		t.Fatalf("unexpected sale quote: %+v %v", quote, err)
+	}
+}
+
 func TestCreateReadyStockCheckoutRejectsUnavailableVariant(t *testing.T) {
 	repo := newFakeRepository()
 	cr := newFakeCatalogReader()
@@ -726,6 +747,7 @@ func TestCreatePreorderCheckoutUsesAuthenticatedCustomerAndDropTerms(t *testing.
 
 	request := CreatePreorderCheckoutRequest{
 		CustomerName:         "Updated Customer Name",
+		CustomerPhoneRaw:     "01812345678",
 		CustomerEmail:        "updated@example.com",
 		DeliveryAddress:      "Banani, Dhaka",
 		District:             "Dhaka",
@@ -734,6 +756,11 @@ func TestCreatePreorderCheckoutUsesAuthenticatedCustomerAndDropTerms(t *testing.
 		Items: []CreateOrderItemRequest{{
 			ProductID: "prod-1", VariantID: "var-1", DropID: "drop-1", Quantity: 1,
 		}},
+	}
+	invalid := request
+	invalid.CustomerPhoneRaw = "bad-phone"
+	if _, err := svc.CreatePreorderCheckout(t.Context(), "cust-1", "invalid-recipient", invalid); !errors.Is(err, ErrInvalidPhoneNumber) {
+		t.Fatalf("invalid recipient: %v", err)
 	}
 	disabled := false
 	repo.manualPaymentEnabled = &disabled
@@ -751,8 +778,8 @@ func TestCreatePreorderCheckoutUsesAuthenticatedCustomerAndDropTerms(t *testing.
 	if resp.CustomerID == nil || *resp.CustomerID != "cust-1" {
 		t.Fatalf("expected authenticated customer, got %#v", resp.CustomerID)
 	}
-	if resp.CustomerPhoneNormalized != "+8801712345678" {
-		t.Fatalf("expected authenticated phone, got %s", resp.CustomerPhoneNormalized)
+	if resp.CustomerPhoneNormalized != "+8801812345678" || resp.CustomerPhoneRaw != "01812345678" {
+		t.Fatalf("expected recipient phone, got %s", resp.CustomerPhoneNormalized)
 	}
 	if resp.OrderType != OrderTypePreorder || resp.AdvanceRequired != 50000 {
 		t.Fatalf("expected preorder with backend advance, got %#v", resp)
@@ -1182,5 +1209,45 @@ func TestUpdateOrderPendingOnly(t *testing.T) {
 	})
 	if err != ErrOrderNotModifiable {
 		t.Errorf("expected ErrOrderNotModifiable, got %v", err)
+	}
+}
+
+func TestPendingEditPreservesAdvanceAndCouponTerms(t *testing.T) {
+	repo := newFakeRepository()
+	svc := testNewService(repo, newFakeCatalogReader(), newFakeDropReader())
+	repo.orders["preorder"] = &Order{
+		ID: "preorder", OrderType: OrderTypePreorder, OrderStatus: OrderStatusPendingConfirmation,
+		PaymentStatus: PaymentStatusPartiallyPaid, PaymentPlan: PaymentPlanAdvanceThenManual,
+		Subtotal: 55000, DeliveryCharge: 8000, Total: 63000, AdvanceRequired: 25300, AmountDue: 37700,
+	}
+	updated, err := svc.UpdateOrder(t.Context(), "preorder", UpdateOrderRequest{NotesAdmin: strPtr("Call first")})
+	if err != nil || updated.AdvanceRequired != 25300 || updated.AmountDue != 37700 || updated.Total != 63000 {
+		t.Fatalf("changed negotiated advance or balance: %+v %v", updated, err)
+	}
+	repo.orders["stock"] = &Order{
+		ID: "stock", OrderType: OrderTypeReadyStock, OrderStatus: OrderStatusPendingConfirmation,
+		PaymentStatus: PaymentStatusUnpaid, PaymentPlan: PaymentPlanCODOnly,
+		Subtotal: 55000, DeliveryCharge: 8000, CouponShippingDiscount: 8000, Total: 55000, AmountDue: 55000,
+	}
+	updated, err = svc.UpdateOrder(t.Context(), "stock", UpdateOrderRequest{DeliveryZone: strPtr(DeliveryZoneOutsideDhaka), Discount: intPtr(1000)})
+	if err != nil || updated.DeliveryCharge != 13000 || updated.CouponShippingDiscount != 13000 || updated.Total != 54000 || updated.AmountDue != 54000 {
+		t.Fatalf("lost shipping coupon on zone change: %+v %v", updated, err)
+	}
+	for _, status := range []string{PaymentStatusPaid, PaymentStatusPendingVerification, PaymentStatusPartiallyPaid} {
+		repo.orders["stock"].PaymentStatus = status
+		if _, err = svc.UpdateOrder(t.Context(), "stock", UpdateOrderRequest{Discount: intPtr(0)}); !errors.Is(err, ErrOrderNotModifiable) {
+			t.Fatalf("repricing while %s: %v", status, err)
+		}
+	}
+}
+
+func TestHistoricalReadyStockDiscountNormalization(t *testing.T) {
+	order := Order{OrderType: OrderTypeReadyStock, Subtotal: 55000, DeliveryCharge: 8000, Discount: 10000, CouponDiscount: 10000, Total: 53000}
+	if ToOrderResponse(&order).Discount != 0 || ToReadyStockCheckoutConfirmationResponse(&order).Discount != 0 {
+		t.Fatal("historical coupon counted twice")
+	}
+	order.Total = 43000
+	if ToOrderResponse(&order).Discount != 10000 {
+		t.Fatal("legitimate manual discount removed")
 	}
 }

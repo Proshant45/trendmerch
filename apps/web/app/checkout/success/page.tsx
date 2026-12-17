@@ -19,11 +19,12 @@ import { DocumentList } from "@/features/documents/components/document-list"
 import { ApiError } from "@/lib/api/client"
 import { getMyOrder, getGuestOrderDetails, type CustomerOrderDetail } from "@/lib/api/customer"
 import { listCustomerOrderDocuments } from "@/lib/api/documents"
-import { getCustomerToken } from "@/lib/auth/customer-session"
+import { getCustomerToken, getAuthFlowCookie } from "@/lib/auth/customer-session"
+import { customerAmountDueNow } from "@/lib/domain/orders"
 import { formatBDT } from "@/lib/format/money"
 
 type CheckoutSuccessProps = {
-  searchParams: Promise<{ order?: string | string[]; token?: string | string[] }>
+  searchParams: Promise<{ order?: string | string[] }>
 }
 
 function getPaymentMethodLabel(method?: string, plan?: string) {
@@ -38,9 +39,8 @@ function getPaymentMethodLabel(method?: string, plan?: string) {
 }
 
 function getDeliveryZoneLabel(zone?: string) {
-  if (zone === "inside_dhaka") return "Inside Dhaka (৳80)"
-  if (zone === "dhaka_suburbs") return "Dhaka Suburbs (৳120)"
-  if (zone === "outside_dhaka") return "Outside Dhaka (৳150)"
+  if (zone === "inside_dhaka") return "Inside Dhaka"
+  if (zone === "outside_dhaka") return "Outside Dhaka"
   return zone || "Standard Delivery"
 }
 
@@ -49,61 +49,48 @@ export default async function CheckoutSuccessPage({
 }: CheckoutSuccessProps) {
   const query = await searchParams
   const orderID = Array.isArray(query.order) ? query.order[0] : query.order
-  const viewToken = Array.isArray(query.token) ? query.token[0] : query.token
   if (!orderID) redirect("/shop")
+  if (!/^[a-zA-Z0-9-]+$/.test(orderID)) notFound()
 
   const customerToken = await getCustomerToken()
+  const viewToken = customerToken ? null : await getAuthFlowCookie(`tm_guest_${orderID}`)
   let order: CustomerOrderDetail | null = null
-  let documents: Awaited<ReturnType<typeof listCustomerOrderDocuments>> = []
-
-  if (customerToken) {
-    try {
-      const data = await Promise.all([
-        getMyOrder(customerToken, orderID),
-        listCustomerOrderDocuments(customerToken, orderID),
-      ])
-      order = data[0]
-      documents = data[1]
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 404) {
-        notFound()
-      }
-    }
+  let missing = !customerToken && !viewToken
+  try {
+    if (customerToken) order = await getMyOrder(customerToken, orderID)
+    else if (viewToken) order = await getGuestOrderDetails(orderID, viewToken)
+  } catch (error) {
+    missing = error instanceof ApiError && [401, 403, 404].includes(error.status)
   }
-
   if (!order) {
-    try {
-      order = await getGuestOrderDetails(orderID, viewToken)
-    } catch {
-      order = {
-        id: orderID,
-        order_number: orderID.startsWith("TM-") ? orderID : `TM-ORD-${orderID.slice(0, 8).toUpperCase()}`,
-        order_type: "ready_stock",
-        subtotal: 0,
-        delivery_charge: 0,
-        discount: 0,
-        coupon_discount: 0,
-        coupon_shipping_discount: 0,
-        rounding_adjustment: 0,
-        total: 0,
-        advance_required: 0,
-        amount_due: 0,
-        payment_plan: "cod_only",
-        payment_status: "unpaid",
-        order_status: "pending_confirmation",
-        delivery_status: "not_ready",
-        delivery_address: "",
-        delivery_zone: "inside_dhaka",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        items: [],
-      }
-    }
+    return (
+      <main className="mx-auto max-w-lg space-y-4 px-5 py-20">
+        <h1 className="text-2xl font-semibold">
+          {missing ? "Order details unavailable" : "We couldn’t load your order"}
+        </h1>
+        <p>{missing
+          ? "Check your order reference or sign in to the account used at checkout."
+          : "Retry loading this confirmation or use order tracking. You don’t need to place another order."}</p>
+        <div className="flex gap-5 underline">
+          {!missing && <a href={`/checkout/success?order=${orderID}`}>Try again</a>}
+          <Link href="/track-order">Track an order</Link>
+          <Link href="/account">My account</Link>
+        </div>
+      </main>
+    )
   }
+  const documents = customerToken
+    ? await listCustomerOrderDocuments(customerToken, orderID).catch(() => [])
+    : []
 
   const isPreorder = order.order_type === "preorder"
-  const verificationPending = order.payment_status === "pending_verification"
+  const cancelled = order.order_status === "cancelled"
+  const verificationPending = !cancelled && order.payment_status === "pending_verification"
   const isGuest = !customerToken
+  const pending = order.order_status === "pending_confirmation"
+  const cod = order.payment_plan === "cod_only"
+  const needsPayment = pending && ["unpaid", "rejected"].includes(order.payment_status) && !cod
+  const payable = customerAmountDueNow(order)
 
   return (
     <CartProvider>
@@ -124,25 +111,24 @@ export default async function CheckoutSuccessPage({
                     Order #{order.order_number}
                   </span>
                   <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-                    {isPreorder ? "Preorder Received" : "Order Placed Successfully!"}
+                    {pending ? (isPreorder ? "Preorder Received" : "Order Placed Successfully!") : "Order details"}
                   </h1>
                 </div>
               </div>
               
               <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/20 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
                 <Clock3Icon className="size-3.5" aria-hidden />
-                {verificationPending ? "Payment Verification Pending" : "Stock Confirmation Pending"}
+                {verificationPending ? "Payment Verification Pending" : order.order_status.replaceAll("_", " ")}
               </div>
             </div>
 
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground sm:text-base">
-              {isPreorder
-                ? verificationPending
-                  ? "Thank you! Your payment details are being verified. The preorder will be confirmed once verification is complete."
-                  : "Thank you! Your required advance deposit is due. The preorder will be confirmed once payment is received and verified."
-                : verificationPending
-                  ? "Thank you for your order! Your payment details are currently awaiting verification. TrendMerch staff will verify and confirm your order shortly."
-                  : "Thank you for shopping with TrendMerch! We have received your order and will confirm available stock before dispatching. You can pay via Cash on Delivery upon receipt."}
+              {verificationPending ? "Your payment details are awaiting verification."
+                : cancelled ? "This order was cancelled. No payment is due."
+                : !pending ? `Payment status — ${order.payment_status.replaceAll("_", " ")}.`
+                : needsPayment ? "Please check the payment instructions for this order."
+                : cod ? "We will confirm stock before dispatch. Pay the courier upon delivery."
+                : "Your payment has been recorded. Your order is awaiting confirmation."}
             </p>
 
             {/* Quick Metrics Bar */}
@@ -155,10 +141,10 @@ export default async function CheckoutSuccessPage({
               </div>
               <div className="rounded-lg bg-muted/40 p-3.5">
                 <p className="text-xs font-medium text-muted-foreground">
-                  {isPreorder ? "Advance Required" : "Amount Due"}
+                  {isPreorder && needsPayment ? "Advance Required" : "Amount Due"}
                 </p>
                 <p className="mt-1 text-base font-bold text-foreground tabular-nums sm:text-lg">
-                  {formatBDT(isPreorder ? order.advance_required : order.amount_due)}
+                  {formatBDT(payable)}
                 </p>
               </div>
               <div className="rounded-lg bg-muted/40 p-3.5">
@@ -268,12 +254,12 @@ export default async function CheckoutSuccessPage({
                 </div>
 
                 <div className="mt-4 grid gap-4 sm:grid-cols-2 text-xs">
-                  <div>
+                  {!isGuest && <div>
                     <span className="font-medium text-muted-foreground">Delivery Address:</span>
                     <p className="mt-1 font-medium text-foreground text-sm leading-relaxed">
                       {order.delivery_address || "Address provided at checkout"}
                     </p>
-                  </div>
+                  </div>}
                   <div>
                     <span className="font-medium text-muted-foreground">District / Zone:</span>
                     <p className="mt-1 font-medium text-foreground text-sm">
@@ -314,6 +300,16 @@ export default async function CheckoutSuccessPage({
                     </div>
                   )}
 
+                  {order.coupon_shipping_discount > 0 && (
+                    <div className="flex justify-between text-success">
+                      <span>Shipping discount</span><span>−{formatBDT(order.coupon_shipping_discount)}</span>
+                    </div>
+                  )}
+                  {order.rounding_adjustment !== 0 && (
+                    <div className="flex justify-between">
+                      <span>Rounding</span><span>৳{(order.rounding_adjustment / 100).toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="border-t border-border/60 pt-3 flex justify-between text-sm font-bold text-foreground">
                     <span>Total Amount</span>
                     <span className="tabular-nums">{formatBDT(order.total)}</span>
@@ -321,15 +317,15 @@ export default async function CheckoutSuccessPage({
 
                   <div className="rounded-lg bg-muted/50 p-3 mt-3">
                     <div className="flex justify-between text-xs font-semibold text-foreground">
-                      <span>{isPreorder ? "Advance Required" : "Amount to Pay"}</span>
+                      <span>{isPreorder && needsPayment ? "Advance Required" : "Amount to Pay"}</span>
                       <span className="tabular-nums font-bold text-primary">
-                        {formatBDT(isPreorder ? order.advance_required : order.amount_due)}
+                        {formatBDT(payable)}
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {order.primary_payment_method === 'cod' || order.payment_plan === 'cod_only'
-                        ? 'Payable in cash when the delivery courier arrives.'
-                        : 'Manual payment submitted for staff review.'}
+                      {cod && payable > 0
+                        ? "Payable in cash when the delivery courier arrives."
+                        : order.payment_status.replaceAll("_", " ")}
                     </p>
                   </div>
                 </div>

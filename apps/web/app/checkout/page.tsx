@@ -1,9 +1,9 @@
 "use client";
 
+import { useReadyStockQuote } from "./use-ready-stock-quote";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Landmark, Truck, Wallet, ShieldAlert, UserRound, Loader2 as Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -14,7 +14,7 @@ import CartDrawer from "@/components/storefront/cart-drawer";
 import { ManualPaymentInstructions } from "@/components/storefront/manual-payment-instructions";
 import { PreorderPromisePanel } from "@/components/storefront/preorder-promise-panel";
 import { checkCustomerAuth } from "@/features/auth/actions/customer-session";
-import { checkoutPreorderAction, checkoutReadyStockAction, quotePreorderAction, quoteReadyStockAction, submitPaymentAttemptAction, updateCustomerProfileAction } from "@/features/customer/actions/customer-api";
+import { checkoutPreorderAction, checkoutReadyStockAction, quotePreorderAction, submitPaymentAttemptAction, updateCustomerProfileAction } from "@/features/customer/actions/customer-api";
 import { clearCheckoutIdempotencyKey, getCheckoutIdempotencyKey } from "@/lib/idempotency";
 import { poishaToTaka } from "@/lib/format/money";
 import { isValidBangladeshiPhone } from "@/lib/format/phone";
@@ -32,8 +32,13 @@ const labelClass =
 const inputClass =
   "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-accent-ink focus:outline-none focus:ring-1 focus:ring-brand-accent-ink transition-colors";
 
+// Begin a fresh request with the confirmation cookie. A pending checkout
+// action must not restore the now-empty checkout over the confirmation.
+function showConfirmation(orderId: string) {
+  window.location.replace(`/checkout/success?order=${encodeURIComponent(orderId)}`);
+}
+
 function CheckoutForm() {
-  const router = useRouter();
   const { cart, cartTotal, clearCart } = useCart();
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -66,7 +71,6 @@ function CheckoutForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const formErrorRef = useRef<HTMLDivElement>(null);
-  const [quote, setQuote] = useState<Awaited<ReturnType<typeof quoteReadyStockAction>> | null>(null);
   const [preorderQuote, setPreorderQuote] = useState<Awaited<ReturnType<typeof quotePreorderAction>> | null>(null);
   const [preorderQuoteError, setPreorderQuoteError] = useState("");
   const [quoteRefresh, setQuoteRefresh] = useState(0);
@@ -124,25 +128,12 @@ function CheckoutForm() {
     }
   }, [hasPreorders, paymentMethod]);
 
-  useEffect(() => {
-    if (cart.length === 0 || hasPreorders) return;
-    const timer = window.setTimeout(() => {
-      quoteReadyStockAction({
-        delivery_zone: shippingInfo.zone,
-        coupon_code: appliedCoupon?.code,
-        items: cart.map((item) => ({ variant_id: item.variantId ?? item.id, quantity: item.quantity })),
-      }).then(setQuote).catch((error: unknown) => {
-        setQuote(null);
-        if (appliedCoupon?.code) {
-          setAppliedCoupon(null);
-          toast.error("Coupon could not be applied", {
-            description: error instanceof Error ? error.message : "The code is invalid or not eligible for this order.",
-          });
-        }
-      });
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [cart, shippingInfo.zone, appliedCoupon?.code, hasPreorders]);
+  const quoteRequest = useMemo(() => cart.length === 0 || hasPreorders ? null : ({
+    delivery_zone: shippingInfo.zone,
+    coupon_code: appliedCoupon?.code,
+    items: cart.map((item) => ({ variant_id: item.variantId ?? item.id, quantity: item.quantity })),
+  }), [cart, shippingInfo.zone, appliedCoupon?.code, hasPreorders]);
+  const { quote, failed: quoteFailed, retry: retryQuote } = useReadyStockQuote(quoteRequest);
 
   useEffect(() => {
     if (cart.length === 0 || !hasPreorders) return;
@@ -210,14 +201,13 @@ function CheckoutForm() {
     return Math.max(0, cartTotal + shippingFee - discountAmount);
   }, [cartTotal, shippingFee, discountAmount]);
 
-  const displayedSubtotal = hasPreorders ? (preorderQuote ? poishaToTaka(preorderQuote.subtotal) : 0) : quote ? poishaToTaka(quote.subtotal) : cartTotal;
-  const displayedShippingFee = hasPreorders
-    ? preorderQuote ? poishaToTaka(preorderQuote.delivery_charge - preorderQuote.coupon_shipping_discount) : 0
-    : quote
-    ? poishaToTaka(quote.delivery_charge - quote.coupon_shipping_discount)
-    : shippingFee;
-  const displayedDiscountAmount = hasPreorders ? (preorderQuote ? poishaToTaka(preorderQuote.coupon_discount) : 0) : quote ? poishaToTaka(quote.discount) : discountAmount;
-  const displayedGrandTotal = hasPreorders ? (preorderQuote ? poishaToTaka(preorderQuote.total) : 0) : quote ? poishaToTaka(quote.total) : grandTotal;
+  const pricing = hasPreorders ? preorderQuote : quote;
+  const displayedSubtotal = pricing ? pricing.subtotal / 100 : hasPreorders ? 0 : cartTotal;
+  const displayedShippingFee = pricing
+    ? (pricing.delivery_charge - pricing.coupon_shipping_discount) / 100
+    : hasPreorders ? 0 : shippingFee;
+  const displayedDiscountAmount = pricing ? (pricing.discount + pricing.coupon_discount) / 100 : hasPreorders ? 0 : discountAmount;
+  const displayedGrandTotal = pricing ? pricing.total / 100 : hasPreorders ? 0 : grandTotal;
   const paymentDueNow = hasPreorders
     ? preorderQuote ? poishaToTaka(preorderQuote.amount_due_now) : 0
     : displayedGrandTotal;
@@ -250,7 +240,6 @@ function CheckoutForm() {
     if (!code) return;
 
     setAppliedCoupon({ code, type: "percent", value: 0 });
-    setQuote(null);
     toast.info("Checking coupon…");
     setCouponInput("");
   };
@@ -323,7 +312,7 @@ function CheckoutForm() {
         showFormError("Manual payment is temporarily unavailable. Choose another method or try again shortly.");
         return;
       }
-      if (!quote && !hasPreorders) {
+      if (!hasPreorders && (!quote || !(Date.parse(quote.expires_at) > Date.now()))) {
         showFormError("Your pricing quote is still loading. Please try again shortly.");
         return;
       }
@@ -400,6 +389,7 @@ function CheckoutForm() {
       }
 
       const preorderInput = {
+        customer_phone_raw: shippingInfo.phone,
         customer_name: shippingInfo.name,
         customer_email: shippingInfo.email || undefined,
         delivery_address: shippingInfo.address,
@@ -442,7 +432,7 @@ function CheckoutForm() {
           clearCheckoutIdempotencyKey(PAYMENT_IDEMPOTENCY_STORAGE_KEY);
           clearCart();
           toast.success("Preorder submitted for payment verification.");
-          router.push(`/checkout/success?order=${order.id}`);
+          showConfirmation(order.id);
         })
         .catch((err) => {
           toast.error(err instanceof Error ? err.message : "Failed to submit preorder.");
@@ -464,11 +454,7 @@ function CheckoutForm() {
         clearCart();
 
         toast.success("Order received.");
-        setIsSubmitting(false);
-
-        // Route to success page with optional guest view token
-        const viewTokenQuery = res.view_token ? `&token=${encodeURIComponent(res.view_token)}` : "";
-        router.push(`/checkout/success?order=${res.order_id}${viewTokenQuery}`);
+        showConfirmation(res.order_id);
       })
       .catch((err) => {
         toast.error(err instanceof Error ? err.message : "Failed to place order.");
@@ -485,6 +471,10 @@ function CheckoutForm() {
         </p>
       </div>
     );
+  }
+
+  if (cart.length === 0 && isSubmitting) {
+    return <p role="status" className="py-20 text-center">Order received. Loading your confirmation…</p>;
   }
 
   if (cart.length === 0) {
@@ -840,10 +830,16 @@ function CheckoutForm() {
               </div>
             </fieldset>
 
+            {quoteFailed && (
+              <p role="alert" className="text-sm text-destructive">
+                Could not verify the price. {appliedCoupon && "Check or remove your coupon. "}
+                <button type="button" className="underline" onClick={retryQuote}>Retry quote</button>
+              </p>
+            )}
             {/* bKash Payment Instructions and input fields */}
             {paymentMethod === "manual" && (
               <div className="border-t border-border pt-5 space-y-4">
-                {!hasPreorders || preorderQuote ? (
+                {(hasPreorders ? preorderQuote : quote) ? (
                   <ManualPaymentInstructions
                     methods={manualPaymentMethods}
                     selectedMethod={manualPaymentMethod}
@@ -853,7 +849,7 @@ function CheckoutForm() {
                   />
                 ) : (
                   <div className="rounded-xl border border-border bg-muted p-4 text-xs text-muted-foreground">
-                    Payment instructions unlock after the live preorder quote is verified.
+                    Payment instructions unlock after the live quote is verified.
                   </div>
                 )}
 
@@ -991,6 +987,12 @@ function CheckoutForm() {
                   {displayedShippingFee === 0 ? "Free" : `${displayedShippingFee} BDT`}
                 </span>
               </div>
+              {!!pricing?.rounding_adjustment && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Rounding</span>
+                  <span className="font-mono">{(pricing.rounding_adjustment / 100).toFixed(2)} BDT</span>
+                </div>
+              )}
             </div>
 
             {/* Grand Total */}

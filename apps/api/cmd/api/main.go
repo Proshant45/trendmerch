@@ -160,6 +160,7 @@ func main() {
 	ordersRepo := orders.NewRepository(db.DB())
 	ordersSvc := orders.NewService(ordersRepo, ordersCatalogReader, ordersDropReader, ordersCustomerReader, orders.NewPostgresTransactionRunner(db.DB()))
 	ordersHandler := orders.NewCompleteReadyStockHandler(ordersSvc, orders.NewReadyStockLifecycle(db.DB()), orders.NewReadyStockFinancial(db.DB()), orders.NewReadyStockReturns(db.DB()))
+	ordersHandler.SetGuestOrderTokens(jwtManager)
 	ordersHandler.SetReadyStockCheckout(orders.NewReadyStockCheckout(db.DB(), ordersCatalogReader, ordersCustomerReader))
 	ordersHandler.SetReadyStockPaymentAttempts(orders.NewReadyStockPaymentAttemptsWithDropReader(db.DB(), ordersDropReader))
 	ordersHandler.SetCouponAdminService(orders.NewCouponAdminService(db.DB()))

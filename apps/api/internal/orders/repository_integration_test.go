@@ -210,10 +210,11 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if firstReturnErr != nil || secondReturnErr != nil {
 		t.Fatalf("concurrent identical return must replay: first=%v second=%v", firstReturnErr, secondReturnErr)
 	}
-	var requestedReturn ReturnRecord
-	if err := db.Preload("Items").Where("order_id = ?", order.ID).First(&requestedReturn).Error; err != nil {
-		t.Fatalf("load concurrent return: %v", err)
+	records, err := returns.List(ctx, order.ID)
+	if err != nil || len(records) != 1 || len(records[0].Items) != 1 || records[0].Items[0].OrderItemID != order.Items[0].ID {
+		t.Fatalf("recover return: %+v %v", records, err)
 	}
+	requestedReturn := records[0]
 	if _, err := returns.Request(ctx, order.ID, "return-ledger-order", RequestReturnCommand{Reason: "changed_reason", Items: []ReturnItemCommand{{OrderItemID: order.Items[0].ID, Quantity: 1}}}, actor); !errors.Is(err, inventory.ErrIdempotencyConflict) {
 		t.Fatalf("expected changed return replay conflict, got %v", err)
 	}
@@ -338,6 +339,7 @@ func TestReadyStockLifecycleUsesInventoryLedger(t *testing.T) {
 	if err != nil || partiallyRefunded.PaymentStatus != PaymentStatusPartiallyRefunded || partiallyRefunded.AmountDue != 0 {
 		t.Fatalf("expected partial refund projection, order=%#v err=%v", partiallyRefunded, err)
 	}
+	assertRefundBalance(t, db, order.ID)
 	fullyRefunded, err := financial.RecordRefund(ctx, order.ID, "refund-return-final", RefundCommand{Amount: 45000, ParentPaymentID: parentPayment.ID, Reason: "remaining accepted return", Policy: "return"}, actor)
 	if err != nil || fullyRefunded.PaymentStatus != PaymentStatusRefunded || fullyRefunded.AmountDue != 0 {
 		t.Fatalf("expected full refund projection, order=%#v err=%v", fullyRefunded, err)

@@ -26,7 +26,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { ReadyStockOperations } from "@/features/orders/components/ready-stock-operations"
+import { FulfillmentOperations } from "@/features/orders/components/fulfillment-operations"
+import { fulfillmentCapabilities } from "@/lib/domain/orders"
 import { PreorderOperations } from "@/features/orders/components/preorder-operations"
 import { DocumentList } from "@/features/documents/components/document-list"
 import { DeliverySummary } from "@/features/deliveries/components/delivery-summary"
@@ -36,7 +37,7 @@ import {
   listAdminOrderDocuments,
   type FinancialDocumentSummary,
 } from "@/lib/api/documents"
-import { getOrder } from "@/lib/api/orders"
+import { getOrder, listOrderReturns } from "@/lib/api/orders"
 import { requireAdminToken } from "@/lib/auth/session"
 import {
   deliveryStatusLabels,
@@ -95,6 +96,9 @@ export default async function AdminOrderDetailPage({
     courierUnavailable = true
   }
 
+  const returns = fulfillmentCapabilities(order).canReturn
+    ? await listOrderReturns(token, id).catch(() => null)
+    : []
   const hasItems = Boolean(order.items?.length)
   const deliveryTone =
     order.delivery_status === "delivered"
@@ -174,8 +178,10 @@ export default async function AdminOrderDetailPage({
                   Complete the available lifecycle or payment step for this order.
                 </p>
               </div>
-              {order.order_type === "ready_stock" ? (
-                <ReadyStockOperations order={order} />
+              {order.cancellation_pending ? (
+                <p role="status">Cancellation requested. Awaiting payment verification.</p>
+              ) : order.order_type === "ready_stock" || (order.order_type === "preorder" && ["ready_to_ship", "shipped", "completed"].includes(order.order_status)) ? (
+                <FulfillmentOperations order={order} returns={returns} />
               ) : order.order_type === "preorder" ? (
                 <PreorderOperations order={order} />
               ) : (
@@ -436,6 +442,12 @@ export default async function AdminOrderDetailPage({
                         − {formatBDT(order.discount)}
                       </dd>
                     </div>
+                  )}
+                  {!!order.coupon_discount && (
+                    <div className="flex justify-between"><dt>Coupon discount</dt><dd>− {formatBDT(order.coupon_discount)}</dd></div>
+                  )}
+                  {!!order.coupon_shipping_discount && (
+                    <div className="flex justify-between"><dt>Shipping discount</dt><dd>− {formatBDT(order.coupon_shipping_discount)}</dd></div>
                   )}
                   {order.rounding_adjustment !== 0 && (
                     <div className="flex justify-between gap-4 text-xs text-muted-foreground">

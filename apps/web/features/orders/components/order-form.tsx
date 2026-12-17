@@ -12,7 +12,7 @@ import {
   FieldError,
   FieldLabel,
 } from "@/components/ui/field"
-import { createOrderAction } from "../actions/orders-actions"
+import { createOrderAction, loadOrderDropProducts } from "../actions/orders-actions"
 import type { Product } from "@/lib/domain/catalog"
 import type { Drop, DropProduct } from "@/lib/domain/drops"
 import {
@@ -21,13 +21,11 @@ import {
   type OrderType,
   type PaymentPlan,
 } from "@/lib/domain/orders"
-import { listDropProducts } from "@/lib/api/drops"
 import { formatBDT, takaToPoisha } from "@/lib/format/money"
 
 interface OrderFormProps {
   products: Product[]
   drops: Drop[]
-  token: string
   initialOrderType?: OrderType
   initialDropId?: string
 }
@@ -47,7 +45,6 @@ type SelectedItem = {
 export function OrderForm({
   products,
   drops,
-  token,
   initialOrderType = "ready_stock",
   initialDropId = "",
 }: OrderFormProps) {
@@ -284,7 +281,7 @@ export function OrderForm({
   React.useEffect(() => {
     if (orderType !== "preorder" || !selectedDropId) return
     let cancelled = false
-    listDropProducts(token, selectedDropId)
+    loadOrderDropProducts(selectedDropId)
       .then((response) => {
         if (!cancelled) setDropProducts(response)
       })
@@ -295,7 +292,7 @@ export function OrderForm({
         if (!cancelled) setLoadingDropProducts(false)
       })
     return () => { cancelled = true }
-  }, [orderType, selectedDropId, token])
+  }, [orderType, selectedDropId])
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 pb-12">
@@ -320,6 +317,7 @@ export function OrderForm({
                     const newType = e.target.value as OrderType
                     setOrderType(newType)
                     setSelectedDropId("")
+                    setLoadingDropProducts(false)
                     setItems([])
                     setDropProducts([])
                   }}
@@ -340,14 +338,10 @@ export function OrderForm({
                     value={selectedDropId}
                     onChange={(e) => {
                       const dropId = e.target.value
-                    setSelectedDropId(dropId)
-                    setItems([])
-                    if (dropId) {
-                      setLoadingDropProducts(true)
-                    } else {
+                      setSelectedDropId(dropId)
+                      setItems([])
                       setDropProducts([])
-                      setLoadingDropProducts(false)
-                    }
+                      setLoadingDropProducts(Boolean(dropId))
                     }}
                     disabled={isPending}
                     required
@@ -428,7 +422,7 @@ export function OrderForm({
                                 <option value="">Select Product...</option>
                                 {availableProductOptions.map((p) => (
                                   <option key={p.id} value={p.id}>
-                                    {p.name} (৳{p.base_price})
+                                    {p.name} ({formatBDT(p.base_price)})
                                   </option>
                                 ))}
                               </select>

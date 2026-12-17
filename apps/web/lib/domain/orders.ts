@@ -109,6 +109,9 @@ export type Order = {
   subtotal: number
   delivery_charge: number
   discount: number
+  coupon_discount?: number
+  coupon_shipping_discount?: number
+  cancellation_pending?: boolean
   rounding_adjustment: number
   total: number
   advance_required: number
@@ -130,18 +133,33 @@ export type Order = {
   items?: OrderItem[]
 }
 
-export function readyStockCapabilities(order: Order) {
+export function customerAmountDueNow(order: Pick<Order, "order_status" | "order_type" | "payment_status" | "amount_due" | "advance_required">) {
+  if (order.order_status === "cancelled" || order.payment_status === "pending_verification") return 0
+  if (order.order_type === "preorder" && order.order_status === "pending_confirmation" &&
+      order.advance_required > 0 && ["unpaid", "rejected"].includes(order.payment_status)) {
+    return order.advance_required
+  }
+  return order.amount_due
+}
+
+export function fulfillmentCapabilities(order: Order) {
+  const stock = order.order_type === "ready_stock"
+  const preorderReady = order.order_type === "preorder" && order.order_status === "ready_to_ship" &&
+    (order.payment_plan === "advance_then_cod"
+      ? preorderCapabilities(order).paymentVerified
+      : order.amount_due === 0 && order.payment_status === "paid")
   return {
     canConfirm: order.order_type === "ready_stock" && order.order_status === "pending_confirmation",
-    canCancel: order.order_status === "pending_confirmation" || order.order_status === "confirmed",
-    canDispatch: order.order_status === "confirmed" && order.delivery_status === "ready_for_shipment",
+    canCancel: stock && ["pending_confirmation", "confirmed"].includes(order.order_status) &&
+      ["not_ready", "ready_for_shipment"].includes(order.delivery_status),
+    canDispatch: ((stock && order.order_status === "confirmed") || preorderReady) && order.delivery_status === "ready_for_shipment",
     canDeliver: order.delivery_status === "shipped",
-    canReturn: order.delivery_status === "shipped" || order.delivery_status === "delivered" || order.delivery_status === "returned",
+    canReturn: stock && ["shipped", "delivery_failed", "delivered", "returned"].includes(order.delivery_status),
   }
 }
 
 export function preorderCapabilities(order: Order) {
-  const pending = order.order_type === "preorder" && order.order_status === "pending_confirmation"
+  const pending = !order.cancellation_pending && order.order_type === "preorder" && order.order_status === "pending_confirmation"
   const paidAmount = order.total - order.amount_due
   const paymentVerified =
     order.payment_status === "advance_paid" ||
@@ -149,6 +167,7 @@ export function preorderCapabilities(order: Order) {
     (order.payment_status === "partially_paid" && paidAmount >= order.advance_required)
 
   return {
+    paymentVerified,
     canConfirm: pending && paymentVerified,
     canApprove: pending && !paymentVerified,
     canCancel: pending,

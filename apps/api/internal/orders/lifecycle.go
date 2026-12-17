@@ -41,6 +41,16 @@ type ReadyStockLifecycle interface {
 	RetryDelivery(context.Context, string, string, LifecycleActor) (*OrderResponse, error)
 }
 
+func (o *Order) preorderPaymentVerified() bool {
+	return o.PaymentStatus == PaymentStatusAdvancePaid || o.PaymentStatus == PaymentStatusPaid ||
+		(o.PaymentStatus == PaymentStatusPartiallyPaid && o.Total-o.AmountDue >= o.AdvanceRequired)
+}
+
+func canFinishDelivery(order *Order) bool {
+	return (order.OrderType == OrderTypeReadyStock && order.OrderStatus == OrderStatusConfirmed) ||
+		(order.OrderType == OrderTypePreorder && order.OrderStatus == OrderStatusShipped)
+}
+
 func (s *readyStockLifecycle) Deliver(ctx context.Context, orderID, key string, actor LifecycleActor) (*OrderResponse, error) {
 	requestHash := operationRequestHash("deliver", struct{}{})
 	return s.run(ctx, orderID, key, "delivered", requestHash, actor, func(tx *gorm.DB, order *Order) error {
@@ -74,7 +84,7 @@ func (s *readyStockLifecycle) FailDelivery(ctx context.Context, orderID, key, re
 		Reason string `json:"reason"`
 	}{Reason: reason})
 	return s.run(ctx, orderID, key, DeliveryStatusDeliveryFailed, requestHash, actor, func(tx *gorm.DB, order *Order) error {
-		if order.OrderStatus != OrderStatusConfirmed || order.DeliveryStatus != DeliveryStatusShipped {
+		if !canFinishDelivery(order) || order.DeliveryStatus != DeliveryStatusShipped {
 			return ErrDeliveryAttempt
 		}
 		now := time.Now().UTC()
@@ -108,7 +118,7 @@ func (s *readyStockLifecycle) FailDelivery(ctx context.Context, orderID, key, re
 func (s *readyStockLifecycle) RetryDelivery(ctx context.Context, orderID, key string, actor LifecycleActor) (*OrderResponse, error) {
 	requestHash := operationRequestHash("delivery_retry", struct{}{})
 	return s.run(ctx, orderID, key, DeliveryStatusShipped, requestHash, actor, func(tx *gorm.DB, order *Order) error {
-		if order.OrderStatus != OrderStatusConfirmed || order.DeliveryStatus != DeliveryStatusDeliveryFailed {
+		if !canFinishDelivery(order) || order.DeliveryStatus != DeliveryStatusDeliveryFailed {
 			return ErrDeliveryAttempt
 		}
 		now := time.Now().UTC()
@@ -251,8 +261,7 @@ func (s *readyStockLifecycle) ConfirmPreorder(ctx context.Context, orderID, key 
 		if order.OrderStatus != OrderStatusPendingConfirmation || order.OrderType != OrderTypePreorder {
 			return ErrInvalidOrderTransition
 		}
-		paidAmount := order.Total - order.AmountDue
-		if order.PaymentStatus != PaymentStatusAdvancePaid && order.PaymentStatus != PaymentStatusPaid && (order.PaymentStatus != PaymentStatusPartiallyPaid || paidAmount < order.AdvanceRequired) {
+		if !order.preorderPaymentVerified() {
 			return ErrPaymentNotSettled
 		}
 		now := time.Now().UTC()
@@ -292,6 +301,9 @@ func (s *readyStockLifecycle) Cancel(ctx context.Context, orderID, reason, key s
 		Reason string `json:"reason"`
 	}{Reason: reason})
 	return s.run(ctx, orderID, key, OrderStatusCancelled, requestHash, actor, func(tx *gorm.DB, order *Order) error {
+		if actor.Type == "customer" && (order.CustomerID == nil || *order.CustomerID != actor.ID || order.OrderStatus != OrderStatusPendingConfirmation || (order.PaymentStatus != PaymentStatusUnpaid && order.PaymentStatus != PaymentStatusPendingVerification && order.PaymentStatus != PaymentStatusRejected)) {
+			return ErrInvalidOrderTransition
+		}
 		if order.OrderStatus != OrderStatusPendingConfirmation && order.OrderStatus != OrderStatusConfirmed {
 			return ErrInvalidOrderTransition
 		}
@@ -313,8 +325,14 @@ func (s *readyStockLifecycle) Cancel(ctx context.Context, orderID, reason, key s
 					ActorID                                *string
 					CreatedAt                              time.Time
 				}{ID: newLifecycleID(), OrderID: order.ID, Status: "pending", Reason: strings.TrimSpace(reason), ActorType: actor.Type, ActorID: &actor.ID, CreatedAt: time.Now().UTC()}
-				if err := tx.Table("preorder_cancellation_requests").Create(&request).Error; err != nil {
-					return err
+				result := tx.Table("preorder_cancellation_requests").Clauses(clause.OnConflict{DoNothing: true}).Create(&request)
+				if result.Error != nil {
+					return result.Error
+				}
+				order.CancellationPending = true
+				if result.RowsAffected == 0 {
+					// Keep this key replayable without publishing a second request.
+					return recordTransition(tx, order.ID, order.OrderStatus, order.OrderStatus, reason, key, requestHash, actor)
 				}
 				return recordLifecycle(tx, order.ID, order.OrderStatus, order.OrderStatus, reason, key, requestHash, actor, "PreorderCancellationRequested")
 			}
@@ -336,7 +354,11 @@ func (s *readyStockLifecycle) Cancel(ctx context.Context, orderID, reason, key s
 			return recordLifecycle(tx, order.ID, from, OrderStatusCancelled, reason, key, requestHash, actor, "PreorderCancelled")
 		}
 		var delivery deliveryRecord
-		if err := tx.Where("order_id = ?", order.ID).First(&delivery).Error; err == nil && delivery.Status == "dispatched" {
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("order_id = ?", order.ID).First(&delivery).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if (err == nil && delivery.Status != "ready") || (order.DeliveryStatus != DeliveryStatusNotReady && order.DeliveryStatus != DeliveryStatusReadyForShipment) {
 			return ErrAlreadyDispatched
 		}
 		if order.OrderStatus == OrderStatusConfirmed {
@@ -367,14 +389,14 @@ func (s *readyStockLifecycle) Cancel(ctx context.Context, orderID, reason, key s
 func (s *readyStockLifecycle) Dispatch(ctx context.Context, orderID, key string, actor LifecycleActor) (*OrderResponse, error) {
 	requestHash := operationRequestHash("dispatch", struct{}{})
 	return s.run(ctx, orderID, key, "dispatched", requestHash, actor, func(tx *gorm.DB, order *Order) error {
-		if order.OrderStatus != OrderStatusConfirmed && order.OrderStatus != OrderStatusReadyToShip {
+		preorderDispatch := order.OrderType == OrderTypePreorder && order.OrderStatus == OrderStatusReadyToShip
+		if !preorderDispatch && (order.OrderType != OrderTypeReadyStock || order.OrderStatus != OrderStatusConfirmed) {
 			return ErrInvalidOrderTransition
 		}
-		preorderDispatch := order.OrderStatus == OrderStatusReadyToShip
 		if preorderDispatch {
 			switch order.PaymentPlan {
 			case PaymentPlanAdvanceThenCOD:
-				if order.PaymentStatus != PaymentStatusAdvancePaid && order.PaymentStatus != PaymentStatusPartiallyPaid && order.PaymentStatus != PaymentStatusPaid {
+				if !order.preorderPaymentVerified() {
 					return ErrPaymentNotSettled
 				}
 				if order.AmountDue > 0 {
@@ -454,14 +476,16 @@ func (s *readyStockLifecycle) run(ctx context.Context, orderID, key, expectedSta
 		}
 		var prior lifecycleTransition
 		if err := tx.Where("idempotency_key = ?", key).First(&prior).Error; err == nil {
-			if prior.AggregateID != orderID || prior.ToState != expectedState || prior.RequestHash != requestHash {
+			// A deferred preorder cancellation records the unchanged order state.
+			pendingCancellation := expectedState == OrderStatusCancelled && prior.FromState != nil && *prior.FromState == prior.ToState
+			if prior.AggregateID != orderID || (prior.ToState != expectedState && !pendingCancellation) || prior.RequestHash != requestHash {
 				return inventory.ErrIdempotencyConflict
 			}
-			var order Order
-			if err := tx.Preload("Items").First(&order, "id = ?", orderID).Error; err != nil {
+			order, err := NewRepository(tx).FindOrderByID(ctx, orderID)
+			if err != nil {
 				return err
 			}
-			response = ToOrderResponse(&order)
+			response = ToOrderResponse(order)
 			return nil
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
@@ -480,17 +504,21 @@ func (s *readyStockLifecycle) run(ctx context.Context, orderID, key, expectedSta
 }
 
 func recordLifecycle(tx *gorm.DB, orderID, from, to, reason, key, requestHash string, actor LifecycleActor, eventType string) error {
+	if err := recordTransition(tx, orderID, from, to, reason, key, requestHash, actor); err != nil {
+		return err
+	}
+	payload, _ := json.Marshal(map[string]string{"order_id": orderID, "from": from, "to": to})
+	return tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: eventType, AggregateType: "order", AggregateID: orderID, Payload: payload}).Error
+}
+
+func recordTransition(tx *gorm.DB, orderID, from, to, reason, key, requestHash string, actor LifecycleActor) error {
 	fromCopy, keyCopy := from, key
 	transition := lifecycleTransition{ID: newLifecycleID(), AggregateType: "order", AggregateID: orderID, FromState: &fromCopy, ToState: to, Reason: reason, ActorType: actor.Type, IdempotencyKey: &keyCopy, RequestHash: requestHash}
 	if actor.ID != "" {
 		actorID := actor.ID
 		transition.ActorID = &actorID
 	}
-	if err := tx.Create(&transition).Error; err != nil {
-		return err
-	}
-	payload, _ := json.Marshal(map[string]string{"order_id": orderID, "from": from, "to": to})
-	return tx.Create(&outboxEvent{ID: newLifecycleID(), EventType: eventType, AggregateType: "order", AggregateID: orderID, Payload: payload}).Error
+	return tx.Create(&transition).Error
 }
 
 func newLifecycleID() string {

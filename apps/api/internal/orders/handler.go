@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -15,13 +16,14 @@ import (
 )
 
 type Handler struct {
-	svc       Service
-	checkout  ReadyStockCheckout
-	attempts  ReadyStockPaymentAttempts
-	coupons   CouponAdminService
-	lifecycle ReadyStockLifecycle
-	financial ReadyStockFinancial
-	returns   ReadyStockReturns
+	svc         Service
+	guestTokens *auth.JWTManager
+	checkout    ReadyStockCheckout
+	attempts    ReadyStockPaymentAttempts
+	coupons     CouponAdminService
+	lifecycle   ReadyStockLifecycle
+	financial   ReadyStockFinancial
+	returns     ReadyStockReturns
 }
 
 func NewHandler(svc Service) *Handler {
@@ -37,6 +39,12 @@ func NewHandlerWithReadyStock(svc Service, lifecycle ReadyStockLifecycle, financ
 }
 func NewCompleteReadyStockHandler(svc Service, lifecycle ReadyStockLifecycle, financial ReadyStockFinancial, returns ReadyStockReturns) *Handler {
 	return &Handler{svc: svc, lifecycle: lifecycle, financial: financial, returns: returns}
+}
+
+const guestOrderView = "guest_order_view"
+
+func (h *Handler) SetGuestOrderTokens(tokens *auth.JWTManager) {
+	h.guestTokens = tokens
 }
 
 func (h *Handler) SetReadyStockCheckout(checkout ReadyStockCheckout) {
@@ -218,6 +226,19 @@ func (h *Handler) financialCommand(c *gin.Context, refund bool) {
 	c.JSON(http.StatusOK, response)
 }
 
+func (h *Handler) ListReturns(c *gin.Context) {
+	if h.returns == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "returns unavailable"})
+		return
+	}
+	records, err := h.returns.List(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": records})
+}
+
 func (h *Handler) RequestReturn(c *gin.Context) {
 	if h.returns == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "returns unavailable"})
@@ -291,6 +312,10 @@ func (h *Handler) LinkExchange(c *gin.Context) {
 func (h *Handler) CreateReadyStockCheckout(c *gin.Context) {
 	customerID, _ := auth.GetUserID(c)
 
+	if customerID == "" && h.guestTokens == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "guest checkout unavailable"})
+		return
+	}
 	var req CreateReadyStockCheckoutRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
@@ -309,6 +334,14 @@ func (h *Handler) CreateReadyStockCheckout(c *gin.Context) {
 		return
 	}
 
+	if customerID == "" {
+		resp.ViewToken, err = h.guestTokens.GenerateFor(auth.Principal{Type: guestOrderView, UserID: resp.OrderID}, time.Hour)
+		if err != nil {
+			h.writeError(c, err)
+			return
+		}
+	}
+	c.Header("Cache-Control", "private, no-store")
 	c.JSON(http.StatusCreated, resp)
 }
 
@@ -450,10 +483,6 @@ func (h *Handler) CancelMyOrder(c *gin.Context) {
 		h.writeError(c, ErrOrderNotFound)
 		return
 	}
-	if order.OrderStatus != OrderStatusPendingConfirmation || (order.PaymentStatus != PaymentStatusUnpaid && order.PaymentStatus != PaymentStatusPendingVerification && order.PaymentStatus != PaymentStatusRejected) {
-		h.writeError(c, ErrInvalidOrderTransition)
-		return
-	}
 	var req cancelOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
@@ -468,7 +497,11 @@ func (h *Handler) CancelMyOrder(c *gin.Context) {
 		h.writeError(c, ErrOrderNotFound)
 		return
 	}
-	c.JSON(http.StatusOK, response)
+	status := http.StatusOK
+	if response.CancellationPending {
+		status = http.StatusAccepted
+	}
+	c.JSON(status, ToCustomerOrderDetailResponse(response))
 }
 
 func (h *Handler) VerifyPaymentAttempt(c *gin.Context) {
@@ -738,12 +771,25 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 
 func (h *Handler) GetGuestOrder(c *gin.Context) {
 	orderID := c.Param("id")
+	c.Header("Cache-Control", "private, no-store")
+	scheme, token, ok := strings.Cut(c.GetHeader("Authorization"), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || h.guestTokens == nil {
+		h.writeError(c, ErrOrderNotFound)
+		return
+	}
+	claims, err := h.guestTokens.Parse(token)
+	if err != nil || claims.Type != guestOrderView || claims.UserID != orderID {
+		h.writeError(c, ErrOrderNotFound)
+		return
+	}
 	order, err := h.svc.GetOrder(c.Request.Context(), orderID)
 	if err != nil {
 		h.writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, ToCustomerOrderDetailResponse(order))
+	detail := ToCustomerOrderDetailResponse(order)
+	detail.DeliveryAddress, detail.Area, detail.District = "", "", ""
+	c.JSON(http.StatusOK, detail)
 }
 
 func (h *Handler) TrackOrder(c *gin.Context) {

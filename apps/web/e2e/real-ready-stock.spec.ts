@@ -53,7 +53,8 @@ test("browser checkout, quote, COD submission and confirmation reserve real stoc
     await page.locator("#name").fill(savedName)
     await page.locator("#address").fill(savedAddress)
     await page.getByRole("button", { name: /place cash order/i }).click()
-    await expect(page).toHaveURL(/\/checkout\/success\?order=/)
+    await expect(page).toHaveURL(/\/checkout\/success\?order=/, { timeout: 20000 })
+    await expect(page.getByRole("heading", { name: "Order Placed Successfully!" })).toBeVisible()
     const orderId = new URL(page.url()).searchParams.get("order")!
     await expect.poll(async () => {
       const profile = await request.get(`${apiBase}/v1/customer/me`, { headers: customerHeaders() })
@@ -69,6 +70,40 @@ test("browser checkout, quote, COD submission and confirmation reserve real stoc
     expect((await inventory(request)).reserved_quantity).toBe(before.reserved_quantity)
     await reconcile(request)
   }
+})
+
+test("guest confirmation uses an HTTP-only order credential and survives reload", async ({ page, request }) => {
+  await page.goto(`/products/${encodeURIComponent(productSlug!)}`)
+  await page.getByRole("button", { name: "Add to cart" }).click()
+  await page.goto("/checkout")
+  await page.locator("#name").fill("Guest Shopper")
+  await page.locator("#phone").fill("01711223344")
+  await page.locator("#address").fill("Guest Test Address")
+  await page.getByRole("button", { name: /place cash order/i }).click()
+  await expect(page).toHaveURL(/\/checkout\/success\?order=/, { timeout: 20000 })
+  await expect(page.getByRole("heading", { name: "Order Placed Successfully!" })).toBeVisible()
+  const url = new URL(page.url())
+  expect([...url.searchParams.keys()]).toEqual(["order"])
+  const id = url.searchParams.get("order")
+  const cookie = (await page.context().cookies()).find((item) => item.name === `tm_guest_${id}`)
+  expect(cookie?.httpOnly).toBe(true)
+  expect((await request.get(`${apiBase}/v1/orders/view/${id}`)).status()).toBe(404)
+  await page.reload()
+  await expect(page.getByText("E2E Ready Stock Tee", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText("Guest Test Address")).toHaveCount(0)
+})
+
+test("manual order picker formats poisha and keeps the admin session server-side", async ({ page }) => {
+  await page.context().addCookies([{ name: "trendmerch_admin_token", value: adminToken!, domain: "127.0.0.1", path: "/", httpOnly: true }])
+  const response = await page.goto("/admin/orders/new")
+  expect((await response!.text()).includes(adminToken!)).toBe(false)
+  await page.getByRole("button", { name: /Add Item/ }).click()
+  const product = page.locator("select").filter({ has: page.locator("option", { hasText: "Select Product" }) })
+  await product.selectOption({ label: "E2E Ready Stock Tee (৳10)" })
+  await expect(product.locator("option:checked")).toHaveText("E2E Ready Stock Tee (৳10)")
+  const row = product.locator("xpath=ancestor::tr")
+  await row.locator("select").nth(1).selectOption(variantId!)
+  await expect(row.getByRole("cell", { name: "৳10", exact: true })).toHaveCount(2)
 })
 
 test("last unit cannot be oversold across five concurrent real HTTP races", async ({ request }) => {
@@ -96,7 +131,7 @@ test("last unit cannot be oversold across five concurrent real HTTP races", asyn
   }
 })
 
-test("cancellation releases and dispatch consumes exactly once", async ({ request }) => {
+test("cancellation, dispatch and resumed return inspection change inventory exactly once", async ({ request, page }) => {
   const cancelled = await createOrder(request)
   expect((await command(request, cancelled, "confirm")).ok()).toBeTruthy()
   const beforeCancel = await inventory(request)
@@ -113,6 +148,20 @@ test("cancellation releases and dispatch consumes exactly once", async ({ reques
   expect(afterDispatch).toMatchObject({ on_hand_quantity: beforeDispatch.on_hand_quantity - 1, reserved_quantity: beforeDispatch.reserved_quantity - 1 })
   expect((await command(request, dispatched, "dispatch", key)).ok()).toBeTruthy()
   expect(await inventory(request)).toMatchObject({ on_hand_quantity: afterDispatch.on_hand_quantity, reserved_quantity: afterDispatch.reserved_quantity })
+  await page.context().addCookies([{ name: "trendmerch_admin_token", value: adminToken!, domain: "127.0.0.1", path: "/", httpOnly: true }])
+  await page.goto(`/admin/orders/${dispatched}`)
+  await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0)
+  await page.getByRole("spinbutton", { name: /Return qty/i }).fill("1")
+  await page.getByLabel("Return reason").fill("Incorrect size")
+  await page.getByRole("button", { name: "Create return request" }).click()
+  const inspect = page.getByRole("button", { name: "Complete inspection" })
+  await expect(inspect).toBeVisible()
+  await page.reload()
+  await inspect.click()
+  await expect(page.getByText(/Return .* is inspected/)).toBeVisible()
+  await page.reload()
+  await expect(inspect).toHaveCount(0)
+  expect((await inventory(request)).on_hand_quantity).toBe(beforeDispatch.on_hand_quantity)
   await reconcile(request)
 })
 
@@ -129,4 +178,23 @@ test("account profile updates preserve the immutable account email", async ({ pa
     const body = await response.json()
     return { name: body.name, email: body.email }
   }).toEqual({ name: "Updated through account", email: "e2e-customer@example.test" })
+})
+
+test("staff settle a production-ready preorder, dispatch it, retry and complete delivery", async ({ page }) => {
+  await page.context().addCookies([{ name: "trendmerch_admin_token", value: adminToken!, domain: "127.0.0.1", path: "/", httpOnly: true }])
+  await page.goto("/admin/orders/03000000-0000-0000-0000-000000000009")
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  await expect(button("Dispatch all")).toBeDisabled()
+  await page.getByLabel("Transaction reference").fill("PREORDER123")
+  await button("Record verified payment").click()
+  await expect(button("Dispatch all")).toBeEnabled()
+  await page.reload()
+  await button("Dispatch all").click()
+  await page.getByLabel("Delivery failure reason").fill("Recipient unavailable")
+  await button("Record failed delivery").click()
+  await button("Retry delivery").click()
+  await button("Mark delivered").click()
+  await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible()
+  await page.reload()
+  await expect(button("Mark delivered")).toBeDisabled()
 })

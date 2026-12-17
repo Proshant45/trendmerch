@@ -76,6 +76,10 @@ func (s *service) createOrder(ctx context.Context, req CreateOrderRequest, repo 
 	if err != nil {
 		return nil, err
 	}
+	return s.saveOrder(ctx, req, repo, catalogReader, dropReader, custInfo, now)
+}
+
+func (s *service) saveOrder(ctx context.Context, req CreateOrderRequest, repo Repository, catalogReader CatalogReader, dropReader DropReader, custInfo *CustomerInfo, now time.Time) (*OrderResponse, error) {
 	order, err := s.resolveOrder(ctx, req, repo, catalogReader, dropReader, custInfo, now)
 	if err != nil {
 		return nil, err
@@ -350,6 +354,16 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 		return nil, err
 	}
 
+	// The recipient may differ from the account holder. Never re-resolve
+	// account ownership using the shipping phone.
+	recipient := *customerInfo
+	if phone := strings.TrimSpace(req.CustomerPhoneRaw); phone != "" {
+		normalized, err := customer.NormalizePhone(phone)
+		if err != nil {
+			return nil, ErrInvalidPhoneNumber
+		}
+		recipient.PhoneRaw, recipient.PhoneNormalized = phone, normalized
+	}
 	customerName := strings.TrimSpace(req.CustomerName)
 	if customerName == "" {
 		customerName = customerInfo.Name
@@ -414,14 +428,14 @@ func (s *service) CreatePreorderCheckout(ctx context.Context, customerID, idempo
 			return err
 		}
 		orderRequest := CreateOrderRequest{
-			CustomerName: customerName, CustomerPhoneRaw: customerInfo.PhoneRaw, CustomerEmail: customerEmail,
+			CustomerName: customerName, CustomerPhoneRaw: recipient.PhoneRaw, CustomerEmail: customerEmail,
 			BillingName: req.BillingName, BillingAddress: req.BillingAddress, DeliveryAddress: req.DeliveryAddress,
 			District: req.District, Area: req.Area, DeliveryZone: req.DeliveryZone, SourcePlatform: "storefront",
 			OrderType: OrderTypePreorder, PaymentPlan: paymentPlan, PrimaryPaymentMethod: req.PrimaryPaymentMethod,
 			RemainingPaymentMethod: remainingPaymentMethod, NotesCustomer: req.NotesCustomer,
 			CouponCode: req.CouponCode, Items: req.Items,
 		}
-		created, err := s.createOrder(ctx, orderRequest, repo, catalogReader, dropReader, now)
+		created, err := s.saveOrder(ctx, orderRequest, repo, catalogReader, dropReader, &recipient, now)
 		if err != nil {
 			return err
 		}
@@ -577,15 +591,15 @@ func (s *service) ListOrders(ctx context.Context, filter OrderFilter) (*OrderLis
 
 func (s *service) UpdateOrder(ctx context.Context, id string, req UpdateOrderRequest) (*OrderResponse, error) {
 	var result *OrderResponse
-	err := s.transactions.Run(ctx, func(repo Repository, _ CatalogReader, dropReader DropReader, _ OrderDocumentIssuer) error {
-		updated, err := s.updatePendingOrder(ctx, id, req, repo, dropReader)
+	err := s.transactions.Run(ctx, func(repo Repository, _ CatalogReader, _ DropReader, docs OrderDocumentIssuer) error {
+		updated, err := s.updatePendingOrder(ctx, id, req, repo, docs)
 		result = updated
 		return err
 	})
 	return result, err
 }
 
-func (s *service) updatePendingOrder(ctx context.Context, id string, req UpdateOrderRequest, repo Repository, dropReader DropReader) (*OrderResponse, error) {
+func (s *service) updatePendingOrder(ctx context.Context, id string, req UpdateOrderRequest, repo Repository, docs OrderDocumentIssuer) (*OrderResponse, error) {
 	o, err := repo.FindOrderByIDForUpdate(ctx, id)
 	if err != nil {
 		return nil, err
@@ -596,6 +610,31 @@ func (s *service) updatePendingOrder(ctx context.Context, id string, req UpdateO
 	}
 	if o.OrderType == OrderTypePreorder && hasInvoiceAffectingUpdate(req) {
 		return nil, ErrOrderNotModifiable
+	}
+
+	repricing := req.Discount != nil || req.PaymentPlan != nil || req.DeliveryZone != nil
+	if repricing {
+		// Do not change the terms of an active transfer or a settled purchase.
+		if o.PaymentStatus != PaymentStatusUnpaid && o.PaymentStatus != PaymentStatusRejected {
+			return nil, ErrOrderNotModifiable
+		}
+		// Check the ledger under the order lock even if the summary is stale.
+		// Issued documents (including credits) lock the original terms.
+		clear, err := repo.HasNoPaymentActivity(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !clear {
+			return nil, ErrOrderNotModifiable
+		}
+		issued, err := docs.ListForOrder(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if len(issued) > 0 {
+			return nil, ErrOrderNotModifiable
+		}
+		o.Discount = o.manualDiscount()
 	}
 
 	if req.CustomerPhoneRaw != nil {
@@ -659,67 +698,29 @@ func (s *service) updatePendingOrder(ctx context.Context, id string, req UpdateO
 		o.PaymentPlan = *req.PaymentPlan
 	}
 
-	// Validate drop payment rule if preorder
-	var firstDropID string
-	var isPreorder bool
-	for _, item := range o.Items {
-		if item.FulfillmentType == "preorder" && item.DropID != nil {
-			isPreorder = true
-			firstDropID = *item.DropID
-			break
+	// A non-commercial edit must preserve the ledger balance, advance
+	// snapshot and coupon terms, including after a verified payment.
+	if repricing {
+		if o.CouponShippingDiscount > 0 {
+			o.CouponShippingDiscount = o.DeliveryCharge
 		}
-	}
-	if isPreorder && firstDropID != "" {
-		dropInfo, err := dropReader.GetDrop(ctx, firstDropID)
-		if err != nil {
-			return nil, err
+		rawTotal := o.Subtotal + o.DeliveryCharge - o.Discount - o.CouponDiscount - o.CouponShippingDiscount
+		if rawTotal < 0 || o.Discount < 0 {
+			return nil, ErrInvalidPricing
 		}
-		if err := validatePaymentPlanAgainstDropRule(o.PaymentPlan, dropInfo.PaymentRule); err != nil {
-			return nil, err
+		o.Total, o.RoundingAdjustment = roundPoishaToTaka(rawTotal)
+		switch o.PaymentPlan {
+		case PaymentPlanFullPrepaid, PaymentPlanManualFull:
+			o.AdvanceRequired = o.Total
+		case PaymentPlanAdvanceThenCOD, PaymentPlanAdvanceThenManual:
+			o.AdvanceRequired = min(20000, o.Total)
+		case PaymentPlanCODOnly:
+			o.AdvanceRequired = 0
+		default:
+			return nil, ErrInvalidPaymentPlan
 		}
+		o.AmountDue = o.Total
 	}
-
-	// Recalculate totals
-	rawTotal := o.Subtotal + o.DeliveryCharge - o.Discount
-	if rawTotal < 0 {
-		return nil, ErrInvalidPricing
-	}
-	total, roundingAdjustment := roundPoishaToTaka(rawTotal)
-	o.Total = total
-	o.RoundingAdjustment = roundingAdjustment
-
-	// Recalculate Advance Required
-	advanceRequired := 0
-	if o.PaymentPlan == PaymentPlanFullPrepaid || o.PaymentPlan == PaymentPlanManualFull {
-		advanceRequired = total
-	} else if o.PaymentPlan == PaymentPlanAdvanceThenCOD || o.PaymentPlan == PaymentPlanAdvanceThenManual {
-		totalQty := 0
-		firstDropID := ""
-		isPreorder := false
-		for _, item := range o.Items {
-			totalQty += item.Quantity
-			if item.FulfillmentType == "preorder" && item.DropID != nil {
-				isPreorder = true
-				firstDropID = *item.DropID
-			}
-		}
-
-		if isPreorder && firstDropID != "" {
-			dropInfo, err := dropReader.GetDrop(ctx, firstDropID)
-			if err == nil && dropInfo.AdvanceAmount != nil {
-				advanceRequired = *dropInfo.AdvanceAmount * totalQty
-			} else {
-				advanceRequired = 20000 * totalQty
-			}
-		} else {
-			advanceRequired = 20000
-		}
-	}
-	if advanceRequired > total {
-		advanceRequired = total
-	}
-	o.AdvanceRequired = advanceRequired
-	o.AmountDue = total
 
 	if err := repo.UpdatePendingOrder(ctx, o); err != nil {
 		return nil, err

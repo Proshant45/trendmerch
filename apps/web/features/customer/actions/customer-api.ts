@@ -1,10 +1,10 @@
 "use server"
 
-import { getCustomerToken, requireCustomerToken } from "@/lib/auth/customer-session"
+import { getCustomerToken, requireCustomerToken, setAuthFlowCookie } from "@/lib/auth/customer-session"
 import {
-  cancelMyOrder, checkoutPreorder, checkoutReadyStock, getMyOrders,
+  checkoutPreorder, checkoutReadyStock, getMyOrders,
   quotePreorder, quoteReadyStock, submitPaymentAttempt, updateCustomerProfile,
-  trackOrderPublic, getGuestOrderDetails,
+  trackOrderPublic,
   type CustomerCheckoutInput, type CustomerPreorderCheckoutInput,
   type ReadyStockQuoteInput, type UpdateProfileInput,
 } from "@/lib/api/customer"
@@ -22,7 +22,11 @@ export async function quoteReadyStockAction(input: ReadyStockQuoteInput) {
 }
 export async function checkoutReadyStockAction(input: CustomerCheckoutInput, idempotencyKey: string) {
   const token = await getCustomerToken()
-  return checkoutReadyStock(token, input, idempotencyKey)
+  const { view_token, ...order } = await checkoutReadyStock(token, input, idempotencyKey)
+  if (!token && view_token) {
+    await setAuthFlowCookie(`tm_guest_${order.order_id}`, view_token, 3600)
+  }
+  return order
 }
 export async function quotePreorderAction(input: CustomerPreorderCheckoutInput) {
   return quotePreorder(await requireCustomerToken(), input)
@@ -33,9 +37,6 @@ export async function checkoutPreorderAction(input: CustomerPreorderCheckoutInpu
 export async function submitPaymentAttemptAction(orderId: string, input: CustomerCheckoutInput["payment"], idempotencyKey: string) {
   return submitPaymentAttempt(await requireCustomerToken(), orderId, input, idempotencyKey)
 }
-export async function cancelMyOrderAction(orderId: string, reason: string, idempotencyKey: string) {
-  return cancelMyOrder(await requireCustomerToken(), orderId, reason, idempotencyKey)
-}
 export async function submitServiceReviewAction(input: CreateReviewInput) {
   return submitServiceReview(await requireCustomerToken(), input)
 }
@@ -44,7 +45,4 @@ export async function submitProductReviewAction(productId: string, input: Create
 }
 export async function trackOrderPublicAction(orderNumber: string, phone: string) {
   return trackOrderPublic(orderNumber, phone)
-}
-export async function getGuestOrderDetailsAction(orderId: string, viewToken?: string) {
-  return getGuestOrderDetails(orderId, viewToken)
 }

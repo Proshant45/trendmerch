@@ -111,8 +111,32 @@ http.createServer(async (req, res) => {
     }
     return send(res, 200, { items: [], subtotal: 55000, delivery_charge: 8000, discount: 0, coupon_discount: 0, coupon_shipping_discount: 0, rounding_adjustment: 0, total: 63000, required_advance: 25000, amount_due_now: 25000, payment_rule: "advance_required", drop_id: liveDrop.id, drop_code: liveDrop.code, drop_name: liveDrop.name, drop_slug: liveDrop.slug, closes_at: liveDrop.closes_at, estimated_production_start: liveDrop.estimated_production_start, estimated_delivery_start: liveDrop.estimated_delivery_start, estimated_delivery_end: liveDrop.estimated_delivery_end, expires_at: new Date(Date.now() + 600000).toISOString() })
   }
+  if (path.startsWith("/orders/view/")) {
+    if (req.headers.authorization !== "Bearer guest-fixture") return send(res, 404, {})
+    if (path.endsWith("/unavailable")) return send(res, 503, {})
+    if (!["/orders/view/paid", "/orders/view/cancelled"].includes(path)) return send(res, 404, {})
+    const cancelled = path.endsWith("/cancelled")
+    return send(res, 200, {
+      id: cancelled ? "cancelled" : "paid", order_number: "TM-GUEST", order_type: "ready_stock",
+      order_status: cancelled ? "cancelled" : "confirmed", payment_status: cancelled ? "unpaid" : "paid",
+      payment_plan: cancelled ? "cod_only" : "full_prepaid", delivery_zone: "outside_dhaka",
+      subtotal: 55000, delivery_charge: 13000, discount: 0, coupon_code: "SAVE", coupon_discount: 10000,
+      coupon_shipping_discount: 0, rounding_adjustment: 0, total: 58000, amount_due: cancelled ? 58000 : 0, items: [],
+    })
+  }
+  if (path === "/customer/me/orders/order-ready" || path === "/customer/me/orders/order-preorder") {
+    const preorder = path.endsWith("preorder")
+    return send(res, 200, { id: preorder ? "order-preorder" : "order-ready", order_number: preorder ? "TM-PRE" : "TM-READY",
+      order_type: preorder ? "preorder" : "ready_stock", order_status: "pending_confirmation",
+      payment_status: "pending_verification", delivery_zone: "inside_dhaka", subtotal: preorder ? 55000 : 50000,
+      delivery_charge: 8000, total: preorder ? 63000 : 58000, amount_due: preorder ? 63000 : 58000, rounding_adjustment: 0, items: [] })
+  }
   if (path === "/checkout/ready-stock") return send(res, 201, { order_id: "order-ready", order_number: "TM-READY", order_status: "pending_confirmation", payment_status: "unpaid", delivery_status: "not_ready", total: 58000, amount_due: 58000, items: [] })
-  if (path === "/checkout/preorder") return send(res, 201, { id: "order-preorder", order_number: "TM-PRE", order_type: "preorder", advance_required: 25000, amount_due: 63000, total: 63000, order_status: "pending_confirmation", payment_status: "unpaid" })
+  if (path === "/checkout/preorder") {
+    const body = await requestJSON(req)
+    if (body.customer_phone_raw !== "01812345678") return send(res, 400, { error: "Missing edited recipient phone" })
+    return send(res, 201, { id: "order-preorder", order_number: "TM-PRE", order_type: "preorder", advance_required: 25000, amount_due: 63000, total: 63000, order_status: "pending_confirmation", payment_status: "unpaid" })
+  }
   if (path.endsWith("/payment-attempts")) return send(res, 201, { id: "attempt-1", status: "pending_verification" })
   return send(res, 404, { error: `Unhandled fixture route: ${req.method} ${path}` })
 }).listen(8181, "127.0.0.1")

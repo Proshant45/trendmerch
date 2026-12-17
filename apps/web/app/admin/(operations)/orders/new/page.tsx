@@ -29,7 +29,6 @@ export default async function AdminNewOrderPage({ searchParams }: AdminNewOrderP
       <OrderForm
         products={products}
         drops={drops}
-        token={token}
         initialOrderType={initialOrderType}
         initialDropId={initialDropId}
       />

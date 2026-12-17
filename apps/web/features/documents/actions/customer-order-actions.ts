@@ -60,8 +60,7 @@ export async function cancelCustomerOrderAction(orderId: string) {
 
   try {
     const token = await requireCustomerToken()
-    await getMyOrder(token, parsed.data)
-    await cancelMyOrder(
+    const result = await cancelMyOrder(
       token,
       parsed.data,
       "customer_request",
@@ -69,7 +68,7 @@ export async function cancelCustomerOrderAction(orderId: string) {
     )
     revalidatePath(`/account/orders/${parsed.data}`)
     revalidatePath("/account")
-    return { ok: true as const, message: "Order cancelled." }
+    return { ok: true as const, message: result.cancellation_pending ? "Cancellation requested. Awaiting payment verification." : "Order cancelled." }
   } catch (error) {
     return {
       ok: false as const,

@@ -117,3 +117,19 @@ func TestStyledInvoicePDFPaginatesWithoutDroppingItems(t *testing.T) {
 		t.Fatal("last invoice item was dropped")
 	}
 }
+
+func TestReadyStockInvoiceCouponRenderedOnce(t *testing.T) {
+	for _, discount := range []int{0, 10000} {
+		snapshot, err := json.Marshal(InvoiceSnapshot{Kind: TypeInvoice, OrderType: "ready_stock", Totals: TotalsSnapshot{Subtotal: 55000, DeliveryCharge: 8000, Discount: discount, CouponDiscount: 10000, Total: 53000}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := &Document{DocumentType: TypeInvoice, Snapshot: snapshot, IssuedAt: time.Now()}
+		for _, render := range []func(*Document) ([]byte, error){RenderHTML, RenderPDF} {
+			out, err := render(doc)
+			if err != nil || bytes.Count(out, []byte("BDT 100.00")) != 1 || !bytes.Contains(out, []byte("BDT 530.00")) || !bytes.Contains(out, []byte("Coupon")) {
+				t.Fatalf("coupon breakdown discount=%d: %v", discount, err)
+			}
+		}
+	}
+}

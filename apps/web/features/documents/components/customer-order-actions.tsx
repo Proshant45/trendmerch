@@ -42,6 +42,8 @@ export function CustomerOrderActions({
         new Date(attempt.correction_deadline).getTime() > mountedAt,
     )
 
+  if (order.cancellation_pending) return <p role="status">Cancellation requested. Awaiting payment verification.</p>
+
   const canSubmitPayment =
     order.order_status === "pending_confirmation" &&
     ["unpaid", "rejected"].includes(order.payment_status) &&

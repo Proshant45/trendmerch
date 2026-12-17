@@ -113,8 +113,10 @@ checkout (pending_confirmation, no reservation)
 
 Rules:
 
-- Authenticated customer checkout only. Checkout performs a non-binding availability check; pending orders reserve nothing.
-- Pending ready-stock checkouts expire after a configurable window (default 24 hours) with no inventory effect.
+- Ready-stock checkout supports guests and authenticated customers. Pending orders reserve nothing. A guest receives a signed, order-specific view credential valid for one hour. The storefront keeps it in an HTTP-only cookie and sends it as a bearer token to `GET /orders/view/:id`.
+- Unpaid or rejected pending ready-stock checkouts expire after a configurable window (default 24 hours). Verified payments and transfers awaiting review prevent expiry. Staff handle these orders.
+- Notes preserve all financial terms. Pricing changes require an unpaid or rejected order with no active transfer, verified payment, issued document or locked preorder terms. Manual discounts, coupons, shipping discounts and rounding each apply once. A quote expires within ten minutes or earlier when its sale or coupon ends.
+- Receipt balances reflect invoice credits and net verified payments. Already issued snapshots are immutable.
 - Confirmation validates payment-plan rules: COD becomes `cod_pending`; prepaid plans must already be paid.
 - Confirmation commercially locks items, quantities, address, and pricing.
 - Cancel before dispatch releases reservations. After dispatch, goods use item-and-quantity **returns**.
@@ -281,7 +283,9 @@ Completion:
 
 ## 10. Customer Rules
 
-- Checkout requires an active Customer Account authenticated through verified email/password or phone OTP.
+- Preorder checkout requires an active customer account. An edited recipient phone belongs to the order and leaves the account identity unchanged.
+- During payment verification a customer preorder cancellation returns HTTP 202 with `cancellation_pending` until the payment decision resolves it. A repeated request reuses the open request.
+- Ready preorders with a verified advance can ship with the remaining amount due by COD. Other plans require full payment before dispatch. Delivery and settlement together complete the preorder.
 - Phone remains mandatory operational contact data. Email verification does not verify the phone.
 - Phone OTP authenticates existing customers only and never creates or claims an unknown customer.
 - Password reset invalidates all earlier customer sessions; registration and recovery codes are short-lived, rate-limited, digested, and single-use.
@@ -354,7 +358,7 @@ Core commerce foundation (ready-stock complete target):
 
 ```text
 hierarchical categories + product options/variants + inventory ledgers
-+ drops + authenticated checkout + order/delivery/payment lifecycles
++ drops + guest ready-stock and authenticated checkout + order/delivery/payment lifecycles
 + returns + admin permissions + transactional outbox
 ```
 

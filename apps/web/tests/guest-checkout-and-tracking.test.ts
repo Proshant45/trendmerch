@@ -123,7 +123,7 @@ describe("guest checkout and public order tracking API contracts", () => {
     expect(tracking.timeline).toHaveLength(1)
   })
 
-  it("fetches guest order details by id and optional view token", async () => {
+  it("fetches guest order details by id and scoped bearer token", async () => {
     const apiFetchSpy = vi.spyOn(client, "apiFetch").mockResolvedValue({
       id: "ord-guest-1",
       order_number: "TM-ORD-2026-0001",
@@ -151,7 +151,7 @@ describe("guest checkout and public order tracking API contracts", () => {
     const details = await getGuestOrderDetails("ord-guest-1", "token-xyz")
 
     expect(apiFetchSpy).toHaveBeenCalledWith("/orders/view/ord-guest-1", {
-      query: { token: "token-xyz" },
+      token: "token-xyz",
     })
     expect(details.id).toBe("ord-guest-1")
   })

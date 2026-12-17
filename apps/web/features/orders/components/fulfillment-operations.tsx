@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { runOrderCommandAction, recordPaymentAction, recordRefundAction, recordCODCollectionAction, recordCourierPayoutAction, requestReturnAction, inspectReturnAction, linkExchangeAction, type OrderCommand } from "@/features/orders/actions/orders-actions"
-import { readyStockCapabilities, type Order } from "@/lib/domain/orders"
+import { fulfillmentCapabilities, type Order } from "@/lib/domain/orders"
 import { formatBDT, poishaToTaka } from "@/lib/format/money"
 import type { ReturnDisposition, ReturnRecord } from "@/lib/api/orders"
 
@@ -21,13 +21,16 @@ function useOperation() {
   return { isPending, run }
 }
 
-export function ReadyStockOperations({ order }: { order: Order }) {
+export function FulfillmentOperations({ order, returns = [] }: { order: Order; returns?: ReturnRecord[] | null }) {
   const lifecycle = useOperation()
   const payment = useOperation()
   const [returnPending, startReturnTransition] = useTransition()
   const [cancelReason, setCancelReason] = useState("")
   const [deliveryFailureReason, setDeliveryFailureReason] = useState("")
-  const [amount, setAmount] = useState(order.amount_due ? String(poishaToTaka(order.amount_due)) : "")
+  const advanceDue = order.order_type === "preorder" && order.payment_plan === "advance_then_cod" && order.order_status === "ready_to_ship"
+    ? Math.max(0, order.advance_required - (order.total - order.amount_due))
+    : 0
+  const [amount, setAmount] = useState(order.amount_due ? String(poishaToTaka(advanceDue || order.amount_due)) : "")
   const [method, setMethod] = useState("bkash_manual")
   const [reference, setReference] = useState("")
   const [codReference, setCODReference] = useState("")
@@ -39,15 +42,24 @@ export function ReadyStockOperations({ order }: { order: Order }) {
   const [deliveryChargeOverrideReason, setDeliveryChargeOverrideReason] = useState("")
   const [returnReason, setReturnReason] = useState("")
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
-  const [requestedReturn, setRequestedReturn] = useState<ReturnRecord | null>(null)
+  const [selectedReturnId, setSelectedReturnId] = useState<string | undefined>()
+  const selectedId = selectedReturnId ?? returns?.find((record) => ["requested", "received"].includes(record.status))?.id ?? returns?.[0]?.id
+  const requestedReturn = returns?.find((record) => record.id === selectedId)
+  const canInspect = requestedReturn && ["requested", "received"].includes(requestedReturn.status)
+  const remainingQuantity = (id: string, ordered: number) => ordered - (returns ?? [])
+    .flatMap((record) => record.items)
+    .filter((item) => item.order_item_id === id && item.disposition !== "rejected")
+    .reduce((sum, item) => sum + item.quantity, 0)
   const [dispositions, setDispositions] = useState<Record<string, ReturnDisposition>>({})
   const [replacementOrderId, setReplacementOrderId] = useState("")
 
   const command = (name: OrderCommand) => lifecycle.run(() => runOrderCommandAction(order.id, name, cancelReason))
-  const { canConfirm, canCancel, canDispatch, canDeliver, canReturn } = readyStockCapabilities(order)
+  const { canConfirm, canCancel, canDispatch, canDeliver, canReturn } = fulfillmentCapabilities(order)
   const canFailDelivery = order.delivery_status === "shipped"
   const canRetryDelivery = order.delivery_status === "delivery_failed"
   const isCODPlan = order.payment_plan === "cod_only" || order.payment_plan === "advance_then_cod"
+  const canRecordPayment = order.amount_due > 0 && order.order_status !== "cancelled" &&
+    (!isCODPlan || advanceDue > 0 || (order.order_type === "ready_stock" && order.payment_plan === "advance_then_cod"))
   const canRecordCODCollection =
     isCODPlan &&
     order.amount_due > 0 &&
@@ -59,23 +71,25 @@ export function ReadyStockOperations({ order }: { order: Order }) {
       toast.error(result.message)
       return
     }
-    setRequestedReturn(result.result)
-    setDispositions(Object.fromEntries(result.result.items.map((item) => [item.id, "sellable"])))
+    setSelectedReturnId(result.result.id)
+    setReturnReason("")
+    setReturnQuantities({})
+    setReplacementOrderId("")
     toast.success(result.message)
   })
   const inspectReturn = () => requestedReturn && startReturnTransition(async () => {
-    const result = await inspectReturnAction(requestedReturn.id, { items: requestedReturn.items.map((item) => ({ return_item_id: item.id, disposition: dispositions[item.id] })) })
+    const result = await inspectReturnAction(requestedReturn.id, { items: requestedReturn.items.map((item) => ({ return_item_id: item.id, disposition: dispositions[item.id] ?? "sellable" })) })
     if (!result.ok) {
       toast.error(result.message)
       return
     }
-    setRequestedReturn(result.result)
+    setSelectedReturnId(result.result.id)
     toast.success(result.message)
   })
   const linkExchange = () => requestedReturn && startReturnTransition(async () => {
     const result = await linkExchangeAction(requestedReturn.id, replacementOrderId)
     if (!result.ok) { toast.error(result.message); return }
-    setRequestedReturn(result.result)
+    setSelectedReturnId(result.result.id)
     toast.success(result.message)
   })
 
@@ -85,7 +99,7 @@ export function ReadyStockOperations({ order }: { order: Order }) {
         <CardHeader className="border-b">
           <CardTitle>Order and delivery</CardTitle>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Reserve stock, dispatch the parcel, and close the delivery loop.
+            {order.order_type === "preorder" ? "Verify the required payment before dispatching this preorder." : "Reserve stock, dispatch the parcel, and record delivery."}
           </p>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -97,12 +111,12 @@ export function ReadyStockOperations({ order }: { order: Order }) {
           </div>
 
           <div className="grid gap-2 sm:grid-cols-3">
-            <Button
+            {order.order_type === "ready_stock" && <Button
               disabled={!canConfirm || lifecycle.isPending}
               onClick={() => command("confirm")}
             >
               {lifecycle.isPending && canConfirm ? "Confirming…" : "Confirm & reserve"}
-            </Button>
+            </Button>}
             <Button
               variant="outline"
               disabled={!canDispatch || lifecycle.isPending}
@@ -175,8 +189,9 @@ export function ReadyStockOperations({ order }: { order: Order }) {
           )}
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Confirmation reserves every line together. Dispatch consumes those
-            reservations as one recorded command.
+            {order.order_type === "preorder"
+              ? "Delivery and payment settlement are both required to complete a preorder."
+              : "Confirmation reserves every line together. Dispatch consumes those reservations as one recorded command."}
           </p>
         </CardContent>
       </Card>
@@ -192,7 +207,7 @@ export function ReadyStockOperations({ order }: { order: Order }) {
           </div>
         </CardHeader>
         <CardContent className="grid gap-4">
-          {!isCODPlan || order.payment_plan === "advance_then_cod" ? <div className="grid gap-3 sm:grid-cols-2">
+          {canRecordPayment ? <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-xs font-medium" htmlFor="payment-amount">
               Amount (BDT)
               <Input
@@ -227,7 +242,7 @@ export function ReadyStockOperations({ order }: { order: Order }) {
               />
             </label>
           </div> : null}
-          {!isCODPlan || order.payment_plan === "advance_then_cod" ? <Button
+          {canRecordPayment ? <Button
             className="justify-self-start"
             disabled={payment.isPending || !amount}
             onClick={() =>
@@ -415,7 +430,19 @@ export function ReadyStockOperations({ order }: { order: Order }) {
             </p>
           </CardHeader>
           <CardContent className="grid gap-4">
-            {!requestedReturn ? (
+            {returns && returns.length > 0 && (
+              <label className="grid gap-2 text-sm">Return request
+                <select className="rounded-md border p-2" value={selectedId} disabled={returnPending}
+                  onChange={(event) => {
+                    setSelectedReturnId(event.target.value)
+                    setReplacementOrderId("")
+                  }}>
+                  {returns.map((record) => <option key={record.id} value={record.id}>{record.id} · {record.status}</option>)}
+                  <option value="">New return</option>
+                </select>
+              </label>
+            )}
+            {!returns ? <p role="alert">Return history unavailable. Reload before requesting a return.</p> : !requestedReturn ? (
               <>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {order.items?.map((item) => (
@@ -437,7 +464,8 @@ export function ReadyStockOperations({ order }: { order: Order }) {
                           className="w-24 bg-background text-foreground"
                           type="number"
                           min="0"
-                          max={item.quantity}
+                          max={remainingQuantity(item.id, item.quantity)}
+                          disabled={!remainingQuantity(item.id, item.quantity)}
                           value={returnQuantities[item.id] ?? 0}
                           onChange={(event) =>
                             setReturnQuantities((current) => ({
@@ -475,10 +503,10 @@ export function ReadyStockOperations({ order }: { order: Order }) {
               <>
                 <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
                   Return {requestedReturn.id} is {requestedReturn.status}.
-                  {requestedReturn.status !== "inspected" &&
+                  {canInspect &&
                     " Inspect every item after receiving the parcel."}
                 </div>
-                {requestedReturn.status !== "inspected" &&
+                {canInspect &&
                   requestedReturn.items.map((item) => (
                     <label
                       key={item.id}
@@ -503,7 +531,7 @@ export function ReadyStockOperations({ order }: { order: Order }) {
                       </select>
                     </label>
                   ))}
-                {requestedReturn.status !== "inspected" && (
+                {canInspect && (
                   <Button
                     className="justify-self-start"
                     disabled={returnPending}

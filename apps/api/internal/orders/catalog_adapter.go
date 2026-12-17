@@ -73,6 +73,7 @@ func (r *CatalogProductReader) GetVariant(ctx context.Context, variantID string)
 		TShirtTypeSnapshot:  presentation.TShirtType,
 		PriceOverride:       v.PriceOverride,
 		SalePrice:           salePrice,
+		SaleEndsAt:          offer.SaleEndsAt,
 		Active:              v.Active,
 		AvailableStock:      available,
 		ShippingWeightGrams: v.ShippingWeightGrams,

@@ -14,6 +14,7 @@ import { listCustomerOrderDocuments } from "@/lib/api/documents"
 import { ApiError } from "@/lib/api/client"
 import { requireCustomerToken } from "@/lib/auth/customer-session"
 import {
+  customerAmountDueNow,
   deliveryStatusLabels,
   orderStatusLabels,
   orderTypeLabels,
@@ -40,15 +41,7 @@ export default async function CustomerOrderPage({ params }: CustomerOrderPagePro
     throw error
   }
   const [order, documents, paymentAttempts, substitutions] = data
-  const advanceStillDue = ["unpaid", "pending_verification", "rejected"].includes(
-    order.payment_status,
-  )
-  const dueNow =
-    order.order_type === "preorder" &&
-    order.advance_required > 0 &&
-    advanceStillDue
-      ? order.advance_required
-      : order.amount_due
+  const dueNow = customerAmountDueNow(order)
 
   return (
       <CartProvider>

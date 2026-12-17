@@ -177,7 +177,13 @@ export const recordCourierPayout = (
 
 export type ReturnDisposition = "sellable" | "damaged" | "rejected"
 
+export async function listOrderReturns(token: string, id: string) {
+  const response = await apiFetch<{ data: ReturnRecord[] }>(`/admin/orders/${id}/returns`, { token })
+  return response.data
+}
+
 export type ReturnRecord = {
+  order_id: string
   id: string
   status: string
   replacement_order_id?: string

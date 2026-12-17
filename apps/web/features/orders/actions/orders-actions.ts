@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 import { requireAdminToken } from "@/lib/auth/session"
+import { listDropProducts } from "@/lib/api/drops"
 import { ApiError } from "@/lib/api/client"
 import {
   createOrder,
@@ -40,6 +41,11 @@ import {
   type PaymentPlan,
 } from "@/lib/domain/orders"
 import { takaToPoisha } from "@/lib/format/money"
+
+export async function loadOrderDropProducts(dropId: string) {
+  const id = z.string().uuid().parse(dropId)
+  return listDropProducts(await requireAdminToken(), id)
+}
 
 function apiMessage(error: unknown, fallback: string) {
   if (error instanceof ApiError) {
@@ -80,6 +86,11 @@ const createOrderSchema = z.object({
   items_json: z.string().min(1, "At least one product item must be added."),
 })
 
+const optionalMoney = z.preprocess(
+  (value) => value == null || value === "" ? undefined : Number(value),
+  z.number().int().nonnegative().optional(),
+)
+
 const updateOrderSchema = z.object({
   customer_name: z.string().trim().min(1, "Customer name is required.").optional(),
   customer_phone_raw: z.string().trim().min(1, "Customer phone number is required.").optional(),
@@ -87,14 +98,8 @@ const updateOrderSchema = z.object({
   delivery_address: z.string().trim().min(1, "Delivery address is required.").optional(),
   district: z.string().trim().min(1, "District is required.").optional(),
   area: z.string().trim().min(1, "Area/Thana is required.").optional(),
-  delivery_charge: z.preprocess(
-    (val) => (val === "" || val === null || val === undefined ? 0 : Number(val)),
-    z.number().int().min(0, "Delivery charge must be non-negative.").optional(),
-  ),
-  discount: z.preprocess(
-    (val) => (val === "" || val === null || val === undefined ? 0 : Number(val)),
-    z.number().int().min(0, "Discount must be non-negative.").optional(),
-  ),
+  delivery_charge: optionalMoney,
+  discount: optionalMoney,
   primary_payment_method: z.string().trim().optional(),
   remaining_payment_method: z.string().trim().optional(),
   notes_customer: z.string().trim().optional(),
@@ -349,6 +354,7 @@ export async function linkExchangeAction(returnId: string, replacementOrderId: s
   try {
     const token = await requireAdminToken()
     const result = await linkExchangeOrder(token, returnId, parsed.data)
+    revalidatePath(`/admin/orders/${result.order_id}`)
     revalidatePath("/admin/orders")
     return { ok: true as const, message: "Replacement order linked.", result }
   } catch (error) {
@@ -378,6 +384,7 @@ export async function inspectReturnAction(returnId: string, input: unknown) {
   try {
     const token = await requireAdminToken()
     const result = await inspectOrderReturn(token, returnId, { items: parsed.data.items as Array<{ return_item_id: string; disposition: ReturnDisposition }> })
+    revalidatePath(`/admin/orders/${result.order_id}`)
     revalidatePath("/admin/orders")
     return { ok: true as const, message: "Return inspected and inventory updated.", result }
   } catch (error) {

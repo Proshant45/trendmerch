@@ -68,6 +68,7 @@ type LinkExchangeCommand struct {
 }
 
 type ReadyStockReturns interface {
+	List(context.Context, string) ([]ReturnRecord, error)
 	Request(context.Context, string, string, RequestReturnCommand, LifecycleActor) (*ReturnRecord, error)
 	Inspect(context.Context, string, string, InspectReturnCommand, LifecycleActor) (*ReturnRecord, error)
 	LinkExchange(context.Context, string, string, LinkExchangeCommand, LifecycleActor) (*ReturnRecord, error)
@@ -75,6 +76,11 @@ type ReadyStockReturns interface {
 type readyStockReturns struct{ db *gorm.DB }
 
 func NewReadyStockReturns(db *gorm.DB) ReadyStockReturns { return &readyStockReturns{db: db} }
+
+func (s *readyStockReturns) List(ctx context.Context, orderID string) ([]ReturnRecord, error) {
+	repo := SQLRepository{db: s.db}
+	return repo.listReturns(ctx, orderID)
+}
 
 func (s *readyStockReturns) Request(ctx context.Context, orderID, key string, cmd RequestReturnCommand, actor LifecycleActor) (*ReturnRecord, error) {
 	if key == "" {
@@ -108,7 +114,7 @@ func (s *readyStockReturns) Request(ctx context.Context, orderID, key string, cm
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Items").First(&order, "id = ?", orderID).Error; err != nil {
 			return err
 		}
-		if order.DeliveryStatus != DeliveryStatusShipped && order.DeliveryStatus != DeliveryStatusDelivered && order.DeliveryStatus != DeliveryStatusReturned {
+		if order.DeliveryStatus != DeliveryStatusDeliveryFailed && order.DeliveryStatus != DeliveryStatusShipped && order.DeliveryStatus != DeliveryStatusDelivered && order.DeliveryStatus != DeliveryStatusReturned {
 			return ErrInvalidOrderTransition
 		}
 		byID := map[string]OrderItem{}

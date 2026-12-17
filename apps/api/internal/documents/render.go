@@ -27,6 +27,9 @@ func renderDocumentData(document *Document) (*renderData, error) {
 		if err := json.Unmarshal(document.Snapshot, data.Invoice); err != nil {
 			return nil, err
 		}
+		// Original ready-stock snapshots could store one coupon twice.
+		// Normalize the display copy only, preserving the issued JSON and hash.
+		data.Invoice.normalizeDiscount()
 	case TypeReceipt, TypeRefundReceipt:
 		data.Payment = &PaymentSnapshot{}
 		if err := json.Unmarshal(document.Snapshot, data.Payment); err != nil {

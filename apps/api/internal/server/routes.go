@@ -274,6 +274,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		orderAdmin.GET("/couriers/pathao/cities/:cityID/zones", s.courierHandler.Zones)
 		orderAdmin.GET("/couriers/pathao/zones/:zoneID/areas", s.courierHandler.Areas)
 	}
+	orderAdmin.GET("/orders/:id/returns", s.ordersHandler.ListReturns)
 	orderAdmin.POST("/orders/:id/returns", s.ordersHandler.RequestReturn)
 	orderAdmin.POST("/returns/:id/inspect", s.ordersHandler.InspectReturn)
 	orderAdmin.POST("/returns/:id/exchange", s.ordersHandler.LinkExchange)

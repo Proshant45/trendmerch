@@ -112,6 +112,9 @@ func (s *readyStockFinancial) RecordPayment(ctx context.Context, orderID, key st
 	}
 	requestHash := operationRequestHash("payment", cmd)
 	return s.record(ctx, orderID, key, "payment", requestHash, actor, func(tx *gorm.DB, order *Order) error {
+		if order.OrderStatus == OrderStatusCancelled {
+			return ErrInvalidPaymentTransition
+		}
 		if cmd.Amount > order.AmountDue {
 			return ErrPaymentExceedsAmountDue
 		}
@@ -385,7 +388,17 @@ func recalculatePaymentSummary(tx *gorm.DB, order *Order, actor LifecycleActor, 
 		}
 	} else if due == 0 {
 		order.AmountDue = 0
-		if isCODPlan(order.PaymentPlan) {
+		// A preorder advance can cover the entire invoice. In that case
+		// there is no courier collection to settle.
+		awaitingPayout := order.PaymentPlan == PaymentPlanCODOnly
+		if order.PaymentPlan == PaymentPlanAdvanceThenCOD {
+			repo := SQLRepository{db: tx}
+			awaitingPayout, err = repo.hasCODCollection(order.ID)
+			if err != nil {
+				return err
+			}
+		}
+		if awaitingPayout {
 			var payouts int64
 			if err := tx.Model(&PaymentRecord{}).Where("order_id = ? AND kind = 'courier_payout' AND status = 'completed'", order.ID).Count(&payouts).Error; err != nil {
 				return err
@@ -434,7 +447,7 @@ func completeIfSettled(tx *gorm.DB, order *Order) error {
 		return err
 	}
 	settled := order.PaymentStatus == PaymentStatusPaid || order.PaymentStatus == PaymentStatusCODReceived
-	if delivery.Status == "delivered" && settled && order.OrderStatus == OrderStatusConfirmed {
+	if delivery.Status == "delivered" && settled && canFinishDelivery(order) {
 		now := time.Now().UTC()
 		order.OrderStatus = OrderStatusCompleted
 		order.CompletedAt = &now

@@ -10,33 +10,37 @@ import (
 
 func ExpirePendingReadyStock(ctx context.Context, db *gorm.DB, olderThan time.Time) (int, error) {
 	var ids []string
-	if err := db.WithContext(ctx).Model(&Order{}).Where("order_type = ? AND order_status = ? AND created_at < ?", OrderTypeReadyStock, OrderStatusPendingConfirmation, olderThan).Pluck("id", &ids).Error; err != nil {
+	repo := SQLRepository{db: db}
+	if err := repo.expirableOrders(ctx, olderThan).Pluck("id", &ids).Error; err != nil {
 		return 0, err
 	}
 	expired := 0
 	for _, id := range ids {
-		err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			now := time.Now().UTC()
-			result := tx.Model(&Order{}).Where("id = ? AND order_status = ?", id, OrderStatusPendingConfirmation).Updates(map[string]any{"order_status": OrderStatusCancelled, "cancelled_at": now, "updated_at": now})
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected == 0 {
-				return nil
-			}
-			actor := LifecycleActor{Type: "system"}
-			requestHash := operationRequestHash("expiry", struct{}{})
-			if err := recordLifecycle(tx, id, OrderStatusPendingConfirmation, OrderStatusCancelled, "confirmation_expired", "expiry:"+id, requestHash, actor, "OrderExpired"); err != nil {
-				return err
-			}
+		changed, err := expireCandidate(ctx, db, id, olderThan)
+		if changed {
 			expired++
-			return nil
-		})
+		}
 		if err != nil {
 			return expired, err
 		}
 	}
 	return expired, nil
+}
+
+// Recheck eligibility in the update, since staff may have verified a
+// transfer after the worker selected the candidate.
+func expireCandidate(ctx context.Context, db *gorm.DB, id string, olderThan time.Time) (bool, error) {
+	changed := false
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		repo := SQLRepository{db: tx}
+		var err error
+		changed, err = repo.expireOrder(ctx, id, olderThan)
+		if err != nil || !changed {
+			return err
+		}
+		return recordLifecycle(tx, id, OrderStatusPendingConfirmation, OrderStatusCancelled, "confirmation_expired", "expiry:"+id, operationRequestHash("expiry", struct{}{}), LifecycleActor{Type: "system"}, "OrderExpired")
+	})
+	return changed && err == nil, err
 }
 
 func StartReadyStockExpiryWorker(db *gorm.DB, window, interval time.Duration) context.CancelFunc {

@@ -15,6 +15,7 @@ type TransactionRunner interface {
 }
 
 type OrderDocumentIssuer interface {
+	ListForOrder(context.Context, string) ([]documents.DocumentSummary, error)
 	IssueInvoice(context.Context, string, string, documents.Actor) (*documents.Document, error)
 }
 
